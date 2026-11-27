@@ -53,3 +53,23 @@ test("Home follows the appearance", async () => {
   await app.setColorScheme("dark");
   expect(app.viewStyle("id:file-sam-taylor")?.backgroundColor).toBe("#1c1c1eff");
 });
+
+test("Home fits the window sizes the desktop app allows", async () => {
+  const app = await open("../../App.tsx");
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 680],
+  ]) {
+    await app.setViewport(width, height);
+    const window = app.layout("id:app");
+    expect(window?.height).toBe(height);
+    // everything laid out stays inside the window: no sideways scrolling
+    for (const id of ["app-title-bar", "files-head", "file-sam-taylor", "template-two-column"]) {
+      const box = app.layout(`id:${id}`);
+      expect(box).not.toBeNull();
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width + 0.5);
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+    }
+    await snapshot(app, `home-${width}x${height}-dark`);
+  }
+});

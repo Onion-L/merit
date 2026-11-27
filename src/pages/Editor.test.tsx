@@ -77,3 +77,32 @@ test("the editor follows the appearance", async () => {
   expect(app.viewStyle("id:paper")?.backgroundColor).toBe("#242424ff");
   await snapshot(app, "editor-1600-dark");
 });
+
+test("the editor fits the window sizes the desktop app allows", async () => {
+  const app = await openEditor("sam-taylor");
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 680],
+  ]) {
+    await app.setViewport(width, height);
+    const window = app.layout("id:app");
+    expect(window?.height).toBe(height);
+    // the status line is the window's last row, under the preview
+    const status = app.layout("id:status-bar");
+    expect((status?.y ?? 0) + (status?.height ?? 0)).toBe(height);
+    const preview = app.layout("id:preview");
+    expect(preview?.y).toBe((app.layout("id:app-title-bar")?.height ?? 0));
+    expect((preview?.y ?? 0) + (preview?.height ?? 0)).toBe(status?.y ?? 0);
+    // the paper, scaled, is inside the preview
+    const paper = app.layout("id:paper-box");
+    expect(paper?.x ?? 0).toBeGreaterThanOrEqual(preview?.x ?? 0);
+    expect((paper?.x ?? 0) + (paper?.width ?? 0)).toBeLessThanOrEqual((preview?.x ?? 0) + (preview?.width ?? 0) + 0.5);
+    // the toolbar is in the preview, over its margin or above the paper: never over the paper
+    const toolbar = app.layout("id:float-toolbar");
+    expect(toolbar).not.toBeNull();
+    const beside = (toolbar?.x ?? 0) + (toolbar?.width ?? 0) <= (paper?.x ?? 0) || (toolbar?.x ?? 0) >= (paper?.x ?? 0) + (paper?.width ?? 0);
+    const above = (toolbar?.y ?? 0) + (toolbar?.height ?? 0) <= (paper?.y ?? 0);
+    expect(beside || above).toBe(true);
+    await snapshot(app, `editor-${width}x${height}-dark`);
+  }
+});
