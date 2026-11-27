@@ -1,0 +1,88 @@
+import { expect, test } from "nsh/test";
+import { DataError, coerceResume, parseBackup, toBackup } from "./backup";
+import { createResume, fileStem, formatMonth, isEmail, isModuleEmpty, isResumeEmpty, isUrl, toUrl, uid } from "./resume";
+import { createSampleResume } from "./sample";
+
+test("a new resume is empty, in its template's own style", () => {
+  for (const template of ["classic", "serif", "twocolumn"] as const) {
+    const resume = createResume({ name: "Mine", template, now: 1000 });
+    expect(isResumeEmpty(resume)).toBe(true);
+    expect(resume.template).toBe(template);
+    expect(resume.style.accent).toBe(createResume({ name: "", template }).style.accent);
+    expect(resume.createdAt).toBe(1000);
+  }
+  expect(uid()).not.toBe(uid());
+});
+
+test("a module counts as empty until it has something to show", () => {
+  const resume = createResume({ name: "", template: "classic" });
+  expect(isModuleEmpty(resume, "basics")).toBe(true);
+  const basics = { ...resume, basics: { ...resume.basics, name: "  " } };
+  expect(isModuleEmpty(basics, "basics")).toBe(true);
+  const named = { ...resume, basics: { ...resume.basics, name: "Sam" } };
+  expect(isModuleEmpty(named, "basics")).toBe(false);
+  const ghost = { ...resume, work: [{ id: "1", company: " ", role: "", location: "", start: "", end: "", current: false, description: [""] }] };
+  expect(isModuleEmpty(ghost, "work")).toBe(true);
+  const hired = { ...ghost, work: [{ ...ghost.work[0], company: "Acme" }] };
+  expect(isModuleEmpty(hired, "work")).toBe(false);
+  expect(isResumeEmpty(hired)).toBe(false);
+});
+
+test("a backup reads back as the resume it was written from", () => {
+  const sample = createSampleResume();
+  const back = parseBackup(toBackup(sample));
+  expect(back).toEqual(sample);
+  expect(back.basics.avatar?.startsWith("data:image/png;base64,")).toBe(true);
+});
+
+test("a damaged or foreign file says what is wrong with it", () => {
+  expect(() => parseBackup("{not json")).toThrow(DataError);
+  expect(() => parseBackup("[1,2,3]")).toThrow(DataError);
+  expect(() => parseBackup('{"format":"something-else","resume":{}}')).toThrow(DataError);
+  expect(() => parseBackup("42")).toThrow(DataError);
+});
+
+test("a resume with missing or bad fields keeps what can be read", () => {
+  const resume = coerceResume({
+    id: "r1",
+    name: "Kept",
+    template: "nope",
+    basics: { name: "Ann", email: 5, avatar: "javascript:alert(1)" },
+    work: [{ company: "Acme", description: ["Built things", 7] }, "junk"],
+    skills: "not a list",
+    style: { fontSize: 99, lineHeight: "x", accent: "red", font: "georgia" },
+  });
+  expect(resume !== null).toBe(true);
+  if (resume === null) return;
+  expect(resume.id).toBe("r1");
+  expect(resume.template).toBe("classic");
+  expect(resume.basics).toEqual({ name: "Ann", title: "", email: "", phone: "", location: "", website: "", avatar: null });
+  expect(resume.work.length).toBe(1);
+  expect(resume.work[0].description).toEqual(["Built things"]);
+  expect(resume.work[0].id.length > 0).toBe(true);
+  expect(resume.skills).toEqual([]);
+  expect(resume.style.fontSize).toBe(14);
+  expect(resume.style.lineHeight).toBe(1.4);
+  expect(resume.style.accent).toBe("#1F1F1F");
+  expect(resume.style.font).toBe("georgia");
+  expect(coerceResume(null)).toBeNull();
+  expect(coerceResume("text")).toBeNull();
+});
+
+test("fields are checked and written the way the resume shows them", () => {
+  expect(isEmail("a@b.co")).toBe(true);
+  expect(isEmail("a@b")).toBe(false);
+  expect(isEmail("a b@c.co")).toBe(false);
+  expect(isUrl("https://example.com/x")).toBe(true);
+  expect(isUrl("example.com")).toBe(true);
+  expect(isUrl("not a link")).toBe(false);
+  expect(toUrl("example.com")).toBe("https://example.com");
+  expect(toUrl("http://example.com")).toBe("http://example.com");
+  expect(formatMonth("2024-06", "en")).toBe("Jun 2024");
+  expect(formatMonth("2024-06", "zh")).toBe("2024年6月");
+  expect(formatMonth("2024-06", "en", "numeric")).toBe("6/2024");
+  expect(formatMonth("2024-13", "en")).toBe("2024-13");
+  expect(formatMonth("now", "en")).toBe("now");
+  expect(fileStem('My/CV: "final"?')).toBe("My CV final");
+  expect(fileStem("   ")).toBe("resume");
+});

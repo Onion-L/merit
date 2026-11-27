@@ -3,6 +3,27 @@
   "id": "com.example.merit",
   "version": "1.0.0",
   "build": 1,
+  "capabilities": {
+    "application": true,
+    "fs": {
+      "read": [
+        "${dataDir}"
+      ],
+      "write": [
+        "${dataDir}"
+      ]
+    },
+    "picker": true,
+    "share": true,
+    "clipboard": true,
+    "openUrl": {
+      "schemes": [
+        "https",
+        "http",
+        "mailto"
+      ]
+    }
+  },
   "theme": "theme.json",
   "tailwind": {
     "shadow": {

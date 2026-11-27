@@ -1,0 +1,283 @@
+// A resume: what the user writes, how it looks, and the rules of its shape.
+// Nothing here knows about screens or storage, so the layout, the exports and
+// the imports all work on the same thing.
+
+export type TemplateId = "classic" | "serif" | "twocolumn";
+export const templateIds: readonly TemplateId[] = ["classic", "serif", "twocolumn"];
+
+/** A font the user can set the resume in: its id, and the family list the text engine resolves. */
+export interface FontOption {
+  id: string;
+  family: string;
+  /** A serif face: the serif templates start in one. */
+  serif: boolean;
+}
+
+export const fonts: readonly FontOption[] = [
+  { id: "inter", family: "Inter, sans-serif", serif: false },
+  { id: "system", family: "system-ui", serif: false },
+  { id: "helvetica", family: "'Helvetica Neue', 'PingFang SC', sans-serif", serif: false },
+  { id: "avenir", family: "'Avenir Next', 'PingFang SC', sans-serif", serif: false },
+  { id: "georgia", family: "Georgia, 'Songti SC', serif", serif: true },
+  { id: "times", family: "'Times New Roman', 'Songti SC', serif", serif: true },
+];
+
+/** The look of a resume, as its user sets it. It belongs to the resume, not to its template. */
+export interface ResumeStyle {
+  font: string;
+  /** The body's size in points. */
+  fontSize: number;
+  /** A CSS color. */
+  accent: string;
+  /** A multiple of the font size. */
+  lineHeight: number;
+  /** The room between sections, in points. */
+  sectionGap: number;
+  /** The page's margins, in points. */
+  margin: number;
+}
+
+export interface Basics {
+  name: string;
+  title: string;
+  email: string;
+  phone: string;
+  location: string;
+  website: string;
+  /** A photo as a data URL, or none. */
+  avatar: string | null;
+}
+
+export interface Work {
+  company: string;
+  role: string;
+  location: string;
+  start: string;
+  end: string;
+  /** Still working here: `end` is not shown. */
+  current: boolean;
+  description: string[];
+}
+
+export interface Education {
+  school: string;
+  degree: string;
+  field: string;
+  start: string;
+  end: string;
+  notes: string;
+}
+
+export interface Project {
+  name: string;
+  role: string;
+  link: string;
+  start: string;
+  end: string;
+  description: string[];
+}
+
+export interface Skill {
+  name: string;
+  level: string;
+}
+
+export interface Certificate {
+  name: string;
+  issuer: string;
+  date: string;
+}
+
+export interface Language {
+  name: string;
+  proficiency: string;
+}
+
+/** One record of a module that holds several: an id, so lists keep each record's identity, and its fields. */
+export type Entry<T> = T & { id: string };
+
+/** The modules that hold any number of records, in the order the resume shows them. */
+export const listModules = ["work", "education", "projects", "skills", "certificates", "languages"] as const;
+export type ListModule = (typeof listModules)[number];
+
+/** Every module of the resume, in the order the resume shows them. */
+export const modules = ["basics", "summary", ...listModules] as const;
+export type ModuleKey = (typeof modules)[number];
+
+export interface Resume {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  template: TemplateId;
+  style: ResumeStyle;
+  basics: Basics;
+  summary: string;
+  work: Entry<Work>[];
+  education: Entry<Education>[];
+  projects: Entry<Project>[];
+  skills: Entry<Skill>[];
+  certificates: Entry<Certificate>[];
+  languages: Entry<Language>[];
+}
+
+/** What each template starts a resume in. */
+export const templateDefaults: Record<TemplateId, { font: string; accent: string }> = {
+  classic: { font: "inter", accent: "#1F1F1F" },
+  serif: { font: "georgia", accent: "#2F5D50" },
+  twocolumn: { font: "inter", accent: "#2563EB" },
+};
+
+export const defaultStyle: ResumeStyle = {
+  ...templateDefaults.classic,
+  fontSize: 10.5,
+  lineHeight: 1.4,
+  sectionGap: 14,
+  margin: 48,
+};
+
+/** The range each numeric style setting may take. */
+export const styleLimits = {
+  fontSize: { min: 8.5, max: 14, step: 0.5 },
+  lineHeight: { min: 1.15, max: 1.9, step: 0.05 },
+  sectionGap: { min: 6, max: 32, step: 1 },
+  margin: { min: 28, max: 80, step: 2 },
+} as const;
+
+/** An id for a new record or resume: unique enough for one device, and short. */
+export function uid(): string {
+  return Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 8);
+}
+
+export const emptyBasics = (): Basics => ({ name: "", title: "", email: "", phone: "", location: "", website: "", avatar: null });
+
+/** A new, empty record of a list module. */
+export function emptyEntry(module: "work"): Entry<Work>;
+export function emptyEntry(module: "education"): Entry<Education>;
+export function emptyEntry(module: "projects"): Entry<Project>;
+export function emptyEntry(module: "skills"): Entry<Skill>;
+export function emptyEntry(module: "certificates"): Entry<Certificate>;
+export function emptyEntry(module: "languages"): Entry<Language>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the overloads above give each module its own record type
+export function emptyEntry(module: ListModule): Entry<any> {
+  switch (module) {
+    case "work":
+      return { id: uid(), company: "", role: "", location: "", start: "", end: "", current: false, description: [] };
+    case "education":
+      return { id: uid(), school: "", degree: "", field: "", start: "", end: "", notes: "" };
+    case "projects":
+      return { id: uid(), name: "", role: "", link: "", start: "", end: "", description: [] };
+    case "skills":
+      return { id: uid(), name: "", level: "" };
+    case "certificates":
+      return { id: uid(), name: "", issuer: "", date: "" };
+    case "languages":
+      return { id: uid(), name: "", proficiency: "" };
+  }
+}
+
+/** A new resume: empty, in the template's own style, named as asked. */
+export function createResume(options: { name: string; template: TemplateId; style?: Partial<ResumeStyle>; now?: number }): Resume {
+  const now = options.now ?? Date.now();
+  const defaults = templateDefaults[options.template];
+  return {
+    id: uid(),
+    name: options.name,
+    createdAt: now,
+    updatedAt: now,
+    template: options.template,
+    style: { ...defaultStyle, font: defaults.font, accent: defaults.accent, ...options.style },
+    basics: emptyBasics(),
+    summary: "",
+    work: [],
+    education: [],
+    projects: [],
+    skills: [],
+    certificates: [],
+    languages: [],
+  };
+}
+
+const blank = (value: unknown) => typeof value !== "string" || value.trim() === "";
+
+/** Whether a record has nothing worth showing. */
+export function isEntryEmpty(module: ListModule, entry: Entry<unknown>): boolean {
+  return Object.entries(entry).every(([key, value]) => {
+    if (key === "id" || key === "current") return true;
+    if (Array.isArray(value)) return value.every(blank);
+    return blank(value);
+  });
+}
+
+/** Whether a module has nothing to show: an empty optional module stays off the resume. */
+export function isModuleEmpty(resume: Resume, module: ModuleKey): boolean {
+  switch (module) {
+    case "basics":
+      return Object.values(resume.basics).every((value) => value === null || blank(value));
+    case "summary":
+      return blank(resume.summary);
+    default:
+      return resume[module].every((entry) => isEntryEmpty(module, entry));
+  }
+}
+
+/** Whether the resume has nothing to show at all. */
+export function isResumeEmpty(resume: Resume): boolean {
+  return modules.every((module) => isModuleEmpty(resume, module));
+}
+
+/** The family list a resume's text is set in. */
+export function fontFamily(style: ResumeStyle): string {
+  return fonts.find((font) => font.id === style.font)?.family ?? fonts[0].family;
+}
+
+/** Whether `text` reads as an email address. */
+export function isEmail(text: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text.trim());
+}
+
+/** Whether `text` reads as a web address; a bare domain does too. */
+export function isUrl(text: string): boolean {
+  const value = text.trim();
+  return /^https?:\/\/\S+\.\S+/.test(value) || /^[\w-]+(\.[\w-]+)+([/?#]\S*)?$/.test(value);
+}
+
+/** The link to open for a website the user wrote with or without its scheme. */
+export function toUrl(text: string): string {
+  return /^https?:\/\//.test(text.trim()) ? text.trim() : `https://${text.trim()}`;
+}
+
+/** Whether `text` is a month as the fields take them: `2024-06`. */
+export function isMonth(text: string): boolean {
+  if (!/^\d{4}-\d{2}$/.test(text)) return false;
+  const month = Number(text.slice(5));
+  return month >= 1 && month <= 12;
+}
+
+/** A month for people: `2024-06` is `Jun 2024` in English and `2024年6月` in Chinese. */
+export function formatMonth(text: string, language: "zh" | "en", style: "numeric" | "long" = "long"): string {
+  if (!isMonth(text)) return text.trim();
+  const year = text.slice(0, 4);
+  const month = Number(text.slice(5));
+  if (language === "zh") return style === "numeric" ? `${year}.${month}` : `${year}年${month}月`;
+  if (style === "numeric") return `${month}/${year}`;
+  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${names[month - 1]} ${year}`;
+}
+
+/** The months a resume's own language writes dates in: `numeric` unless every text is plainly English. */
+export function dateStyleOf(resume: Resume): "zh" | "en" {
+  const text = [
+    resume.basics.name,
+    resume.basics.title,
+    resume.summary,
+    ...resume.work.flatMap((entry) => [entry.company, entry.role, ...entry.description]),
+  ].join(" ");
+  return /[\u3400-\u9fff]/.test(text) ? "zh" : "en";
+}
+
+/** A file name for the resume: its name, without what a file name can't hold. */
+export function fileStem(name: string): string {
+  const stem = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim();
+  return stem || "resume";
+}
