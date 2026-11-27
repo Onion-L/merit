@@ -80,23 +80,30 @@ export function PillTabs(props: {
   );
 }
 
-/** One of a few mutual choices inside a panel, laid in a track. */
+const segmentedSizes = {
+  /** A panel's main switch: 34-point segments in a 40-point track. */
+  md: { track: "rounded-[10px] gap-[3px] p-[3px]", segment: "rounded-lg", height: 34, text: "text-xs leading-4", icon: 12 },
+  /** A setting's value, beside its name: 24-point segments in a 28-point track. */
+  sm: { track: "rounded-[7px] gap-0.5 p-0.5", segment: "rounded-[5px]", height: 24, text: "text-[11px] leading-4", icon: 11 },
+};
+
+/** One of a few mutual choices, laid in a track: a panel's view, or a setting's value. */
 export function SegmentedControl(props: {
   items: readonly Choice[];
   value: string;
   onChange?: (id: string) => void;
   /** What screen readers call the group ("对齐"). */
   accessibilityLabel: string;
-  /** The segment's height in points. */
-  height?: number;
+  size?: keyof typeof segmentedSizes;
   class?: string;
   testID?: string;
 }) {
+  const size = segmentedSizes[props.size ?? "md"];
   return (
     <Tabs
       orientation="horizontal"
       accessibilityLabel={props.accessibilityLabel}
-      class={`flex-row flex-1 gap-[3px] rounded-[10px] bg-secondary p-[3px] ${props.class ?? ""}`}
+      class={`flex-row flex-1 bg-secondary ${size.track} ${props.class ?? ""}`}
       testID={props.testID}
     >
       <Each of={props.items} key={(item) => item.id}>
@@ -105,12 +112,12 @@ export function SegmentedControl(props: {
             selected={props.value === item().id}
             onPress={() => props.onChange?.(item().id)}
             accessibilityLabel={item().label}
-            class={`group flex-1 flex-row items-center justify-center gap-[5px] rounded-lg hover:text-foreground selected:bg-surface ${quietText}`}
-            style={{ height: props.height ?? 34 }}
+            class={`group flex-1 flex-row items-center justify-center gap-[5px] hover:text-foreground selected:bg-surface ${size.segment} ${quietText}`}
+            style={{ height: size.height }}
             testID={`${props.testID}-${item().id}`}
           >
-            {choiceIcon(item().icon, 12)}
-            <Text class="text-xs leading-4 group-selected:font-medium">{item().label}</Text>
+            {choiceIcon(item().icon, size.icon)}
+            <Text class={`${size.text} group-selected:font-medium`}>{item().label}</Text>
           </Tab>
         )}
       </Each>

@@ -30,15 +30,11 @@ export const Subheading = preset("text-sm font-semibold text-foreground");
 export const SectionTitle = preset("text-[13px] font-semibold text-foreground");
 /** The name of an item in a quiet list. */
 export const ItemTitle = preset("text-[13.5px] leading-[18px] text-soft-foreground");
-/** Control text and values. */
-export const Body = preset("text-[12.5px] leading-[16px] text-foreground");
-export const BodyMuted = preset("text-[12.5px] leading-[16px] text-muted-foreground");
 /** The name of a group in a quiet list ("今天"). */
 export const Overline = preset("text-xs leading-4 text-faint-foreground");
 /** A field's name beside its control. */
 export const Label = preset("text-xs text-muted-foreground");
 /** A line under an item's title: when it changed, how long it is. */
 export const Caption = preset("text-[11.5px] leading-[15px] text-faint-foreground");
-export const CaptionMuted = preset("text-[11.5px] leading-[15px] text-muted-foreground");
 /** The smallest text of the chrome: the status bar. */
 export const Micro = preset("text-[11px] text-muted-foreground");

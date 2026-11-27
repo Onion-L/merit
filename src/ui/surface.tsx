@@ -15,13 +15,15 @@ export function SectionHeader(props: {
   title: string;
   expanded?: boolean;
   onPress?: () => void;
+  /** A sidebar's section (13 points) or a denser panel's (12.5). */
+  size?: "md" | "sm";
   class?: string;
   children?: JSX.Element;
   testID?: string;
 }) {
   return (
     <BaseButton
-      class={`flex-row items-center gap-1.5 ${props.class ?? ""}`}
+      class={`group flex-row items-center gap-1.5 ${props.class ?? ""}`}
       onPress={props.onPress}
       accessibilityLabel={props.title}
       testID={props.testID}
@@ -29,9 +31,9 @@ export function SectionHeader(props: {
       <Icon
         name={props.expanded === false ? "chevron-right" : "chevron-down"}
         size={12}
-        class="shrink-0 tint-muted-foreground"
+        class="shrink-0 tint-muted-foreground group-hover:tint-foreground"
       />
-      <SectionTitle>{props.title}</SectionTitle>
+      <SectionTitle class={props.size === "sm" ? "text-[12.5px]" : undefined}>{props.title}</SectionTitle>
       {props.children}
     </BaseButton>
   );
@@ -72,4 +74,16 @@ export function CardThumb(props: { height: number; muted?: boolean; class?: stri
 /** The card's caption under its picture. */
 export function CardCaption(props: { class?: string; children?: JSX.Element }) {
   return <View class={`w-full flex-col gap-[5px] px-4 py-3.5 ${props.class ?? ""}`}>{props.children}</View>;
+}
+
+/** A floating box of controls, over what it acts on. */
+export function FloatingPanel(props: { class?: string; children?: JSX.Element; testID?: string }) {
+  return (
+    <View
+      class={`flex-col gap-0.5 rounded-xl border border-input bg-surface p-[5px] shadow-floating ${props.class ?? ""}`}
+      testID={props.testID}
+    >
+      {props.children}
+    </View>
+  );
 }

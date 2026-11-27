@@ -7,13 +7,12 @@ export { Button, IconButton } from "./button";
 export type { ButtonVariant, IconButtonProps } from "./button";
 export { DocTab, PillTabs, SegmentedControl } from "./tabs";
 export type { Choice } from "./tabs";
-export { Card, CardCaption, CardThumb, SectionHeader, Separator } from "./surface";
+export { ColorSwatches, FieldControl, FieldRow, SelectField, StepperField, TextField, Toggle } from "./field";
+export type { Swatch, TextFieldProps } from "./field";
+export { Card, CardCaption, CardThumb, FloatingPanel, SectionHeader, Separator } from "./surface";
 export {
   BrandText,
-  Body,
-  BodyMuted,
   Caption,
-  CaptionMuted,
   Heading,
   ItemTitle,
   Label,
