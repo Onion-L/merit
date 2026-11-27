@@ -1,24 +1,27 @@
-// The entry: the app's one window, its title bar and the screen shown.
+// The entry: the app's one window, its header and the screen shown.
 import { mount, View } from "nsh";
 import "./src/ui/fonts";
-import { AppTitleBar } from "./src/components/AppTitleBar";
-import { homeTab, openDocuments } from "./src/data/library";
+import { AppHeader } from "./src/components/AppHeader";
+import { documents, homeTab } from "./src/data/library";
 import { resume } from "./src/data/resume";
 import { Home } from "./src/pages/Home";
 import { Editor } from "./src/pages/Editor";
-import { currentTab, openTab } from "./src/store";
+import { closeTab, currentTab, openTab, openTabs } from "./src/store";
 import { installScrollbars } from "./src/ui";
 
 installScrollbars();
 
 function App() {
+  const shown = currentTab;
+  const tabs = () => [homeTab, ...documents.filter((doc) => openTabs().includes(doc.id))];
+  const title = () => documents.find((doc) => doc.id === shown())?.title ?? "merit";
   return (
     <View class="flex-1 flex-col bg-background text-foreground" testID="app">
-      <AppTitleBar tabs={[homeTab, ...openDocuments]} active={currentTab()} onSelect={openTab} testID="app-title-bar" />
-      <If when={currentTab() === "home"}>
+      <AppHeader tabs={tabs()} active={shown()} onSelect={openTab} onClose={closeTab} title={title()} testID="app-header" />
+      <If when={shown() === "home"}>
         <Home testID="home" />
       </If>
-      <If when={currentTab() !== "home"}>
+      <If when={shown() !== "home"}>
         <Editor resume={resume} onHome={() => openTab("home")} testID="editor" />
       </If>
     </View>

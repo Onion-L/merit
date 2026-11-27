@@ -32,6 +32,7 @@ import trash from "../../assets/icons/trash-2.svg";
 import typeIcon from "../../assets/icons/type.svg";
 import undo from "../../assets/icons/undo-2.svg";
 import user from "../../assets/icons/user.svg";
+import x from "../../assets/icons/x.svg";
 
 const icons = {
   "arrow-left": arrowLeft,
@@ -64,6 +65,7 @@ const icons = {
   "undo-2": undo,
   "redo-2": redo,
   user,
+  x,
 } as const satisfies Record<string, ImageAsset>;
 
 export type IconName = keyof typeof icons;

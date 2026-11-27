@@ -5,6 +5,7 @@
 import { Tab, Tabs } from "nsh/base";
 import { Text, View } from "nsh";
 import type { JSX } from "nsh";
+import { IconButton } from "./button";
 import { Icon } from "./icon";
 import type { IconName } from "./icon";
 
@@ -21,28 +22,41 @@ const quietIcon = "tint-muted-foreground group-hover:tint-foreground group-selec
 const choiceIcon = (icon: IconName | undefined, size: number) =>
   icon ? <Icon name={icon} size={size} class={quietIcon} /> : null;
 
-/** A window tab of the title bar: an icon and a label over a short indicator. */
+/** A document's tab in the window's tab strip: its icon and name, and a way to close it. The current one hangs from the title bar, in its color, with a line of the foreground color on top. */
 export function DocTab(props: {
   label: string;
   icon?: IconName;
   selected?: boolean;
   onPress?: () => void;
+  /** Offered when the document can be closed. */
+  onClose?: () => void;
+  /** The tab's height, that of the strip (28). */
+  height?: number;
   class?: string;
   testID?: string;
 }) {
   return (
     <Tab
-      class={`group flex-col items-center rounded-md hover:bg-accent ${props.class ?? ""}`}
+      class={`group flex-row items-center gap-1.5 border-t-2 border-transparent pl-3 pr-1.5 hover:bg-accent selected:border-t-foreground selected:bg-sidebar ${props.class ?? ""}`}
+      style={{ height: props.height ?? 28, boxSizing: "border-box" }}
       selected={props.selected}
       onPress={props.onPress}
       accessibilityLabel={props.label}
       testID={props.testID}
     >
-      <View class="flex-row items-center gap-1.5 px-3 py-2">
-        {props.icon ? <Icon name={props.icon} size={13} class={quietIcon} /> : null}
-        <Text class={`text-[12.5px] leading-4 group-selected:font-medium ${quietText}`}>{props.label}</Text>
-      </View>
-      <View class="h-0.5 w-6 rounded-full bg-transparent group-selected:bg-foreground" />
+      {props.icon ? <Icon name={props.icon} size={13} class={quietIcon} /> : null}
+      <Text class={`whitespace-nowrap text-[12.5px] leading-4 group-selected:font-medium ${quietText}`}>{props.label}</Text>
+      {props.onClose ? (
+        <IconButton
+          icon="x"
+          iconSize={12}
+          box={18}
+          label={`关闭 ${props.label}`}
+          onPress={props.onClose}
+          class="-mr-0.5"
+          testID={`${props.testID}-close`}
+        />
+      ) : null}
     </Tab>
   );
 }

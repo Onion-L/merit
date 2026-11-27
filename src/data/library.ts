@@ -1,4 +1,5 @@
-// What the Home screen lists and what the title bar shows as open.
+// What the Home screen lists, and the tabs the window can show.
+import type { IconName } from "../ui/icon";
 
 /** The head of a resume as a thumbnail shows it: a name, a role and the color the role is set in. */
 export interface ResumeSample {
@@ -22,14 +23,23 @@ export interface Template {
   sample: ResumeSample;
 }
 
-/** The tabs of the title bar; `home` is the app's Home screen, the others are open documents. */
+/** A tab of the window: `home` is the app's Home screen, the others are documents. */
 export type TabId = "home" | "sam-taylor" | "backend";
 
-export const homeTab = { id: "home" as const, title: "主页", icon: "house" as const };
+export interface Tab {
+  id: TabId;
+  title: string;
+  icon?: IconName;
+  /** A document's tab can be closed; the Home screen's cannot. */
+  closable?: boolean;
+}
 
-export const openDocuments: readonly { id: TabId; title: string }[] = [
-  { id: "sam-taylor", title: "Sam Taylor — Resume" },
-  { id: "backend", title: "Backend Intern CV" },
+export const homeTab: Tab = { id: "home", title: "主页", icon: "house" };
+
+/** The documents the app has; which of them are open is the app's state. */
+export const documents: readonly Tab[] = [
+  { id: "sam-taylor", title: "Sam Taylor — Resume", icon: "file-text", closable: true },
+  { id: "backend", title: "Backend Intern CV", icon: "file-text", closable: true },
 ];
 
 export const filters = [

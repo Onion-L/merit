@@ -91,7 +91,7 @@ test("the editor fits the window sizes the desktop app allows", async () => {
     const status = app.layout("id:status-bar");
     expect((status?.y ?? 0) + (status?.height ?? 0)).toBe(height);
     const preview = app.layout("id:preview");
-    expect(preview?.y).toBe((app.layout("id:app-title-bar")?.height ?? 0));
+    expect(preview?.y).toBe((app.layout("id:app-header")?.height ?? 0));
     expect((preview?.y ?? 0) + (preview?.height ?? 0)).toBe(status?.y ?? 0);
     // the paper, scaled, is inside the preview
     const paper = app.layout("id:paper-box");

@@ -64,7 +64,7 @@ test("Home fits the window sizes the desktop app allows", async () => {
     const window = app.layout("id:app");
     expect(window?.height).toBe(height);
     // everything laid out stays inside the window: no sideways scrolling
-    for (const id of ["app-title-bar", "files-head", "file-sam-taylor", "template-two-column"]) {
+    for (const id of ["app-tab-strip", "files-head", "file-sam-taylor", "template-two-column"]) {
       const box = app.layout(`id:${id}`);
       expect(box).not.toBeNull();
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width + 0.5);

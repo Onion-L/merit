@@ -23,10 +23,10 @@
     },
     "titleBar": {
       "style": "hidden",
-      "height": 48,
+      "height": 28,
       "controlsOffset": {
-        "x": 18,
-        "y": 17
+        "x": 14,
+        "y": 7
       }
     }
   }

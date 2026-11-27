@@ -99,7 +99,7 @@ export function FieldsSidebar(props: FieldsSidebarProps) {
     >
       <Button
         variant="ghost"
-        class="h-11 justify-center gap-1.5 hover:bg-transparent hover:text-foreground"
+        class="h-9 justify-start gap-1.5 px-2 hover:bg-transparent hover:text-foreground"
         accessibilityLabel="返回主页"
         onPress={props.onBack}
         testID="back"
