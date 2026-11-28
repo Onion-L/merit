@@ -212,8 +212,10 @@ export function parseMarkdown(source: string): Partial<Resume> {
     return record;
   };
   const entry = (item: string) => {
-    // "Skill — level", "Certificate, Issuer", with either language's marks.
-    const [head, ...rest] = item.split(/\s*[—–]\s*|\s*[,，]\s*/);
+    // "Skill — level" is cut at the dash and nowhere else, so a skill that is itself a list ("Git, CI/CD") stays whole;
+    // "Certificate, Issuer" at its first comma, or at a dash where that is what was written, with either language's marks.
+    const cut = module === "skills" || module === "languages" ? /\s*[—–]\s*/ : /\s*[,，]\s*|\s*[—–]\s*/;
+    const [head, ...rest] = item.split(cut);
     const tail = rest.join(", ").trim();
     const withoutDate = tail.replace(/\([^)]*\)/g, "").trim();
     if (module === "skills") lists.skills.push({ id: uid(), name: head, level: tail });
