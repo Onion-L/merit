@@ -1,0 +1,34 @@
+# Conventions
+
+The rules that hold across all of `src/` and belong to no single module. A module's own rules are in its document, under `docs/modules/`.
+
+There is no linter and no formatter here (no `package.json` to configure one), so the files are the only standard. These notes say what a file cannot say about itself.
+
+## Style
+
+- **Write like the file you are in.** Semicolons, double quotes, two-space indentation, trailing commas in multiline object, array and import literals. Lines are not wrapped: long JSX and call chains are normal, and an edit does not re-wrap the code around it.
+- **Every module opens with a comment** saying what it is and where it sits, in plain prose. Every exported function has a one-sentence JSDoc of what it does or returns ("Gives the user a file.", "Whether the library was read from the device."). Comments say why, not what.
+- **Imports are relative and extensionless** (`../domain/resume`); there are no path aliases. External modules come first. Types come on their own `import type` line, after the value import of the same module.
+- **A dependency is a decision.** Nothing is imported from outside `src/` except the NSH modules (`nsh`, `nsh/base`, `nsh/desktop`, `nsh/i18n`, `nsh/test`) and `process`, `fs/promises`, `zlib`. Anything else has to ship inside the app, so it gets an entry in `docs/DECISION.md` first.
+- **This is NSH, not React.** `class=`, `testID=`, `onPress=`; `<If>` and `<Each>`; text inside `<Text>`.
+
+## State and data
+
+- A signal is private to its module and exported as a getter function; a derived value is `computed`.
+- What is persisted sits under a `merit.<area>.v1` key and is read as if it were older or damaged.
+- A failure reaches the user as a toast or a dialog state. There is no `console` call anywhere in the app.
+
+## Tests
+
+- A test sits beside the code it tests, as `*.test.ts` or `*.test.tsx`, and its name is a sentence stating the behavior.
+- Changed behavior comes with a test that fails without it.
+
+## Scope
+
+V1 has no AI features, accounts or cloud sync; no target but macOS and the web; no free canvas, custom modules, OCR, `.doc` import or DOCX export (`docs/prd.md` §4.2). An entry point for any of these is out of scope.
+
+## When to update
+
+- In the change that makes a rule here true or false.
+- When a rule becomes enforceable by a type or a test: shorten it to a pointer to that type or test.
+- When a rule turns out to belong to one module: move it to that module's document. A convention is what holds everywhere.

@@ -1,0 +1,93 @@
+# resume
+
+The résumé itself and the state the app keeps: what the user writes and how it looks, the file it is kept in, the sample a new device starts with, the library of résumés with its saving and undo, the open tabs, and the settings. Starts at `src/domain/resume.ts`; the state is under `src/store/`.
+
+## Rules of the module
+
+- **`domain` knows nothing about screens or storage.** It imports from no other folder under `src/`. One shape is what the layout, the exports and the imports share.
+- **The sample is fictional and stays so** (D9): a person who is nobody in particular, `example.com`, 555 numbers, a drawn portrait.
+- **Signals are private; getter functions are exported** (`export const library = () => resumes();`), each noted "(tracked where it is read)". A reader tracks the value without being able to set it.
+- **Each store module owns its storage key** (`merit.library.v1`, `merit.session.v1`, `merit.settings.v1`) and reads it as if it were older or damaged. The version is in the key, so an old shape is left where a new reader can find it.
+- **`src/store/index.ts` is the only start-up.** It installs the translations, reads the settings, reads the library and the session together, restores the tabs, then lets the fonts settle. All of it is read from the device once, before the first screen shows. A new stored thing is read here, in this order.
+
+## The model (`src/domain/resume.ts`)
+
+The types, the constants derived from them, and the pure functions that check or format a value.
+
+- **Eight fixed modules, in a fixed order.** `modules` lists them; `listModules` the six that hold records. The order is the order every résumé shows them. A custom module is out of scope for V1.
+- **A record is `Entry<T>`: its fields and an `id` from `uid()`.** Lists keep each record's identity by that id: undo, reordering, the outline, and what is lit on the page.
+- **Style belongs to the résumé, not to its template** (D5). `templateDefaults` is only what a template starts a résumé in. `defaultStyle` and `styleLimits` are the range a setting may take; the inspector and the backup reader both go by them.
+- **Empty means absent.** `isEntryEmpty` and `isModuleEmpty` decide what stays off the page and out of every export. They decide; a consumer asks them instead of filtering by hand.
+- **A date is `YYYY-MM` or `YYYY`** (`isMonth`) and is stored as written. `formatMonth` shows it in a language; `dateStyleOf` says which: the résumé's own, judged by whether its text has a Chinese character in it.
+- **A link or an address is checked by `isUrl` and `isEmail`, and opened through `toUrl`**, which adds the scheme the user left out.
+- **A file name comes from `fileStem`**, never from `resume.name` directly.
+- **The fonts a user may choose are `fonts`**, each with the family list the text engine resolves and the face's own ascent and descent. The measuring needs them (`layout.md`).
+
+## The backup file (`src/domain/backup.ts`)
+
+The JSON a résumé is kept in, the reading-back of what was saved, and `DataError`, the one way the app says why a file could not become a résumé.
+
+- **A backup is `{ format: "merit-resume", version, resume }`**, written by `toBackup`. `parseBackup` also takes a plain résumé saved as JSON, without the wrapper, and refuses any other `format`.
+- **Reading is forgiving; writing is exact.** `coerceResume` rebuilds a résumé from anything object-shaped: a missing or bad field becomes the empty value, a number is clamped to its range, an unknown template becomes `classic`, a record without an id gets a new one. An older version or one bad field costs the user that field, not the résumé (REQ-17).
+- **`DataError(problem, detail)` has five kinds**: `unsupported`, `corrupt`, `scanned`, `tooLarge`, `docx`. Every reader in `src/platform/` throws one of these, and only `src/platform/importer.tsx` turns them into words (`platform.md`). A new way to fail gets a kind here and a message there, together.
+- **`coerceResume` is also how the saved library is read**, in the library store below. A change to it is a change to what every user's library looks like after an update.
+
+## The library store (`src/store/library.ts`)
+
+Every résumé the user has, the saving of changes to them, and the step back and forth through one résumé's changes.
+
+- **Every change to a résumé goes through `updateResume(id, change, { coalesceKey, touch })`.** It is the one place that saves, that remembers what the résumé was for undo, and that groups typing. A résumé changed any other way is not saved and cannot be taken back.
+- **`coalesceKey` names the field being changed.** Changes to the same key made within 900 ms are one step to undo; a change without a key is always its own step. Pass it for typing; leave it out for a button's action.
+- **`touch: false`** marks a change that is not an edit: it does not move `updatedAt`.
+- **Saving is debounced (350 ms) and serialized.** Each write waits for the one before it, so an older state never lands after a newer one. `saveNow()` runs before the app leaves, however it leaves.
+- **A failed save keeps what was last saved** and says so (`SaveState` is `"error"`), with a way to retry. It never writes a half state over the user's data.
+- **A library that cannot be read is kept, as `merit.library.v1.damaged`**, before the app starts a new one.
+- **A device with no library starts with the sample**, and writes it at once: what the app shows is what it has.
+- **Undo history is per résumé and lives in memory** (at most 100 steps). It is not saved across restarts, and it goes when the résumé goes: a deletion taken back restores the résumé without its history (`forgetHistory`).
+- **Deep copies go through JSON** (`structuredCloneSafe`): `structuredClone` is not declared for this runtime.
+
+## The session store (`src/store/session.ts`)
+
+Which résumés are open as tabs and which of them, or the library, is in front. Kept on the device, so the app reopens where the user left off.
+
+- **`openResume(id)`, `closeResume(id)` and `goToLibrary()` are the only ways the front changes.** They also persist, 200 ms later.
+- **A tab is a résumé's id.** There is one tab per résumé: opening one that is open only brings it forward.
+- **Closing the tab in front picks a neighbor**: the one now where it stood, else the one before it; closing the last one shows the library.
+- **On start, tabs whose résumé is gone are dropped.** `restoreSession` checks each id against the library.
+
+## The settings store (`src/store/settings.ts`)
+
+What the user chose for the app itself, the language of its words and its appearance. Kept on the device and applied again at each start.
+
+- **Following the system is stored as `null` for the language and as `"system"` for the appearance.** `languageChoice()` gives both back in the user's terms.
+- **A choice takes effect at once and is kept** (`chooseLanguage`, `chooseAppearance`): set, apply, persist. The three steps stay together.
+- **Ask `inDark()` whether the app is dark now**, not `appearanceChoice()`. With `"system"` the answer follows the device (`colorScheme()`).
+- **Ask `uiLanguage()` for the language the app shows**, not `languageChoice()`. With the system choice it follows the device (`deviceLanguage()`).
+
+## Breaks when
+
+- A field is added to `Resume`, `Basics` or a record type without the other places that list fields by hand: `emptyEntry` and `coerceResume` in `src/domain/`, and `src/editor/schema.ts`. An older library then comes back without the field.
+- A template is added without following the list under "Adding a template" in `layout.md`.
+- Something real is put into `sample.ts` or a test fixture (L9).
+- The stored shape changes and the reader is not taught the old one: every résumé saved before the change comes back with empty fields.
+- A reader throws a plain `Error`: the importer can only say the file is corrupt.
+- An avatar that is not a `data:image/` URL is expected to survive: it is dropped on reading, by design.
+- Something changes a résumé through a signal of its own, or writes `Storage` under the library key: no save, no undo, and two writers on one key.
+- Two unrelated fields share a `coalesceKey`: they undo together.
+- A new stored field is added without `coerceResume` knowing how to read its absence.
+- A résumé is removed from the library without `closeResume`: the shell hides the tab (it checks `findResume`), but the session keeps the id until the next start.
+- The active tab is set directly: it is not persisted.
+- A new setting is added without all three: read in `loadSettings`, applied in `apply`, written in `persist`.
+- A screen reads `appearance()` to decide on dark colors: it is wrong whenever the user chose to follow the system.
+
+## When to update
+
+- A module, a field, a template, a style setting or a font option is added, removed or renamed.
+- A rule of shape changes: what counts as empty, how a date is written, what a link may look like.
+- `BACKUP_VERSION` is bumped, or `Resume` changes in a way an old file has to survive.
+- A `DataProblem` kind is added, removed or renamed.
+- `SAVE_DELAY`, `UNDO_GROUP_MS` or `UNDO_LIMIT` change, or stop meaning what their names say.
+- The stored shape changes: the key's version is bumped and the reader is taught the old shape, in the same change.
+- A new function changes résumés: it goes through `updateResume`, and it is named here.
+- What a tab is changes, or the session comes to hold more than the open ids and the active one.
+- A setting is added, or the way a choice is represented changes.

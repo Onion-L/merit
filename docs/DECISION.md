@@ -1,0 +1,157 @@
+# Decisions
+
+The choices the code cannot explain: what was decided, why, what was set aside, and what follows from it. A decision is a fork with real alternatives. It is not a rule (those are in the modules' documents) and not a bug (those are in `LESSON.md`).
+
+Read the entry for an area before proposing to change how it works. A proposal that reverses one gets a new entry, and the old one is marked superseded. Entries are never deleted. Other documents point here as `D<n>`.
+
+## Contents
+
+- D1 · Build merit on NSH
+- D2 · PDFs are written in the app, not by the host or a native library
+- D3 · One layout for the preview and every export
+- D4 · Dark paper is a remap on screen only
+- D5 · Style belongs to the résumé, not to its template
+- D6 · Simplified Chinese is the source of every message
+- D7 · The interface kit is the app's own, over `nsh/base`
+- D8 · An import always makes a new résumé
+- D9 · The sample résumé is fictional, and stays so
+- D10 · The header is a title row and a tab strip
+- D11 · The working documents stay out of git; the agent documents go in
+- D12 · The agent's documentation is layered
+
+## When to add
+
+- When choosing between real alternatives where the code will not show the reason: a platform, a format, where something lives, what is in scope, a policy.
+- At the time of the decision. An entry written later says where it was read from.
+
+## When to update
+
+- **A decision is reversed or narrowed.** Write the new entry, and set the old one's status to "superseded by D<n>". The old entry stays: the next reader needs to know it was tried.
+- **A consequence turns out wrong, or a constraint changes.** Add a line under Consequences, with its date. Leave what was true at the time.
+- **An alternative that was set aside is tried after all.** That is a new entry.
+
+## How to write an entry
+
+`### D<n> · <the decision in a line>`, then **Status**, **When**, **Context**, **Decision**, **Why**, **Alternatives** and **Consequences**. A few sentences each. Where a field is unknown, because the alternatives were never written down, say "not recorded" rather than guess.
+
+---
+
+### D1 · Build merit on NSH
+
+- **Status**: active.
+- **When**: 2026-11-27, in the spike. Recorded 2026-11-28 from `docs/spike-verification.md`.
+- **Context**: a local-first résumé editor needs three hard things: text measured exactly enough to cut A4 pages, a real PDF export, and a native macOS app, with the web as a second target.
+- **Decision**: build on NSH (Native Shell) 0.7.2. TSX over signals, in a QuickJS sandbox, rendered natively.
+- **Why**: the spike proved the two risks. A canvas measures with the platform's own text engine (CoreText on macOS), so what is measured is what is drawn. A page's unscaled DOM can be reached from the page that hosts it. No blocker was found.
+- **Alternatives**: not recorded.
+- **Consequences**: one code base for macOS and the web, and no npm dependency. Everything in the NSH model applies (L1, L4, L14, L18). NSH has no printing API, which led to D2.
+
+### D2 · PDFs are written in the app, not by the host or a native library
+
+- **Status**: active.
+- **When**: 2026-11-28, in 73892de. Recorded the same day from that commit and the spike.
+- **Context**: NSH has no print or PDF API, and the TSX sandbox has no DOM. The spike got a PDF on the web by cloning the pages into a print container and calling `window.print()`. The desktop had no path. The spike left two options open: a Rust extension with a PDF library, or an embedded WebView reusing the print clone.
+- **Decision**: a PDF writer in TypeScript inside the app. It draws the same `Document` the preview shows, and embeds the app's own fonts as subsets.
+- **Why**: a real text PDF on every platform from one code base, with no native code to build for each. The pages read the same on every machine, because the fonts travel in the file. The text can be found and read by the systems that sort applications (REQ-14), which a print dialog's output does not promise.
+- **Alternatives**: a Rust extension with a PDF library; an embedded WebView with the print clone. Both were set aside. The reasoning was not recorded.
+- **Consequences**: the font and file-format code in four files to maintain (`pdf.ts`, `truetype.ts`, `kerning.ts`, `pdfFonts.ts`). System fonts stand in with Inter. Characters outside the app's fonts are pictures. A canvas is needed (L11). `pages.print` is still declared in `nsh.json`, from the first approach.
+
+### D3 · One layout for the preview and every export
+
+- **Status**: active.
+- **When**: 2026-11-28, in 7b1b91c and 535af3b. Recorded the same day from those commits and the header comments of `src/layout/`.
+- **Context**: the preview, the PNG export and, later, the PDF each need the résumé's pages. REQ-11 asks that what is exported match the preview in pages, order and layout.
+- **Decision**: one engine turns a résumé into a `Document` of positioned items (`layoutResume`). Every renderer draws those items, and lays out nothing itself.
+- **Why**: there is one place for a line break or a page cut to be right or wrong. A second layout is a second thing to keep in step, and the first difference is a résumé that prints otherwise than the user approved.
+- **Alternatives**: not recorded.
+- **Consequences**: text is measured by the platform's engine, so measuring has to wait for the fonts (L2). A new kind of item is a change in three painters. Dark paper is a remap, never a second layout (D4).
+
+### D4 · Dark paper is a remap on screen only
+
+- **Status**: active.
+- **When**: 2026-11-28, in fec4438. Recorded from that commit.
+- **Context**: the preview drew the print's white sheet whatever the app looked like, which glared in a dark room. The exports have to stay what an employer receives.
+- **Decision**: while the app is dark, the preview draws the pages on dark paper with light writing, by passing each color through `screenColor()` as it is drawn. The items, the layout and every export keep the print's colors.
+- **Why**: the user reads the page in the app's appearance. The employer receives it in the print's. One layout serves both if only the colors change on the way to the screen.
+- **Alternatives**: not recorded.
+- **Consequences**: an accent too dark for the dark sheet is lifted until it reads there, the mirror of the print darkening one to read on white. A test samples the screen's own pixels to hold this.
+
+### D5 · Style belongs to the résumé, not to its template
+
+- **Status**: active.
+- **When**: recorded 2026-11-28 from `src/domain/resume.ts` and REQ-08.
+- **Context**: a résumé has a template and six style settings: the font, the size, the accent, the leading, the section gap and the margins. The user can switch templates at any time.
+- **Decision**: `style` is a field of the résumé. A template supplies the defaults for a résumé that starts in it, and switching templates leaves the style as the user set it.
+- **Why**: REQ-08. A new template uses its own default layout, and the style the user set, that still applies, keeps applying. A switch loses nothing.
+- **Alternatives**: not recorded.
+- **Consequences**: `templateDefaults` is only a starting point. The inspector's settings outlive a switch of template.
+
+### D6 · Simplified Chinese is the source of every message
+
+- **Status**: active.
+- **When**: 2026-11-28, in 68db6d2 and 6303d3e. Recorded from those commits and the headers of the two dictionaries.
+- **Context**: the app speaks two languages, and must never lack a message in one of them.
+- **Decision**: `src/i18n/zh-CN.ts` is the source of the keys. `MessageKey` is derived from it, and `en.ts` is typed against it. A message is looked up when it is drawn, never while a module loads.
+- **Why**: the type system makes a missing translation a failure of `nsh check`, instead of a key shown to a user. And a string read while a module loads keeps the language the app started in, while the user can switch at any time.
+- **Alternatives**: not recorded.
+- **Consequences**: a new message is two edits. Every list of labels is a function.
+
+### D7 · The interface kit is the app's own, over `nsh/base`
+
+- **Status**: active.
+- **When**: 2026-11-28, in 6303d3e, which built the kit again. Recorded from that commit.
+- **Context**: `nsh/base` gives behavior without a look. The app has a design of its own: tokens, type and motion.
+- **Decision**: `src/ui` wraps `nsh/base` elements and primitives and styles them from the theme's tokens. Screens are built from the kit.
+- **Why**: the behavior (press, keyboard, focus, the modal state) is hard and already done. The look is the app's, and it changes in one place.
+- **Alternatives**: not recorded.
+- **Consequences**: a component `nsh/base` does not give is imported directly (`TitleBar`, `Collapsible`, `Select`). The tokens are the design's one source.
+
+### D8 · An import always makes a new résumé
+
+- **Status**: active.
+- **When**: 2026-11-28. 9a9ab28 made it true for backups. Recorded from REQ-13, REQ-17 and that commit.
+- **Context**: files come in from other tools and from the app's own backups. The recovery of a résumé still in the library used to give the copy the original's id (L6).
+- **Decision**: whatever comes in becomes a new résumé: its own id, its own times, and a name nothing else has. The file is never modified, and no résumé already there changes.
+- **Why**: REQ-17, a recovery creates a new résumé and never overwrites an existing one. REQ-13, a file that cannot be read changes nothing.
+- **Alternatives**: not recorded.
+- **Consequences**: the same backup imported twice gives two résumés, the second named apart with a number. That is meant.
+
+### D9 · The sample résumé is fictional, and stays so
+
+- **Status**: active.
+- **When**: 2026-11-28, in bbbb30c and ca79cb8. Recorded from those commits.
+- **Context**: the sample every new library starts with carried a real person's details, and a stock photo of a third party (L9).
+- **Decision**: everything in the sample, the portrait and every test fixture is made up. A person who is nobody in particular, companies and schools that are not real, `example.com`, 555 numbers.
+- **Why**: a résumé is among the most personal documents there are. The repository is public. The sample reaches every user's device and every screenshot.
+- **Alternatives**: not recorded.
+- **Consequences**: the earlier commits still hold the old sample. A new fixture is checked against this before it is committed.
+
+### D10 · The header is a title row and a tab strip
+
+- **Status**: active.
+- **When**: 2026-11-28, in 4c6893d. Recorded from that commit.
+- **Context**: the header was one bar, 48 points high, holding the brand, the tabs and the actions.
+- **Decision**: two rows of 28 points. On the desktops a title row holds the system's window controls and the name of what is shown, centered. Under it, everywhere, a strip of tabs ending in the actions the screen in front has. The brand leaves the header.
+- **Why**: as the design asked. The system's own title-bar height, and the name of what is shown where the system puts it.
+- **Alternatives**: not recorded.
+- **Consequences**: the web has no title row, as it has no window controls. Closing a tab is state (`src/store/session.ts`).
+
+### D11 · The working documents stay out of git; the agent documents go in
+
+- **Status**: active. It narrows the decision of 2026-11-28, in d256ff2, to ignore all of `docs/`.
+- **When**: recorded 2026-11-28, when the agent's documents were added under `docs/`.
+- **Context**: `docs/` holds the PRD, the implementation record and the spike notes. They are kept out of the repository; the reason was not recorded. The agent's documents have to travel with the code they describe.
+- **Decision**: `.gitignore` ignores everything in `docs/` but `docs/modules/`, `docs/LESSON.md` and `docs/DECISION.md`. The working documents stay local. `AGENTS.md` and those three are versioned.
+- **Why**: a document updated "in the same change" as the code has to be in the same commit. And a pointer in `AGENTS.md` to a file outside the repository dangles on every other machine.
+- **Alternatives**: leaving the agent documents unversioned too, which leaves the pointers dangling elsewhere. Or putting them in a second folder for docs, away from the working documents.
+- **Consequences**: nothing else under `docs/` can be relied on by an agent. On another machine it is not there.
+
+### D12 · The agent's documentation is layered
+
+- **Status**: active.
+- **When**: 2026-11-28. Recorded the same day, from the discussion that produced it.
+- **Context**: one instruction file held everything. It was loaded into every session whether or not the task needed it, and it fell behind the code.
+- **Decision**: `AGENTS.md` holds what does not change (what the project is, its commands, the NSH model) and one line per document and per module. Everything else is a document read when a task needs it. Each document says at its top what it is for and when to update it.
+- **Why**: context is a finite resource and degrades as it grows, so what is loaded for every task costs every task. Research on instruction files finds that agents follow instructions but are not helped by overviews of the repository (arXiv:2602.11988), and that the common faults are a file too large, instructions for one task in the file every task loads, and pointers that do not say when to read them (arXiv:2606.15828).
+- **Alternatives**: one file, kept up to date by hand, which was tried first. A folder per module, each with an index of its own, which was tried next and set aside: it made an index for every module. Or a file per source folder with no index, which leaves the choice of what to read to the reader.
+- **Consequences**: three levels: `AGENTS.md`, the one index at `docs/modules/INDEX.md`, and the module documents. A document is found through the index, so an index line that does not say when to read a document is a broken pointer.

@@ -1,0 +1,111 @@
+# screens
+
+The screens and what holds them: the shell (the header, the tabs, the overlays), the library, and the editor. Starts at `src/shell/Shell.tsx` for the frame, `src/library/Library.tsx` for the home screen, and `src/editor/Editor.tsx` for the editor.
+
+## Rules of the module
+
+- **A screen asks; the shell shows.** A screen calls `requestExport`, `requestImport`, `requestTemplate` or `showSettings` (`src/shell/overlays.ts`), and the shell mounts each overlay once.
+- **The shell saves before the app leaves**, however it leaves.
+- **The library shows; it does not change.** What the user does with a résumé is in `src/shell/actions.ts` (below), and a tab opens through `openResume`. Nothing in the library writes a résumé.
+- **A thumbnail is the résumé's real first page**, laid out by the engine (`laidOut` and `Sheet` from `src/layout/`), not a stored picture.
+- **The editor changes a résumé in one way**: `edit(resumeId)` (`src/editor/edit.ts`), which goes to the store's `updateResume` (`resume.md`). Nothing here builds a new résumé object by hand.
+- **What one open résumé keeps to itself is in `src/editor/state.ts`** (`editorState(resume)`): the view, the zoom, what is lit, what is folded, the open sheets, the page in front. It lives as long as the tab and is not saved.
+- **The editor's two halves point at each other through that state.** The field with the focus is lit on the page; a record pressed on the page brings its fields into view (`reveal`).
+- **State that must survive does not live in a component.** The panels are unmounted and mounted again when the window changes width, so what a component keeps is lost.
+- **The editor holds the only key bindings in the app** (`keymap.bind` in `Editor.tsx`): undo, redo, export, the two panels and the zoom. They act only on the résumé in front, and only while no input is being typed (`when: "notEditing"`).
+
+## The frame (`src/shell/`)
+
+`Shell.tsx`, `AppHeader.tsx`, `overlays.ts` and `SettingsDialog.tsx`.
+
+- **The shell mounts every screen and every overlay once.** The library and the editor of each open tab are all there. The one in front shows; the others are hidden, not unmounted, so where the pages were scrolled to, the zoom and what is folded survive a switch of tab.
+- **An overlay is asked for through a signal in `overlays.ts`**, each with a getter that says whether it is open, a `request…` and a `close…`. A screen does not mount a dialog host of its own.
+- **The header is two rows of 28 points** (D10; `TITLE_ROW` and `TAB_ROW` in `AppHeader.tsx`). On the desktops a title row holds the system's window controls and the name of what is shown, centered in the window. Under it, everywhere, a strip of tabs: the library, then each open résumé, ending in the actions the screen in front has. The web has no window controls, so it has no title row.
+- **Nothing is lost on the way out.** `saveBeforeLeaving` saves on a quit request and on the window's close press, before either goes on.
+- **The settings are the language and the appearance, and each takes effect at once.** They change through `src/store/settings.ts`, never by themselves.
+
+## Actions on a résumé (`src/shell/actions.ts`)
+
+Starting one (blank, or from a template), naming it again, copying it, throwing it away.
+
+- **An action goes through the store and tells the user what it did.** It calls `addResume`, `renameResume`, `duplicateResume`, `removeResume` or `restoreResume` (`resume.md`), and then shows a toast (`src/ui/toast.tsx`). Both, every time.
+- **What can be undone offers the way back from the toast.** A deletion asks first (`confirm()`); the toast that reports it carries the undo, which puts the résumé back where the list had it.
+- **A new résumé opens at once**, in a tab, and says it was created.
+- **A name is unique in the library.** `uniqueName(base)` gives `base`, then `base 2`, `base 3` and so on. A rename that trims to nothing, or changes nothing, does nothing.
+- **A destructive action is marked as one**: `destructive: true` on its menu entry, `destructive` on its confirm.
+
+## The library screen (`src/library/Library.tsx`)
+
+- **A card shows the first page as it comes out**, 168 points wide, and under it the name and the template with when it was last edited. A blank résumé shows that it is blank instead of an empty page.
+- **The search matches the name, either way up** (both sides `toLocaleLowerCase`), and says so when it finds nothing. The sort is by last edit, by name or by creation. The view is cards or rows.
+- **The search, the sort and the view are the screen's own state.** They are not kept, and they start over with the app.
+- **A card's menu appears while the pointer is over the card**: open, rename, duplicate, delete. The card itself opens the résumé.
+- **Starting a résumé** is the new menu in the header (`NewResumeMenu` in `src/shell/AppHeader.tsx`): blank, from a template, or from a file.
+
+## The template chooser (`src/library/TemplateChooser.tsx`)
+
+The choice to make before starting a résumé from a template.
+
+- **It shows each template as a small page**: the sample résumé laid out in it, by the same engine (`laidOut` and `Sheet`).
+- **Choosing one starts a résumé in that template's own style** (`newFromTemplate` in `src/shell/actions.ts`): the template's default font and accent, and nothing else carried over.
+- **It is asked for, not mounted.** `requestTemplate()` opens it, and the shell shows it.
+
+## Edits (`src/editor/edit.ts`, `src/editor/schema.ts`)
+
+- **Every edit is one call on `edit`**, and each carries the key the store groups by: typing in a field undoes as one step, and a button's action as its own.
+- **The edits are**: `basics(field, value)`, `summary(text)`, `field(module, id, field, value)`, `add(module)`, `insert(module, before)`, `remove(module, id)`, `move(module, id, ±1)`, `bullets(module, id, lines)`, `template(id)`, `style(partial, key)` and `name(name)`. A new one is added here and nowhere else.
+- **A résumé not yet named follows the person's name**, letter by letter, until it is named something of its own. "Not yet named" is `未命名` or `Untitled`, with or without a number, or exactly the person's name.
+- **Changing the template keeps the user's style** (D5): `template()` changes that one field.
+- **The form is drawn from `schema.ts`.** A field is a `FieldDef` (a key, a label key, a `kind`, and whether it is optional); a section is a `ModuleDef`. A field added to a record is one line here and its two message keys, along with the model, `emptyEntry` and `coerceResume` (`resume.md`).
+- **A field's `kind` is how it is written and checked**: `text`, `email`, `url`, `month`, `bullets` or `level`.
+- **Work, education and projects have a start and an end** beside their fields (`hasPeriod`), each written as a month.
+
+## The fields panel (`src/editor/FieldsPanel.tsx`, `src/editor/inputs.tsx`)
+
+The sections, their records and the outline; and the controls: a checked line, a month, a period, a list of points.
+
+- **A section folds** (`nsh/base`'s `Collapsible`, with `motion.fold`), and its title shows its name and how many records it has.
+- **A record is a card** with its fields, a way to add one, and a menu to move it up or down or take it away. An empty record is allowed in the form; it is the page that leaves it out.
+- **An input is checked as what it claims to be** (its `kind`): an email, a web address, a month (`YYYY-MM` or `YYYY`). What is typed is kept as typed, and the page shows it formatted.
+- **A list of points is typed like a list.** Return adds a point and keeps the focus there, Backspace on an empty point takes it away, and Alt+↑ and Alt+↓ move it. The whole list is one edit, with one key.
+- **A period is a start and an end.** A record marked as still current (`current`) shows no end on the page.
+- **The portrait is picked with `Picker.pickImages`**, brought down to 320 points, and kept on the résumé as a data URL. It is one of `nsh/base`'s press targets, which is what makes it tappable (`ui.md`).
+- **The record with the focus is lit on the page** (`state.lit`). The outline lists what is filled in, and each of its lines is a way to bring a record's fields into view.
+
+## The preview and the inspector (`src/editor/Preview.tsx`, `src/editor/Inspector.tsx`)
+
+- **The preview lays the résumé out itself**, through `layoutResume(props.resume(), measurer)` in a `computed` that reads `fontVersion()`. It takes the résumé as an accessor and follows it, so each change shows at once.
+- **The zoom is `"fit"` or a share of the page's points**, through fixed steps (`zoomSteps`). `fit` puts a whole page in view as large as the room allows, between 0.25 and 1.25. The zoom's label, pressed, goes from fit to the actual size and back.
+- **The preview reports which page is in front**: the one under a line a third of the way down its viewport. The status line shows it.
+- **A reveal scrolls to a block the editor names** (`reveal(state.toPreview, ref)`). A `nonce` in the request makes asking for the same part twice ask twice.
+- **A press on a block brings its fields into view**, and in a compact window it opens the left sheet first.
+- **The inspector changes only the template and the style**, through `edit.template` and `edit.style`: the template (each shown as the sample résumé laid out in it), the font, the size, the accent (fourteen swatches, or a hex value applied on request), the leading, the section gap and the margins. Their ranges are `styleLimits`; the inspector offers nothing outside them.
+
+## Breaks when
+
+- A screen is unmounted when it leaves the front: its editor state goes with it.
+- A second host answers one overlay: two dialogs open for one request.
+- The title row is drawn on the web, or a desktop is left without one.
+- A toast has no action where one follows: a deletion that cannot be taken back.
+- A name is written directly instead of through `renameResume`: it is not saved, and two résumés can share a name.
+- A thumbnail is drawn by a second layout: it stops matching the editor's first page.
+- A name is matched without folding case: "taylor" stops finding "Sam Taylor".
+- A template is added without a preview in the chooser: it cannot be started from the menu.
+- A field is wired into the panel by hand instead of through the schema: the outline and the record's placeholder do not know it.
+- Two edits share a key by mistake, or an edit has none: undo takes back too much, or one keystroke at a time.
+- A style setting is offered without its limit in `styleLimits`: the inspector and the backup reader disagree on its range.
+- Return in a list does not keep the focus, or a single-line input submits and blurs: see `keepFocusOnReturn`.
+- A new kind of input checks nothing, and the page formats what it is given: a wrongly written date shows on the résumé.
+- The zoom lives anywhere but `state.zoom`, or something that must survive a change of width is kept in a component: it is lost with the component that kept it.
+- A style control clamps by numbers of its own: they drift from `styleLimits`.
+- A new template has no preview in the inspector: it cannot be switched to there.
+
+## When to update
+
+- An overlay, a tab's behavior or a row of the header changes.
+- An action on résumés is added, or the undo of one changes.
+- The card, the search, the sort or the view changes.
+- A template is added, or its default style changes.
+- An edit, a field, a `FieldKind` or a style setting is added.
+- The menu of a record, or the keys of the points list, change.
+- The zoom steps, the way the page in front is found, a style control, or what the state holds changes.

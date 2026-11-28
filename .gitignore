@@ -1,4 +1,7 @@
 .nsh/
 target/
-docs/
+docs/*
+!docs/modules/
+!docs/LESSON.md
+!docs/DECISION.md
 .DS_Store

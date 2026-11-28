@@ -1,0 +1,187 @@
+# Lessons
+
+Problems that cost real digging: the symptom as it looked, the cause, the fix. A lesson is a trap and how to recognize it. It is not a rule (those are in the modules' documents) and not a decision (those are in `DECISION.md`).
+
+Search this file when something behaves strangely and the code looks right. Other documents point here as `L<n>`.
+
+## Contents
+
+- L1 · The preview never changed after an edit
+- L2 · Text was measured before the app's font had loaded
+- L3 · A line was too tall for large type
+- L4 · A layout was right in the browser and stuck at one width on the Mac
+- L5 · The ZIP the browser downloaded would not open
+- L6 · A restored backup twinned a résumé
+- L7 · The license file was a saved error page
+- L8 · A skill that is itself a list lost all but its first word
+- L9 · A real person was in the sample and the tests
+- L10 · The toolbar stood over the paper
+- L11 · A PDF could not be made where nothing draws off screen
+- L12 · A change to `web/host.js` did nothing
+- L13 · The second `nsh run` ended the first
+- L14 · Nothing worked outside the sandbox once `capabilities` was declared
+- L15 · `nsh test` with a directory failed with "no App.tsx"
+- L16 · `nsh` was not found in a non-interactive shell
+- L17 · An import test waits forever on a real host
+- L18 · React habits in NSH
+
+## When to add
+
+- After a fix whose cause could not be seen from the symptom or from the code: a platform's behavior, an assumption everyone made, a file that was not what it looked like.
+- At the time of the fix, while the symptom is fresh. An entry written later says where it was read from.
+
+## When to update
+
+- **The fix changes, or the trap leaves the code.** Say so in the entry, or remove the entry. A lesson about a trap that no longer exists misleads.
+- **The same trap is met somewhere else.** Add the place to the entry. One trap, one entry.
+- **A lesson turns out to hold everywhere.** Move the rule to the module's document and leave the story here.
+
+## How to write an entry
+
+`### L<n> · <the symptom in a line>`, then **Where**, **Symptom**, **Cause**, **Fix** and **Recognize it by**. A sentence or two each. Code by path and commit.
+
+---
+
+### L1 · The preview never changed after an edit
+
+- **Where**: `src/layout/render.tsx` (fixed in 426325d).
+- **Symptom**: a page on screen showed the résumé as it was when it opened. Edits in the form never reached it.
+- **Cause**: the page read its items once, in the component's body. In NSH a component body runs once, and a value read there is a snapshot.
+- **Fix**: every item is drawn from an accessor it follows (`item: () => TextItem`), read inside the JSX.
+- **Recognize it by**: a screen that is right at first and then frozen. Look for a signal read in a component's body, or caught in a plain `const`.
+
+### L2 · Text was measured before the app's font had loaded
+
+- **Where**: `src/layout/measure.ts` (fixed in 535af3b).
+- **Symptom**: pages were laid out at slightly wrong widths, in a browser, where the app's font loads a moment after the app starts.
+- **Cause**: a canvas context that asked for a font before the font was registered keeps measuring in the font that stood in for it, however long one waits.
+- **Fix**: `settleFonts()` waits until Inter measures as Inter (a probe of known text against a known width). Then the measurer starts over with a new context (`forget()`) and bumps `fontVersion`, and whatever was laid out is laid out again.
+- **Recognize it by**: widths that are right in one run and wrong in another, depending on when the first measurement happened.
+
+### L3 · A line was too tall for large type
+
+- **Where**: `src/layout/flow.ts`, in `wrap` (fixed in 535af3b).
+- **Symptom**: with large type, the name sat too far above the title.
+- **Cause**: the line's height was scaled by the text's size twice, once by the column's default and once more by the paragraph's own.
+- **Fix**: a line is as tall as its tallest text. The column's line height is scaled once.
+- **Recognize it by**: spacing that grows faster than the type does.
+
+### L4 · A layout was right in the browser and stuck at one width on the Mac
+
+- **Where**: `src/ui/window.ts` (since 0d9731c).
+- **Symptom**: on macOS, a layout meant to change with the window's width did not change. On the web it did.
+- **Cause**: NSH 0.7.2's breakpoint classes (`md:`, `lg:`) follow the window on the web and do not on macOS.
+- **Fix**: the layout reads the width itself, with `viewport()` and `responsive()` in `src/ui/window.ts` (over `windowSize()`).
+- **Recognize it by**: an `md:` or `lg:` class in a screen. Until NSH changes, it means "on the web only".
+
+### L5 · The ZIP the browser downloaded would not open
+
+- **Where**: `src/platform/zip.ts` (fixed in 9a9ab28).
+- **Symptom**: several pages exported as PNG from the browser came as one archive that no reader opened.
+- **Cause**: the archive's fields were written big-endian. Every field of a ZIP is little-endian, whatever the machine writing it.
+- **Fix**: every `DataView` write passes `true` for little-endian (`const little = true` at the top of the file says why).
+- **Recognize it by**: a binary format written by hand. `DataView` writes big-endian by default. Look the byte order up in the format's specification, and open the file in something you did not write.
+
+### L6 · A restored backup twinned a résumé
+
+- **Where**: `src/platform/importer.tsx` (fixed in 9a9ab28).
+- **Symptom**: importing a backup of a résumé already in the library did not make a second résumé. The copy carried the original's id, so the two were one.
+- **Cause**: `parseBackup` returns the résumé as it was written, id and all, and the import added it as it came.
+- **Fix**: an imported résumé takes a new id, its own times and a name nothing else has (`uniqueName`), as the requirements say a recovery does (D8).
+- **Recognize it by**: anything that re-adds stored data without giving it a new identity.
+
+### L7 · The license file was a saved error page
+
+- **Where**: `assets/fonts/pdf/Tinos-OFL.txt` (fixed in cb86c86).
+- **Symptom**: there was none. The file sat in `assets/` under the right name.
+- **Cause**: the license text was fetched by hand from the font's repository, and what was saved was the repository's 404 page: 224 KB of markup and no license.
+- **Fix**: the file now holds what the shipped font itself carries, its copyright line and the SIL Open Font License 1.1.
+- **Recognize it by**: a file saved from the web under the name it was meant to have. Before shipping one, open it: its first lines and its size say whether it is what its name claims.
+
+### L8 · A skill that is itself a list lost all but its first word
+
+- **Where**: `src/platform/markdown.ts` (fixed in bbbb30c).
+- **Symptom**: a Markdown résumé's "Git, CI/CD" came in as "Git".
+- **Cause**: list items were cut at commas as well as at dashes, so a skill or a language that is itself a list kept only its first part.
+- **Fix**: skills and languages are cut at the dash only.
+- **Recognize it by**: a parser that splits on more than one separator. A separator inside an item is data.
+
+### L9 · A real person was in the sample and the tests
+
+- **Where**: `src/domain/sample.ts`, `src/domain/samplePortrait.ts` and the tests (fixed in bbbb30c and ca79cb8).
+- **Symptom**: there was none. The sample résumé every new library starts with carried a real person's name, phone, email, GitHub address, city, employers and schools, and a stock photo of a third party.
+- **Cause**: the sample was built from a real résumé. Replacing it took two passes: the second found two tests still using a one-word form of the old name, and a Chinese fixture made from how it sounds.
+- **Fix**: everything is made up: `example.com`, a 555 number, a drawn portrait. It is a decision now (D9) and a rule in `docs/modules/resume.md`.
+- **Recognize it by**: a fixture or a sample with a plausible name, a real domain or a real number. **The earlier commits still hold the old sample.** Removing it from history would mean rewriting the history, and that has not been done.
+
+### L10 · The toolbar stood over the paper
+
+- **Where**: the editor's preview, as it was before the editor was built again (fixed in d5199a6; the editor was rebuilt in 79c5197).
+- **Symptom**: in a narrow window, the floating toolbar covered the résumé's page.
+- **Cause**: the toolbar stood at a fixed point of the preview, and a paper scaled down to fit the window reached under it.
+- **Fix**: the toolbar stands in the preview's margin only while the paper leaves room on both sides (from 1440 points wide), and lies along the top otherwise. The tests cover the layout at the smallest window (1024 × 680) and at the default (1440 × 900).
+- **Recognize it by**: an overlay positioned independently of content that scales. Look at the layout at both window sizes: `nsh test --target`, then the pictures in `.nsh/screenshots/`.
+
+### L11 · A PDF could not be made where nothing draws off screen
+
+- **Where**: `src/platform/pdf.ts` and `pdfFonts.ts` (recorded in `docs/implementation.md`).
+- **Symptom**: exporting a PDF fails, with a message, where there is no `OffscreenCanvas`, as in some headless CI. macOS and the web were checked to work.
+- **Cause**: a character no font of the app has is drawn as a picture of what the preview shows, on a canvas. Without a canvas there is no picture, and `exportPdf` rejects rather than write a page with a hole in it.
+- **Fix**: none in the app. The failure says what it is.
+- **Recognize it by**: an export that works on a desktop and fails in CI.
+
+### L12 · A change to `web/host.js` did nothing
+
+- **Where**: `web/host.js` (recorded in `docs/spike-verification.md`).
+- **Symptom**: with `nsh run --target web` running, a change to the host module was not picked up, while changes to TSX were.
+- **Cause**: the dev server takes a snapshot of `web/host.js` when it starts, and serves that to the page. Only the TSX is reloaded.
+- **Fix**: restart the web dev server after editing it.
+- **Recognize it by**: an edit under `web/` that seems to be ignored.
+
+### L13 · The second `nsh run` ended the first
+
+- **Where**: the `nsh` CLI (recorded in `docs/spike-verification.md`).
+- **Symptom**: starting the web target while the macOS target was running ended the macOS session ("replacing the NSH development session").
+- **Cause**: both default to the port the app had last, else the first free one from 8790, and a new session on a port replaces the one on it.
+- **Fix**: stop one before starting the other, or give the second its own `--port`.
+- **Recognize it by**: a dev session that disappears when another starts.
+
+### L14 · Nothing worked outside the sandbox once `capabilities` was declared
+
+- **Where**: `nsh.json` (recorded in `docs/spike-verification.md`).
+- **Symptom**: with a `capabilities` block in `nsh.json`, the desktop window and menu behaved as if limited.
+- **Cause**: declaring `capabilities` turns "everything allowed" into "nothing allowed but what is listed". The window and the menu need `"application": true`.
+- **Fix**: `nsh.json` lists what the app reaches: `application`, `fs` on `${dataDir}`, `picker`, `share`, `clipboard`, `openUrl` and `host`.
+- **Recognize it by**: an API that works in another app and is refused in this one. Look at `capabilities` first.
+
+### L15 · `nsh test` with a directory failed with "no App.tsx"
+
+- **Where**: the `nsh` CLI, 0.7.2 (found 2026-11-28).
+- **Symptom**: `nsh test src/i18n` stops with `error no App.tsx in …/src/i18n: add one, or pass the entry module`, although its help says a directory is accepted.
+- **Cause**: the directory is taken as an app's directory, not as a folder of tests.
+- **Fix**: none found. Give a test file (`nsh test src/i18n/index.test.ts`), or run from the root with `--filter` and words of the test's name.
+- **Recognize it by**: that message.
+
+### L16 · `nsh` was not found in a non-interactive shell
+
+- **Where**: the machine (found 2026-11-28).
+- **Symptom**: `nsh` runs in a terminal, and not from a script or an agent's shell.
+- **Cause**: the installer puts it in `~/.local/bin`, as a link to `~/.nsh/bin/nsh`. The terminal's profile adds that to `PATH`, and a non-interactive shell does not load the profile.
+- **Fix**: call `~/.local/bin/nsh`, or `export PATH="$HOME/.local/bin:$PATH"` first.
+- **Recognize it by**: a command that works by hand and not from a tool.
+
+### L17 · An import test waits forever on a real host
+
+- **Where**: `src/app.test.tsx` (written into the test's own comment).
+- **Symptom**: on `nsh test --target macos` or `--target web`, a test that presses the import button waits for a file that never comes.
+- **Cause**: a real platform opens its own file picker, and no test can answer it. Only a headless run stands in for the picker (`app.onPick`).
+- **Fix**: a test that needs the picker accepts either ending. It waits with a timeout, and returns when the editor did not open.
+- **Recognize it by**: a test that is green headless and times out on a target. Pixels are the same: a headless run draws nothing, and `app.screenshot()` throws there.
+
+### L18 · React habits in NSH
+
+- **Where**: any TSX file (recorded in `docs/spike-verification.md`).
+- **Symptom**: a runtime warning about an unsupported prop `key`; a `JSX` type the compiler cannot find.
+- **Cause**: habits from React. A list is keyed on `Each` itself (`<Each of={items} key={(item) => item.id}>`), not on its children. Text goes inside `<Text>`. `JSX`, `Accessor`, `Signal` and `CanvasRenderingContext2D` are imported from `nsh`.
+- **Fix**: the forms above.
+- **Recognize it by**: a `key=` on a child of `Each`, bare text in a `View`, or a global `JSX.Element`.
