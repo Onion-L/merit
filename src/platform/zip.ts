@@ -5,6 +5,9 @@ import type { MadeFile } from "./files";
 
 const encoder = new TextEncoder();
 
+// Every field of a ZIP is little-endian, whatever the machine writes.
+const little = true;
+
 /** `files` as one ZIP archive, their names kept, each compressed. */
 export function zipFiles(files: readonly MadeFile[], name: string): MadeFile {
   const locals: Uint8Array[] = [];
@@ -19,32 +22,32 @@ export function zipFiles(files: readonly MadeFile[], name: string): MadeFile {
     const sum = crc32(file.bytes);
     const local = new Uint8Array(30 + nameBytes.length);
     const head = new DataView(local.buffer);
-    head.setUint32(0, 0x04034b50);
-    head.setUint16(4, 20);
+    head.setUint32(0, 0x04034b50, true);
+    head.setUint16(4, 20, true);
     // The names are written as UTF-8, which the eleventh flag says.
-    head.setUint16(6, 0x0800);
-    head.setUint16(8, 8);
-    head.setUint16(10, time);
-    head.setUint16(12, date);
-    head.setUint32(14, sum);
-    head.setUint32(18, packed.length);
-    head.setUint32(22, file.bytes.length);
-    head.setUint16(26, nameBytes.length);
+    head.setUint16(6, 0x0800, true);
+    head.setUint16(8, 8, true);
+    head.setUint16(10, time, true);
+    head.setUint16(12, date, true);
+    head.setUint32(14, sum, true);
+    head.setUint32(18, packed.length, true);
+    head.setUint32(22, file.bytes.length, true);
+    head.setUint16(26, nameBytes.length, true);
     local.set(nameBytes, 30);
     const entry = new Uint8Array(46 + nameBytes.length);
     const center = new DataView(entry.buffer);
-    center.setUint32(0, 0x02014b50);
-    center.setUint16(4, 20);
-    center.setUint16(6, 20);
-    center.setUint16(8, 0x0800);
-    center.setUint16(10, 8);
-    center.setUint16(12, time);
-    center.setUint16(14, date);
-    center.setUint32(16, sum);
-    center.setUint32(20, packed.length);
-    center.setUint32(24, file.bytes.length);
-    center.setUint16(28, nameBytes.length);
-    center.setUint32(42, size);
+    center.setUint32(0, 0x02014b50, true);
+    center.setUint16(4, 20, true);
+    center.setUint16(6, 20, true);
+    center.setUint16(8, 0x0800, true);
+    center.setUint16(10, 8, true);
+    center.setUint16(12, time, true);
+    center.setUint16(14, date, true);
+    center.setUint32(16, sum, true);
+    center.setUint32(20, packed.length, true);
+    center.setUint32(24, file.bytes.length, true);
+    center.setUint16(28, nameBytes.length, true);
+    center.setUint32(42, size, true);
     entry.set(nameBytes, 46);
     locals.push(local, packed);
     directory.push(entry);
@@ -53,11 +56,11 @@ export function zipFiles(files: readonly MadeFile[], name: string): MadeFile {
   const listing = directory.reduce((sum, entry) => sum + entry.length, 0);
   const end = new Uint8Array(22);
   const tail = new DataView(end.buffer);
-  tail.setUint32(0, 0x06054b50);
-  tail.setUint16(8, files.length);
-  tail.setUint16(10, files.length);
-  tail.setUint32(12, listing);
-  tail.setUint32(16, size);
+  tail.setUint32(0, 0x06054b50, true);
+  tail.setUint16(8, files.length, true);
+  tail.setUint16(10, files.length, true);
+  tail.setUint32(12, listing, true);
+  tail.setUint32(16, size, true);
   const out = new Uint8Array(size + listing + end.length);
   let at = 0;
   for (const part of [...locals, ...directory, end]) {

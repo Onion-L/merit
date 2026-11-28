@@ -97,7 +97,7 @@ function docxParagraphs(xml: string): Paragraph[] {
 /** The text a paragraph's runs carry, with tabs and line breaks as spaces. */
 function runs(body: string): string[] {
   const out: string[] = [];
-  for (const match of body.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br\/>/g)) out.push(match[1] === undefined ? " " : match[1]);
+  for (const match of body.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br\/>/g)) out.push(match[1] === undefined ? " " : match[1].replace(/[\t\r\n]/g, " "));
   return out;
 }
 

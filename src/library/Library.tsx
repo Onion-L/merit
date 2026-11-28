@@ -300,7 +300,7 @@ export function Library() {
         testID="rename"
         footer={
           <>
-            <Button variant="secondary" onPress={stopRename}>
+            <Button variant="secondary" onPress={stopRename} testID="rename-cancel">
               {tx("common.cancel")}
             </Button>
             <Button variant="primary" disabled={!name().trim()} onPress={finishRename} testID="rename-ok">

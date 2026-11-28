@@ -5,7 +5,7 @@
 import { Picker, Text, View, effect, signal } from "nsh";
 import type { PickedFile } from "nsh";
 import { DataError, coerceResume, parseBackup } from "../domain/backup";
-import { fileStem } from "../domain/resume";
+import { fileStem, uid } from "../domain/resume";
 import type { Resume } from "../domain/resume";
 import { addResume } from "../store/library";
 import { openResume } from "../store/session";
@@ -52,7 +52,12 @@ export function importBytes(name: string, bytes: Uint8Array): Resume {
   const text = () => readText(bytes);
   if (extension === "json") {
     const restored = parseBackup(text());
-    // A backup brings back a resume that was: as a new one, under a name nothing else has.
+    // A backup brings a resume back as a new one: its own id, its own times, a name nothing else has —
+    // so importing what was exported from here never twins a resume already in the library.
+    const now = Date.now();
+    restored.id = uid();
+    restored.createdAt = now;
+    restored.updatedAt = now;
     restored.name = uniqueName(restored.name);
     return restored;
   }
