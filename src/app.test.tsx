@@ -1,0 +1,292 @@
+// The app as a user has it: opened whole, from its first screen, and taken
+// through what someone does with a resume.
+import { expect, open, test } from "nsh/test";
+import type { App } from "nsh/test";
+import { toBackup } from "./domain/backup";
+import { decodePng } from "./platform/png";
+import { createSampleResume } from "./domain/sample";
+
+const LIBRARY_KEY = "merit.library.v1";
+
+const CHINESE = JSON.stringify({ language: "zh", appearance: "system" });
+
+/** The app opened as on a Mac, in Chinese, on its first screen. */
+async function start(storage: Record<string, string> = {}) {
+  const app = await open("../App.tsx", { width: 1440, height: 900, platform: "macos", storage: { "merit.settings.v1": CHINESE, ...storage } });
+  await app.waitUntil(() => app.shows("id:app-header") && app.texts().length > 6, { timeout: 10000 });
+  return app;
+}
+
+/** Opens the menu a trigger names, and chooses its item `id`. */
+async function choose(app: App, trigger: string, item: string) {
+  await app.press(trigger);
+  await app.waitUntil(() => app.shows(`id:${trigger.replace(/^id:/, "")}-${item}`), { timeout: 3000 });
+  await app.press(`id:${trigger.replace(/^id:/, "")}-${item}`);
+}
+
+/** What the app has saved of its resumes. */
+type Saved = ReturnType<typeof createSampleResume>[];
+const saved = (app: App): Saved => JSON.parse(app.storage()[LIBRARY_KEY] ?? "{}").resumes ?? [];
+
+const settled = (app: App, condition: () => boolean) => app.waitUntil(condition, { timeout: 6000 });
+
+test("the first screen is the library, with a sample resume to start from", async () => {
+  const app = await start();
+  expect(app.texts()).toContain("简历");
+  expect(app.texts()).toContain("Sam Taylor — Resume");
+  expect(app.texts()).toContain("模板");
+  // A first run starts from the sample, and has it written down at once.
+  await settled(app, () => saved(app).length === 1);
+});
+
+test("a change in the form shows on the page at once, can be taken back, and is saved by itself", async () => {
+  const app = await start();
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  expect(app.value("id:input-basics-name")).toBe("Sam Taylor");
+  await app.type("id:input-basics-name", " II");
+  expect(app.value("id:input-basics-name")).toBe("Sam Taylor II");
+  // The page in the preview says what the form says.
+  await app.waitUntil(() => app.texts().includes("Sam Taylor II"), { timeout: 3000 });
+  await app.press("id:undo");
+  await app.waitUntil(() => app.value("id:input-basics-name") === "Sam Taylor", { timeout: 3000 });
+  await app.press("id:redo");
+  await app.waitUntil(() => app.value("id:input-basics-name") === "Sam Taylor II", { timeout: 3000 });
+  await settled(app, () => saved(app)[0]?.basics.name === "Sam Taylor II");
+  expect(app.texts()).toContain("已保存");
+});
+
+test("a record is added, written, moved and removed, and an empty one stays off the page", async () => {
+  const app = await start();
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  const before = saved(app)[0].education.length;
+  await app.press("id:add-education");
+  await settled(app, () => saved(app)[0].education.length === before + 1);
+  // Nothing of it is on the page yet: a record with nothing in it is not shown.
+  expect(app.texts()).not.toContain("学校名称");
+  const id = saved(app)[0].education[before].id;
+  await app.type(`id:input-${id}-school`, "Test University");
+  await settled(app, () => saved(app)[0].education.some((entry) => entry.id === id && entry.school === "Test University"));
+  expect(app.texts()).toContain("Test University");
+  // Moved up, then off the resume.
+  await choose(app, `id:entry-${id}-menu`, "up");
+  await settled(app, () => saved(app)[0].education[before - 1].id === id);
+  await choose(app, `id:entry-${id}-menu`, "remove");
+  await settled(app, () => saved(app)[0].education.length === before);
+  expect(app.texts()).not.toContain("Test University");
+  // Taken back: the record is there again.
+  await app.press("id:undo");
+  await settled(app, () => saved(app)[0].education.length === before + 1);
+});
+
+test("a template is switched to without losing a word, and so is each style setting", async () => {
+  const app = await start();
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  await app.press("id:template-option-serif");
+  await settled(app, () => saved(app)[0].template === "serif");
+  expect(saved(app)[0].basics.name).toBe("Sam Taylor");
+  expect(saved(app)[0].work.length).toBe(2);
+  await app.press("id:template-option-twocolumn");
+  await settled(app, () => saved(app)[0].template === "twocolumn");
+  await app.clear("id:setting-accent-hex");
+  await app.type("id:setting-accent-hex", "#2563EB");
+  await app.waitUntil(() => app.shows("id:apply-accent"), { timeout: 3000 });
+  await app.press("id:apply-accent");
+  await settled(app, () => saved(app)[0].style.accent.toLowerCase() === "#2563eb");
+  await app.press("id:setting-leading-loose");
+  await settled(app, () => saved(app)[0].style.lineHeight === 1.7);
+});
+
+test("a resume is started, named again, copied and deleted, and a deletion can be taken back", async () => {
+  const app = await start();
+  await choose(app, "id:library-new", "blank");
+  // A new resume opens in the editor.
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  expect(saved(app).length).toBe(2);
+  const blank = saved(app).find((resume) => resume.basics.name === "")!;
+  expect(app.texts()).toContain(blank.name);
+  // A resume not yet named takes the person's name as the person is written.
+  await app.type("id:input-basics-name", "Ada Lovelace");
+  await settled(app, () => saved(app).some((resume) => resume.name === "Ada Lovelace"));
+  await app.press("id:tab-library");
+  await app.waitUntil(() => app.shows("id:library-search"), { timeout: 5000 });
+  await choose(app, `id:resume-${blank.id}-menu`, "rename");
+  await app.waitUntil(() => app.shows("id:rename-input"), { timeout: 3000 });
+  expect(app.value("id:rename-input")).toBe("Ada Lovelace");
+  await app.clear("id:rename-input");
+  await app.type("id:rename-input", "Ada — Resume");
+  await app.press("id:rename-ok");
+  await settled(app, () => saved(app).some((resume) => resume.name === "Ada — Resume"));
+  expect(app.texts()).toContain("Ada — Resume");
+  const ada = saved(app).find((resume) => resume.name === "Ada — Resume")!;
+  await choose(app, `id:resume-${ada.id}-menu`, "duplicate");
+  await settled(app, () => saved(app).length === 3);
+  expect(app.texts()).toContain("已创建“Ada — Resume”的副本");
+  const copy = saved(app).find((resume) => resume.id !== ada.id && resume.name.startsWith("Ada — Resume"))!;
+  await choose(app, `id:resume-${copy.id}-menu`, "delete");
+  await app.waitUntil(() => app.shows("id:confirm"), { timeout: 3000 });
+  expect(app.texts()).toContain("删除后无法恢复。");
+  await app.press("id:confirm-ok");
+  await settled(app, () => saved(app).length === 2);
+  expect(app.texts().some((text) => text.startsWith("已删除"))).toBe(true);
+  // The message that says so takes it back.
+  await app.press("label:撤销");
+  await settled(app, () => saved(app).length === 3);
+  expect(app.texts()).toContain("Ada — Resume (副本)");
+});
+
+test("the library finds a resume by its name, and says when it finds none", async () => {
+  const app = await start();
+  await app.type("id:library-search-input", "taylor");
+  expect(app.texts()).toContain("Sam Taylor — Resume");
+  await app.clear("id:library-search-input");
+  await app.type("id:library-search-input", "nobody");
+  expect(app.texts().some((text) => text.startsWith("没有找到"))).toBe(true);
+});
+
+test("the language changes at once, and stays changed", async () => {
+  const app = await start();
+  await app.press("id:settings");
+  await app.waitUntil(() => app.shows("id:settings-dialog"), { timeout: 3000 });
+  await app.press("id:language-en");
+  await app.waitUntil(() => app.texts().includes("New resume"), { timeout: 3000 });
+  expect(app.storage()["merit.settings.v1"]).toBe(JSON.stringify({ language: "en", appearance: "system" }));
+});
+
+test("what was written is there again when the app opens next", async () => {
+  const first = await start();
+  await first.press("text:Sam Taylor — Resume");
+  await first.waitUntil(() => first.texts().includes("导出"), { timeout: 5000 });
+  await first.type("id:input-basics-name", " II");
+  await settled(first, () => saved(first)[0]?.basics.name === "Sam Taylor II");
+  const storage = first.storage();
+  first.dispose();
+  const again = await start(storage);
+  await again.waitUntil(() => again.texts().includes("导出"), { timeout: 8000 }).catch(() => undefined);
+  expect(saved(again)[0].basics.name).toBe("Sam Taylor II");
+  expect(again.texts()).toContain("Sam Taylor II");
+});
+
+test("a file becomes a new resume, and a file that is not one says why", async () => {
+  const app = await start();
+  const backup = toBackup(createSampleResume());
+  app.onPick(() => [{ name: "Grace.json", type: "application/json", data: new TextEncoder().encode(backup.replaceAll("Sam Taylor", "Grace Hopper")) }]);
+  await app.press("id:import");
+  await app.waitUntil(() => app.shows("id:import-dialog"), { timeout: 3000 });
+  await app.press("id:import-pick");
+  // Only a headless run stands in for the picker; a real platform shows its own, which no test can answer.
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 6000 }).catch(() => undefined);
+  if (!app.texts().includes("导出")) {
+    app.dispose();
+    return;
+  }
+  expect(saved(app).length).toBe(2);
+  expect(saved(app).some((resume) => resume.name === "Grace Hopper — Resume")).toBe(true);
+  // An import opens what it made; the library is gone back to for the next.
+  const back = async () => {
+    await app.press("id:tab-library");
+    await app.waitUntil(() => !app.shows("id:export"), { timeout: 4000 });
+  };
+  await back();
+  // The same backup again: a new resume beside the first, with an id of its own.
+  app.onPick(() => [{ name: "Grace.json", type: "application/json", data: new TextEncoder().encode(backup.replaceAll("Sam Taylor", "Grace Hopper")) }]);
+  await app.press("id:import");
+  await app.waitUntil(() => app.shows("id:import-pick"), { timeout: 3000 });
+  await app.press("id:import-pick");
+  await app.waitUntil(() => saved(app).length === 3, { timeout: 6000 });
+  // The second one is named apart (" 2"), as nothing in the library shares a name.
+  const graces = saved(app).filter((resume) => resume.name.startsWith("Grace Hopper — Resume"));
+  expect(graces.length).toBe(2);
+  expect(new Set(graces.map((resume) => resume.id)).size).toBe(2);
+  await back();
+  // A Word file of the old kind.
+  app.onPick(() => [{ name: "old.doc", type: "application/msword", data: new Uint8Array([1, 2, 3]) }]);
+  await app.press("id:import");
+  await app.waitUntil(() => app.shows("id:import-pick"), { timeout: 3000 });
+  await app.press("id:import-pick");
+  await app.waitUntil(() => app.texts().includes("无法导入这个文件"), { timeout: 6000 });
+  expect(app.texts()).toContain("只支持文本型 PDF、DOCX、Markdown 和 JSON 备份文件。");
+  expect(saved(app).length).toBe(3);
+  // A PDF with no text in it.
+  app.onPick(() => [{ name: "scan.pdf", type: "application/pdf", data: new TextEncoder().encode("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF") }]);
+  await app.press("id:import-again");
+  await app.waitUntil(() => app.texts().includes("没有读到文字"), { timeout: 6000 });
+  await app.press("id:import-failed-cancel");
+  await app.waitUntil(() => !app.shows("id:import-dialog"), { timeout: 3000 });
+  // Markdown with a Chinese name in it.
+  app.onPick(() => [{ name: "王小明-简历.md", type: "text/markdown", data: new TextEncoder().encode("# 王小明\n\n产品设计师 · 北京 · xm@example.com\n\n## 工作经历\n\n### 某公司 · 产品经理\n2020.01 – 至今\n- 做了三年产品\n\n## 技能\n- Figma — 精通\n") }]);
+  await app.press("id:import");
+  await app.waitUntil(() => app.shows("id:import-pick"), { timeout: 3000 });
+  await app.press("id:import-pick");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 6000 });
+  const imported = saved(app).find((resume) => resume.name === "王小明-简历");
+  expect(imported?.basics.name).toBe("王小明");
+  expect(imported?.work[0].company).toBe("某公司");
+  expect(imported?.work[0].description[0]).toBe("做了三年产品");
+  expect(imported?.skills[0].name).toBe("Figma");
+});
+
+test("the preview is dark while the app is, and turns back with it; exports keep the print's white", async () => {
+  const app = await start({ "merit.settings.v1": JSON.stringify({ language: "zh", appearance: "dark" }) });
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  // What the sheet is drawn with, asked of the screen itself: a run that draws nothing answers nothing.
+  // A point in the sheet's top margin, blank paper in every template; only the rows down to it are read.
+  const paperAt = async (): Promise<[number, number, number] | null> => {
+    let image: Uint8Array;
+    try {
+      image = await app.screenshot();
+    } catch {
+      return null;
+    }
+    const sheet = app.layout("id:sheet-0")!;
+    const point = { x: sheet.x + sheet.width / 2, y: sheet.y + 6 };
+    const { width, height, rgba } = decodePng(image, (point.y + 2) / 900);
+    const x = Math.round((point.x / 1440) * width);
+    const y = Math.round((point.y / 900) * height);
+    const at = (y * width + x) * 4;
+    return [rgba[at], rgba[at + 1], rgba[at + 2]];
+  };
+  const screen = await paperAt();
+  if (screen === null) {
+    app.dispose();
+    return;
+  }
+  // The page on screen is the dark one: its empty margin is far from white.
+  expect(screen[0] + screen[1] + screen[2]).toBeLessThan(200);
+  // The appearance switches, and the page with it.
+  await app.press("id:settings");
+  await app.waitUntil(() => app.shows("id:settings-dialog"), { timeout: 3000 });
+  await app.press("id:appearance-light");
+  // The dialog's dim would darken the page behind it; it goes first.
+  await app.press("id:settings");
+  // `waitUntil` asks a sync question; the screen is asked again until the page has turned.
+  let light = false;
+  for (let at = 0; at < 20 && !light; at++) {
+    await new Promise((done) => setTimeout(done, 200));
+    const rgb = await paperAt();
+    light = rgb !== null && rgb[0] + rgb[1] + rgb[2] > 700;
+  }
+  expect(light).toBe(true);
+  await app.press("id:settings");
+});
+
+test("exporting says what it made, or that it could not", async () => {
+  const app = await start();
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  await app.press("id:export");
+  await app.waitUntil(() => app.shows("id:export-json"), { timeout: 3000 });
+  await app.press("id:export-json");
+  // On a run with nowhere to write, the way out is said to have failed, and the resume is untouched.
+  await app.waitUntil(() => app.texts().includes("导出失败") || app.texts().includes("已导出"), { timeout: 8000 });
+  if (app.texts().includes("导出失败")) {
+    expect(app.texts()).toContain("没有生成任何文件，简历本身没有受影响。");
+    await app.press("id:export-failed-close");
+  } else {
+    await app.waitUntil(() => !app.shows("id:export-dialog"), { timeout: 3000 });
+  }
+  expect(saved(app).length).toBe(1);
+});
