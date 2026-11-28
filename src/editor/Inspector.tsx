@@ -44,7 +44,7 @@ const accents = [
 function Group(props: { title: string; children?: JSX.Element; testID?: string }) {
   const open = signal(true);
   return (
-    <Collapsible open={open()} reveal revealSpring={motion.spring} class="flex-col gap-0.5 border-b border-border pb-3 last:border-b-0" content={props.children} testID={props.testID}>
+    <Collapsible open={open()} reveal revealSpring={motion.fold} class="flex-col gap-0.5 border-b border-border pb-3 last:border-b-0" content={props.children} testID={props.testID}>
       <BaseButton class="h-8 flex-row items-center gap-1.5 rounded-md px-1 transition duration-100 hover:bg-accent" onPress={() => open.set(!open())} accessibilityLabel={props.title} testID={`${props.testID}-toggle`}>
         <Icon name="chevron-down" size={12} class={`tint-muted-foreground transition-transform duration-200 ${open() ? "" : "-rotate-90"}`} />
         <Text class="text-xs font-semibold text-foreground">{props.title}</Text>

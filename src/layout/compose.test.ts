@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
 import { createResume } from "../domain/resume";
 import type { Resume, TemplateId } from "../domain/resume";
-import { A4 } from "./document";
+import { A4, paper, screenColor } from "./document";
 import type { Item } from "./document";
 import { itemOverflows } from "./document";
 import { layoutResume, readableAccent } from "./compose";
@@ -229,6 +229,11 @@ test("an accent too light to read on paper is darkened until it can be", () => {
     expect(1.05 / (luminance(fixed) + 0.05) >= 4.5 ? "readable" : `${accent} becomes ${fixed}, too light to read`).toBe("readable");
   }
   expect(readableAccent("#1F1F1F")).toBe("#1F1F1F");
+  expect(screenColor(paper.ink)).toBe("#F2F2F2");
+  expect(screenColor(paper.white)).toBe("#242424");
+  expect(screenColor("#1F1F1F")).toBe("#F2F2F2");
+  expect(screenColor("#2563EB12").toLowerCase().endsWith("12")).toBe(true);
+  expect(screenColor("#2563EB").toLowerCase()).not.toBe("#f2f2f2");
   expect(readableAccent("#2563EB")).toBe("#2563EB");
   expect(readableAccent("not a color")).toBe("#1A1A1A");
 });

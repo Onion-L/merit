@@ -68,7 +68,7 @@ function FirstPage(props: { resume: Accessor<Resume> }) {
 
 /** What can be done with one resume, for the menu beside it. */
 const resumeMenu = (): MenuEntry[] => [
-  { id: "open", label: tx("common.open"), icon: "square-pen" },
+  { id: "open", label: tx("common.edit"), icon: "square-pen" },
   { id: "rename", label: tx("common.rename"), icon: "pen" },
   { id: "duplicate", label: tx("common.duplicate"), icon: "copy" },
   { id: "delete", label: tx("common.delete"), icon: "trash-2", destructive: true, separated: true },
@@ -86,33 +86,35 @@ const actOn = (id: string, resume: Resume, onRename: (id: string) => void) => {
 function ResumeCard(props: { resume: Accessor<Resume>; index: number; onRename: (id: string) => void }) {
   const r = props.resume;
   const enter = createMotion({ enter: cardEnter, delay: stagger(props.index) });
+  const over = signal(false);
   return (
-    <View style={enter.style} class="min-w-0" testID={`resume-${r().id}`}>
+    <View style={enter.style} class="min-w-0" testID={`resume-${r().id}`} onMouseEnter={() => over.set(true)} onMouseLeave={() => over.set(false)}>
       <Card
         onPress={() => openResume(r().id)}
         accessibilityLabel={tx("library.openResume", { name: r().name })}
         class="transition duration-200 hover:border-input hover:shadow-card-hover"
       >
-        <View class="w-full items-center bg-well py-4" testID="resume-thumb">
+        <View class="relative w-full items-center bg-well py-4" testID="resume-thumb">
           <FirstPage resume={r} />
-        </View>
-        <View class="flex-row items-start gap-2 px-4 py-3">
-          <View class="min-w-0 flex-1 flex-col gap-1">
-            <Text class="truncate text-[13px] font-medium leading-[18px] text-foreground" testID="resume-name">
-              {r().name}
-            </Text>
-            <Text class="truncate text-[11.5px] leading-4 text-faint-foreground" testID="resume-meta">
-              {templateName(r().template)} · {tx("library.lastEdited", { time: relativeTime(r().updatedAt, uiLanguage()) })}
-            </Text>
+          <View class="absolute right-2 top-2 transition-opacity duration-150" classList={{ "opacity-0": !over() }}>
+            <DropdownMenu
+              testID={`resume-${r().id}-menu`}
+              label={tx("common.actions")}
+              iconOnly
+              align="end"
+              class="border border-border bg-surface shadow-menu"
+              items={resumeMenu()}
+              onSelect={(id) => actOn(id, r(), props.onRename)}
+            />
           </View>
-          <DropdownMenu
-            testID={`resume-${r().id}-menu`}
-            label={tx("common.actions")}
-            iconOnly
-            class="opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100"
-            items={resumeMenu()}
-            onSelect={(id) => actOn(id, r(), props.onRename)}
-          />
+        </View>
+        <View class="flex-col gap-1 px-4 py-3">
+          <Text class="truncate text-[13px] font-medium leading-[18px] text-foreground" testID="resume-name">
+            {r().name}
+          </Text>
+          <Text class="truncate text-[11.5px] leading-4 text-faint-foreground" testID="resume-meta">
+            {templateName(r().template)} · {tx("library.lastEdited", { time: relativeTime(r().updatedAt, uiLanguage()) })}
+          </Text>
         </View>
       </Card>
     </View>

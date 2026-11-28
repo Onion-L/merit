@@ -45,7 +45,7 @@ function Section(props: {
     <Collapsible
       open={!props.folded()}
       reveal
-      revealSpring={motion.spring}
+      revealSpring={motion.fold}
       class="flex-col gap-1"
       content={<View class="flex-col gap-2 pb-2 pl-[22px]">{props.children}</View>}
     >
@@ -264,15 +264,19 @@ function Basics(props: { state: EditorState; edit: Edit; folded: Signal<boolean>
   return (
     <Section icon="user" title={tx("module.basics")} count={0} folded={props.folded} id="basics">
       <View class="flex-row items-center gap-2" testID="avatar">
-        <View class="size-10 items-center justify-center overflow-hidden rounded-lg bg-well">
+        <BaseButton
+          class="size-10 items-center justify-center overflow-hidden rounded-lg bg-well transition duration-100 hover:bg-accent active:scale-95"
+          onPress={() => void pickPhoto(edit)}
+          accessibilityLabel={basics().avatar ? tx("field.changeAvatar") : tx("field.addAvatar")}
+          testID="change-avatar"
+        >
           <If when={basics().avatar}>
-            <Image src={basics().avatar ?? ""} class="size-10" />
+            <Image src={basics().avatar ?? ""} style={{ width: 40, height: 40, objectFit: "cover" }} />
           </If>
           <If when={!basics().avatar}>
             <Icon name="image-plus" size={16} class="tint-muted-foreground" />
           </If>
-        </View>
-        <SmallAction icon="image-plus" label={tx("field.changeAvatar")} onPress={() => void pickPhoto(edit)} testID="change-avatar" />
+        </BaseButton>
         <If when={basics().avatar}>
           <SmallAction icon="trash-2" label={tx("field.removeAvatar")} onPress={() => edit.basics("avatar", null)} testID="remove-avatar" />
         </If>
