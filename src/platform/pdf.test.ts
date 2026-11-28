@@ -1,0 +1,192 @@
+import { expect, test } from "nsh/test";
+import { inflateSync } from "zlib";
+import { installTranslations } from "../i18n";
+import { createSampleResume } from "../domain/sample";
+import { createResume } from "../domain/resume";
+import type { TemplateId } from "../domain/resume";
+import { layoutResume } from "../layout/compose";
+import { Measurer } from "../layout/measure";
+import { exportPdf } from "./pdf";
+import { pdfToMarkdown } from "./office";
+import { decodePng } from "./png";
+import { deflateSync } from "zlib";
+import { TrueTypeFont } from "./truetype";
+
+installTranslations();
+const measurer = new Measurer();
+
+/** The objects of a PDF by their number, with any stream inflated. */
+function objectsOf(file: Uint8Array): Map<number, { dict: string; data: Uint8Array }> {
+  let text = "";
+  for (let at = 0; at < file.length; at += 0x8000) text += String.fromCharCode(...file.subarray(at, at + 0x8000));
+  const out = new Map<number, { dict: string; data: Uint8Array }>();
+  for (const match of text.matchAll(/(\d+) 0 obj\n/g)) {
+    const bodyAt = match.index + match[0].length;
+    const body = text.slice(bodyAt, text.indexOf("\nendobj\n", bodyAt));
+    const stream = body.indexOf("\nstream\n");
+    if (stream < 0) {
+      out.set(Number(match[1]), { dict: body, data: new Uint8Array() });
+      continue;
+    }
+    const dict = body.slice(0, stream);
+    const start = bodyAt + stream + 8;
+    const data = file.subarray(start, start + Number(/\/Length (\d+)/.exec(dict)![1]));
+    out.set(Number(match[1]), { dict, data: /FlateDecode/.test(dict) ? new Uint8Array(inflateSync(data)) : data });
+  }
+  return out;
+}
+
+/** Where each object starts, as the file's table says it does. */
+function startsOf(file: Uint8Array): number[] {
+  let text = "";
+  for (let at = 0; at < file.length; at += 0x8000) text += String.fromCharCode(...file.subarray(at, at + 0x8000));
+  const xref = Number(/startxref\n(\d+)/.exec(text)?.[1]);
+  const table = /xref\n0 (\d+)\n/.exec(text.slice(xref))!;
+  const first = xref + table.index + table[0].length;
+  return Array.from({ length: Number(table[1]) }, (_, n) => Number(text.slice(first + n * 20, first + n * 20 + 10)));
+}
+
+async function fileOf(template: TemplateId, change?: (resume: ReturnType<typeof createSampleResume>) => void): Promise<{ file: Uint8Array; pages: number }> {
+  const resume = createSampleResume();
+  resume.template = template;
+  // A portrait needs a canvas to draw it, which a headless run does not have.
+  resume.basics.avatar = "";
+  change?.(resume);
+  const { document } = layoutResume(resume, measurer);
+  return { file: await exportPdf(document.pages, measurer, resume.name), pages: document.pages.length };
+}
+
+test("a PDF is a file every reader finds its way around", async () => {
+  const { file, pages } = await fileOf("classic");
+  expect(String.fromCharCode(...file.subarray(0, 8))).toBe("%PDF-1.7");
+  expect(String.fromCharCode(...file.subarray(file.length - 6))).toBe("%%EOF\n");
+  // Every object starts where the table says it does.
+  for (const [n, start] of startsOf(file).entries()) {
+    if (n === 0) continue;
+    expect(String.fromCharCode(...file.subarray(start, start + `${n} 0 obj`.length))).toBe(`${n} 0 obj`);
+  }
+  const objects = objectsOf(file);
+  const kids = /\/Kids \[([^\]]*)\]/.exec(objects.get(2)!.dict)![1];
+  expect(kids.match(/\d+ 0 R/g)?.length).toBe(pages);
+  expect(objects.get(1)!.dict).toContain("/Type /Catalog");
+  expect(objects.get(3)!.dict).toContain("/Title <FEFF");
+});
+
+test("the text of the pages is written in fonts that hold only its characters", async () => {
+  const { file } = await fileOf("classic");
+  const objects = objectsOf(file);
+  const fonts = [...objects.values()].filter((object) => /\/Subtype \/Type0/.test(object.dict));
+  expect(fonts.length).toBeGreaterThan(0);
+  const fontsSeen: TrueTypeFont[] = [];
+  for (const font of fonts) {
+    const name = /\/BaseFont \/([^\s/]+)/.exec(font.dict)![1];
+    expect(name).toMatch(/^MERIT[A-Z]\+(Inter|Gelasio|Tinos|NotoSansSC)-/);
+    expect(font.dict).toContain("/Encoding /Identity-H");
+    expect(font.dict).toContain("/ToUnicode");
+    const descendant = Number(/\/DescendantFonts \[(\d+) 0 R\]/.exec(font.dict)![1]);
+    const descriptor = Number(/\/FontDescriptor (\d+) 0 R/.exec(objects.get(descendant)!.dict)![1]);
+    const embedded = Number(/\/FontFile2 (\d+) 0 R/.exec(objects.get(descriptor)!.dict)![1]);
+    const data = objects.get(embedded)!.data;
+    expect(data.length).toBe(Number(/\/Length1 (\d+)/.exec(objects.get(embedded)!.dict)![1]));
+    // A TrueType font in its own right, with the glyphs the widths list.
+    const parsed = new TrueTypeFont(data);
+    const widths = /\/W \[1 \[([^\]]*)\]\]/.exec(objects.get(descendant)!.dict)![1];
+    expect(parsed.glyphCount).toBe(widths.split(" ").length + 1);
+    expect(parsed.glyphCount).toBeLessThan(400);
+    // One of them holds the letter the pages start with.
+    fontsSeen.push(parsed);
+    // Each glyph's width in the PDF is the glyph's own: a list off by one letter sets every letter over its neighbor.
+    const widthsOf = widths.trim().split(/\s+/).map(Number);
+    widthsOf.forEach((width, n) => expect(width).toBe(Math.round((parsed.advance(n + 1) * 1000) / parsed.unitsPerEm)));
+    // A letter made of other letters (an `i` is a stem and a dot) keeps its parts in the font.
+    for (let glyph = 0; glyph < parsed.glyphCount; glyph++) for (const part of parsed.parts(glyph)) expect(part).toBeLessThan(parsed.glyphCount);
+    // Every character the pages write has a glyph, and every glyph has its way back.
+    const table = objects.get(Number(/\/ToUnicode (\d+) 0 R/.exec(font.dict)![1]))!.data;
+    const mapped = new TextDecoder().decode(table).match(/<([0-9a-f]{4})> <([0-9a-f]{4})>/g) ?? [];
+    // Each character's glyph has its way back; the parts a glyph is made of have none.
+    expect(mapped.length).toBeLessThanOrEqual(widths.split(" ").length);
+    expect(mapped.length).toBeGreaterThan(0);
+    expect(new TextDecoder().decode(table)).toContain("<0001> <00");
+  }
+  expect(fontsSeen.some((seen) => seen.glyph("A".codePointAt(0)!) > 0)).toBe(true);
+  // The text comes back out: the reader of PDFs finds the name that went in.
+  const text = pdfToMarkdown(file);
+  expect(text).toContain("Sam Taylor");
+  expect(text).toContain("Product Engineer");
+});
+
+test("Chinese is set in the font that holds it, and keeps its characters", async () => {
+  const { file } = await fileOf("classic", (resume) => {
+    resume.basics.name = "王小明";
+    resume.basics.title = "产品设计师";
+    resume.summary = "十年产品设计经验，擅长从零到一打造产品。";
+  });
+  const objects = objectsOf(file);
+  const names = [...objects.values()].map((object) => /\/BaseFont \/MERIT[A-Z]\+([^\s/]+)/.exec(object.dict)?.[1]).filter(Boolean);
+  expect(names).toContain("NotoSansSC-Regular");
+  const text = pdfToMarkdown(file);
+  expect(text).toContain("王小明");
+  expect(text).toContain("产品设计师");
+  expect(text).toContain("十年产品设计经验");
+});
+
+test("each template is written with its own font", async () => {
+  const names = (file: Uint8Array) => [...objectsOf(file).values()].map((object) => /MERIT[A-Z]\+([^\s/]+)/.exec(object.dict)?.[1]).filter((name) => name?.includes("-"));
+  const serif = await fileOf("serif", (resume) => {
+    resume.style.font = "georgia";
+  });
+  const times = await fileOf("serif", (resume) => {
+    resume.style.font = "times";
+  });
+  expect(names(times.file)).toContain("Tinos-Regular");
+  expect(names(serif.file)).toContain("Gelasio-Regular");
+  const two = await fileOf("twocolumn");
+  expect(names(two.file)).toContain("Inter-Regular");
+  expect(pdfToMarkdown(two.file)).toContain("Sam Taylor");
+  // The band behind the side column is a faint tint: drawn see-through, by a graphics state the page names.
+  const objects = objectsOf(two.file);
+  const states = [...objects.values()].filter((object) => /\/Type \/ExtGState \/ca 0\./.test(object.dict));
+  expect(states.length).toBeGreaterThan(0);
+  const page = [...objects.values()].find((object) => /\/Type \/Page\b/.test(object.dict))!;
+  const contents = new TextDecoder().decode(objects.get(Number(/\/Contents (\d+) 0 R/.exec(page.dict)![1]))!.data);
+  expect(contents).toMatch(/^q\n\/GS1 gs\n[\d.]+ [\d.]+ [\d.]+ rg\n[\d.]+ [\d.]+ [\d.]+ [\d.]+ re f\nQ/);
+  expect(page.dict).toMatch(/\/Resources \d+ 0 R/);
+  const resources = objects.get(Number(/\/Resources (\d+) 0 R/.exec(page.dict)![1]))!.dict;
+  expect(resources).toContain(`/ExtGState << /GS1 ${[...objects.entries()].find(([number, object]) => /\/Type \/ExtGState/.test(object.dict))![0]} 0 R >>`);
+});
+
+/** A PNG from its pixels' rows, as they would be before filtering. */
+function pngOf(width: number, height: number, rows: Uint8Array): Uint8Array {
+  const crc = (bytes: Uint8Array) => {
+    let value = 0xffffffff;
+    for (const byte of bytes) {
+      value ^= byte;
+      for (let n = 0; n < 8; n++) value = (value >>> 1) ^ (0xedb88320 & -(value & 1));
+    }
+    return (value ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, body: Uint8Array) => {
+    const out = new Uint8Array(12 + body.length);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, body.length);
+    for (let n = 0; n < 4; n++) out[4 + n] = type.charCodeAt(n);
+    out.set(body, 8);
+    view.setUint32(8 + body.length, crc(out.subarray(4, 8 + body.length)));
+    return out;
+  };
+  const header = new Uint8Array(13);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, width);
+  view.setUint32(4, height);
+  header[8] = 8;
+  header[9] = 6;
+  const signature = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const out = [signature, chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", new Uint8Array())];
+  const file = new Uint8Array(out.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of out) {
+    file.set(part, at);
+    at += part.length;
+  }
+  return file;
+}

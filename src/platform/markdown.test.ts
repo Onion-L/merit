@@ -1,0 +1,180 @@
+import { expect, test } from "nsh/test";
+import { createSampleResume } from "../domain/sample";
+import type { Resume } from "../domain/resume";
+import { coerceResume } from "../domain/backup";
+import { DataError } from "../domain/backup";
+import { parseMarkdown, periodIn, sectionOfHeading, toMarkdown, assertReadable } from "./markdown";
+import { installTranslations } from "../i18n";
+
+installTranslations();
+
+/** A record as it reads, without the id each reading makes anew. */
+const withoutId = <T extends { id: string }>(entry: T): Omit<T, "id"> => {
+  const { id, ...rest } = entry;
+  void id;
+  return rest;
+};
+
+const round = (resume: Resume, language: "zh" | "en"): Resume => {
+  const back = coerceResume({ ...parseMarkdown(toMarkdown(resume, language)), name: resume.name });
+  expect(back).not.toBeNull();
+  return back ?? resume;
+};
+
+test("the sample resume survives a trip through Markdown", () => {
+  const sample = createSampleResume();
+  const back = round(sample, "en");
+  expect(back.basics.name).toBe("Sam Taylor");
+  expect(back.basics.title).toBe("Product Engineer");
+  expect(back.basics.email).toBe(sample.basics.email);
+  expect(back.basics.phone).toBe(sample.basics.phone);
+  expect(back.basics.location).toBe(sample.basics.location);
+  expect(back.basics.website).toBe(sample.basics.website);
+  expect(back.work.length).toBe(sample.work.length);
+  expect(withoutId(back.work[0])).toEqual(withoutId(sample.work[0]));
+  expect(back.work[1].company).toBe("Fabrikam Labs");
+  expect(back.work[1].description).toEqual(sample.work[1].description);
+  expect(withoutId(back.education[0])).toEqual(withoutId(sample.education[0]));
+  expect(back.education[1].school).toBe("Eastfield College");
+  expect(back.skills.length).toBe(sample.skills.length);
+  expect(back.skills[3].level).toBe("Tooling");
+  // A job still held reads as held: no end, and the present mark.
+  expect(back.work[0].current).toBe(true);
+  expect(back.work[0].end).toBe("");
+  expect(withoutId(back.languages[0])).toEqual(withoutId(sample.languages[0]));
+});
+
+test("a skill that is itself a list stays whole when it is read", () => {
+  const read = parseMarkdown(
+    "## Skills\n\n- Git, CI/CD, end-to-end testing — Tooling\n- Figma — Advanced\n\n## Languages\n\n- Chinese, Mandarin — Native\n\n## Certificates\n\n- Cloud Developer Certificate, Example Cloud (Jun 2024)\n- First Aid — Red Cross\n",
+  );
+  expect(read.skills?.map(withoutId)).toEqual([
+    { name: "Git, CI/CD, end-to-end testing", level: "Tooling" },
+    { name: "Figma", level: "Advanced" },
+  ]);
+  expect(read.languages?.map(withoutId)).toEqual([{ name: "Chinese, Mandarin", proficiency: "Native" }]);
+  expect(read.certificates?.map(withoutId)).toEqual([
+    { name: "Cloud Developer Certificate", issuer: "Example Cloud", date: "2024-06" },
+    { name: "First Aid", issuer: "Red Cross", date: "" },
+  ]);
+});
+
+test("Markdown in English and in Chinese is read into the right sections", () => {
+  const english = parseMarkdown(`
+# Ada Lovelace
+**Analytical Engine pioneer** · ada@example.com · +44 20 7946 0958 · London · github.com/ada
+
+## Summary
+First programmer.
+
+## Experience
+### Babbage Lab — Mathematician
+*London · Jan 1843 – Present*
+- Wrote the first algorithm.
+- Notes on the Analytical Engine.
+
+## Education
+### University of Somewhere
+BA, Mathematics · 1832 – 1836
+- Honours
+
+## Projects
+### Notes
+https://example.com/notes
+- Translated the memoir.
+
+## Skills
+- Algorithms — advanced
+- Mathematics
+
+## Certificates
+- Founder's Medal, Royal Society (Jun 1843)
+
+## Languages
+- English — Native
+`);
+  expect(english.basics?.name).toBe("Ada Lovelace");
+  expect(english.basics?.title).toBe("Analytical Engine pioneer");
+  expect(english.basics?.email).toBe("ada@example.com");
+  expect(english.basics?.phone).toBe("+44 20 7946 0958");
+  expect(english.basics?.location).toBe("London");
+  expect(english.basics?.website).toBe("github.com/ada");
+  expect(english.summary).toBe("First programmer.");
+  expect(english.work?.[0]).toMatchObject({ company: "Babbage Lab", role: "Mathematician", location: "London", start: "1843-01", end: "", current: true });
+  expect(english.work?.[0].description).toEqual(["Wrote the first algorithm.", "Notes on the Analytical Engine."]);
+  expect(english.education?.[0]).toMatchObject({ school: "University of Somewhere", degree: "BA", field: "Mathematics", start: "1832", end: "1836", notes: "Honours" });
+  expect(english.projects?.[0]).toMatchObject({ name: "Notes", link: "https://example.com/notes", description: ["Translated the memoir."] });
+  expect(english.skills?.map((skill) => [skill.name, skill.level])).toEqual([["Algorithms", "advanced"], ["Mathematics", ""]]);
+  expect(english.certificates?.[0]).toMatchObject({ name: "Founder's Medal", issuer: "Royal Society", date: "1843-06" });
+  expect(english.languages?.[0]).toMatchObject({ name: "English", proficiency: "Native" });
+
+  const chinese = parseMarkdown(`
+# 王小明
+
+后端工程师 | 北京 | xm@example.com | 138 0000 0000
+
+## 个人简介
+五年后端经验。
+
+## 工作经历
+### 某某公司 — 高级后端工程师
+北京 · 2021.03 – 至今
+- 负责订单系统重构
+- 带领 5 人团队
+
+### 上一家公司：后端工程师
+*上海 · 2019.07 - 2021.02*
+- 维护支付服务
+
+## 教育经历
+### 某某大学
+本科，计算机科学 · 2015.09 – 2019.06
+- 保研资格
+
+## 技能
+- Go — 精通
+- MySQL
+
+## 证书
+- 软件设计师，工信部 (2020.11)
+
+## 语言能力
+- 英语 — 流利
+`);
+  expect(chinese.basics?.name).toBe("王小明");
+  expect(chinese.basics?.title).toBe("后端工程师");
+  expect(chinese.basics?.location).toBe("北京");
+  expect(chinese.basics?.email).toBe("xm@example.com");
+  expect(chinese.basics?.phone).toBe("138 0000 0000");
+  expect(chinese.summary).toBe("五年后端经验。");
+  expect(chinese.work?.length).toBe(2);
+  expect(chinese.work?.[0]).toMatchObject({ company: "某某公司", role: "高级后端工程师", location: "北京", start: "2021-03", end: "", current: true });
+  expect(chinese.work?.[0].description).toEqual(["负责订单系统重构", "带领 5 人团队"]);
+  expect(chinese.work?.[1]).toMatchObject({ company: "上一家公司", role: "后端工程师", location: "上海", start: "2019-07", end: "2021-02", current: false });
+  expect(chinese.education?.[0]).toMatchObject({ school: "某某大学", degree: "本科", field: "计算机科学", start: "2015-09", end: "2019-06", notes: "保研资格" });
+  expect(chinese.skills?.[0]).toMatchObject({ name: "Go", level: "精通" });
+  expect(chinese.certificates?.[0]).toMatchObject({ name: "软件设计师", issuer: "工信部", date: "2020-11" });
+  expect(chinese.languages?.[0]).toMatchObject({ name: "英语", proficiency: "流利" });
+  expect(chinese.style?.font).toBe("system");
+});
+
+test("a span of time is found in each of the ways it is written", () => {
+  expect(periodIn("Jan 1843 – Present")).toEqual({ start: "1843-01", end: "", current: true });
+  expect(periodIn("Berlin, Germany · Dec 2025 – Aug 2026")).toEqual({ start: "2025-12", end: "2026-08", current: false });
+  expect(periodIn("上海 · 2021.03 – 至今")).toEqual({ start: "2021-03", end: "", current: true });
+  expect(periodIn("London · 2019.07 - 2021.02")).toEqual({ start: "2019-07", end: "2021-02", current: false });
+  expect(periodIn("2015.09 – 2019.06")).toEqual({ start: "2015-09", end: "2019-06", current: false });
+  expect(periodIn("2020年3月 至 2021年5月")).toEqual({ start: "2020-03", end: "2021-05", current: false });
+  expect(periodIn("BA, Mathematics · 1832 – 1836")).toEqual({ start: "1832", end: "1836", current: false });
+  expect(periodIn("Jun 1843")).toBeNull();
+  expect(periodIn("Version 2 of the 2019 – 2021 plan")).toEqual({ start: "2019", end: "2021", current: false });
+});
+
+test("headings are matched by what they mean, and nothing read means nothing to import", () => {
+  expect(sectionOfHeading("Work Experience")).toBe("work");
+  expect(sectionOfHeading("## 专业技能")).toBe("skills");
+  expect(sectionOfHeading("Certifications & Awards")).toBe("certificates");
+  expect(sectionOfHeading("Hobbies")).toBeNull();
+  expect(() => assertReadable(parseMarkdown("just some text\n\n- a\n- b"))).toThrow(DataError);
+  expect(() => assertReadable(parseMarkdown("# Name\n\n## Experience\n- did things"))).not.toThrow();
+});
