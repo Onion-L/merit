@@ -29,7 +29,8 @@
     "shadow": {
       "card": "0 6px 16px #00000040",
       "paper": "0 10px 36px #00000026, 0 2px 6px #00000014",
-      "floating": "0 6px 18px #0000001a"
+      "floating": "0 6px 18px #0000001a",
+      "sheet": "0 1px 2px #0000000f, 0 6px 22px #0000001f"
     }
   },
   "window": {

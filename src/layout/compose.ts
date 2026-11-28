@@ -256,8 +256,8 @@ function heading(flow: Flow, kit: Kit, title: string, ref: BlockRef, look: Look,
         const middle = kit.lineHeight * look.titleScale * 0.52;
         group.add(
           [
-            { kind: "rule", x: 0, y: middle, width: side, height: 0.6, color: paper.faint, ref },
-            { kind: "rule", x: flow.width - side, y: middle, width: side, height: 0.6, color: paper.faint, ref },
+            { kind: "rule", x: 0, y: middle, width: side, height: 0.6, radius: 0, color: paper.faint, ref },
+            { kind: "rule", x: flow.width - side, y: middle, width: side, height: 0.6, radius: 0, color: paper.faint, ref },
           ],
           0,
           0,
@@ -330,40 +330,53 @@ function projectSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap: 
   });
 }
 
+/** A list of single lines (skills, languages): one group, so that a page's edge never leaves its heading with one line. */
+function listOfPoints(flow: Flow, kit: Kit, look: Look, open: Open, module: "skills" | "languages", line: (ref: BlockRef) => Run[] | null, refs: { ref: BlockRef }[]): void {
+  if (refs.length === 0) return;
+  open(module, { module });
+  flow.group({ ref: { module }, top: 7, breakable: true }, (group) => {
+    let at = 0;
+    for (const { ref } of refs) {
+      const runs = line(ref);
+      if (!runs) continue;
+      point(group, kit, runs, ref, look.mark, paper.muted, at++ === 0 ? 0 : 1);
+    }
+  });
+}
+
 function skillSection(flow: Flow, kit: Kit, look: Look, open: Open): void {
-  const entries = kit.resume.skills.filter((entry) => !isEntryEmpty("skills", entry));
-  if (entries.length === 0) return;
-  open("skills", { module: "skills" });
-  entries.forEach((entry, index) => {
-    const own: BlockRef = { module: "skills", entryId: entry.id };
+  const refs = kit.resume.skills.filter((entry) => !isEntryEmpty("skills", entry)).map((entry) => ({ ref: { module: "skills", entryId: entry.id } as BlockRef }));
+  listOfPoints(flow, kit, look, open, "skills", (ref) => {
+    const entry = kit.resume.skills.find((candidate) => candidate.id === ref.entryId);
+    if (!entry) return null;
     const runs = [kit.run(entry.name)];
     if (entry.level.trim()) runs.push(kit.run(`  —  ${entry.level.trim()}`, { color: paper.muted }));
-    flow.group({ ref: own, top: index === 0 ? 7 : 1 }, (group) => point(group, kit, runs, own, look.mark, paper.muted, 0));
-  });
+    return runs;
+  }, refs);
+}
+
+function languageSection(flow: Flow, kit: Kit, look: Look, open: Open): void {
+  const refs = kit.resume.languages.filter((entry) => !isEntryEmpty("languages", entry)).map((entry) => ({ ref: { module: "languages", entryId: entry.id } as BlockRef }));
+  listOfPoints(flow, kit, look, open, "languages", (ref) => {
+    const entry = kit.resume.languages.find((candidate) => candidate.id === ref.entryId);
+    if (!entry) return null;
+    const runs = [kit.run(entry.name)];
+    if (entry.proficiency.trim()) runs.push(kit.run(`  —  ${kit.level(entry.proficiency)}`, { color: paper.muted }));
+    return runs;
+  }, refs);
 }
 
 function certificateSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap: number): void {
   const entries = kit.resume.certificates.filter((entry) => !isEntryEmpty("certificates", entry));
   if (entries.length === 0) return;
   open("certificates", { module: "certificates" });
-  entries.forEach((entry, index) => {
-    const own: BlockRef = { module: "certificates", entryId: entry.id };
-    const when = isMonth(entry.date) ? kit.date(entry.date) : entry.date.trim();
-    flow.group({ ref: own, top: index === 0 ? 7 : entryGap, breakable: true }, (group) => {
+  flow.group({ ref: { module: "certificates" }, top: 7, breakable: true }, (group) => {
+    entries.forEach((entry, index) => {
+      const own: BlockRef = { module: "certificates", entryId: entry.id };
+      const when = isMonth(entry.date) ? kit.date(entry.date) : entry.date.trim();
+      group.gap(index === 0 ? 0 : entryGap);
       titled(group, kit, entry.name, entry.issuer, when, own, { orgWeight: look.orgWeight, roleItalic: false }, { detailColor: paper.muted });
     });
-  });
-}
-
-function languageSection(flow: Flow, kit: Kit, look: Look, open: Open): void {
-  const entries = kit.resume.languages.filter((entry) => !isEntryEmpty("languages", entry));
-  if (entries.length === 0) return;
-  open("languages", { module: "languages" });
-  entries.forEach((entry, index) => {
-    const own: BlockRef = { module: "languages", entryId: entry.id };
-    const runs = [kit.run(entry.name)];
-    if (entry.proficiency.trim()) runs.push(kit.run(`  —  ${kit.level(entry.proficiency)}`, { color: paper.muted }));
-    flow.group({ ref: own, top: index === 0 ? 7 : 1 }, (group) => point(group, kit, runs, own, look.mark, paper.muted, 0));
   });
 }
 
@@ -492,6 +505,8 @@ export function layoutResume(resume: Resume, measurer: Measurer): LaidOut {
   const laid = resume.template === "twocolumn" ? twoColumns(kit, margin, width) : paginate(oneColumn(kit, width), A4.height - margin * 2);
   const pages: Page[] = laid.map((items, index) => ({
     index,
+    width: A4.width,
+    height: A4.height,
     items: items.map((item) => ({ ...item, x: item.x + margin, y: item.y + margin })),
   }));
 

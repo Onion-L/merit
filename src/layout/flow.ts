@@ -167,7 +167,7 @@ export class Group {
 
   rule(options: { ref: BlockRef; thickness: number; color: string; width?: number; inset?: number }): void {
     const inset = options.inset ?? 0;
-    this.items.push({ kind: "rule", x: inset, y: this.y, width: options.width ?? this.width - inset * 2, height: options.thickness, color: options.color, ref: options.ref });
+    this.items.push({ kind: "rule", x: inset, y: this.y, width: options.width ?? this.width - inset * 2, height: options.thickness, radius: 0, color: options.color, ref: options.ref });
     this.y += options.thickness;
   }
 
@@ -223,7 +223,8 @@ export function wrap(measurer: Measurer, runs: Run[], column: ColumnStyle & { wi
     link: run.link,
     underline: run.underline,
   }));
-  const lineOf = (face: Face) => (options.lineHeight ?? column.lineHeight) * (face.size / column.size);
+  // A line is as tall as its tallest text: the column's height for the body's size, or the paragraph's own.
+  const lineOf = (face: Face) => (options.lineHeight ?? column.lineHeight * (face.size / column.size));
   const tokens: Token[] = [];
   runs.forEach((run, index) => {
     for (const match of run.text.matchAll(TOKEN)) {

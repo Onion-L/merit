@@ -11,15 +11,19 @@ export interface FontOption {
   family: string;
   /** A serif face: the serif templates start in one. */
   serif: boolean;
+  /** How far the face reaches above its baseline, as a share of its size: the font file's own measure. */
+  ascent: number;
+  /** How far it reaches below. */
+  descent: number;
 }
 
 export const fonts: readonly FontOption[] = [
-  { id: "inter", family: "Inter, sans-serif", serif: false },
-  { id: "system", family: "system-ui", serif: false },
-  { id: "helvetica", family: "'Helvetica Neue', 'PingFang SC', sans-serif", serif: false },
-  { id: "avenir", family: "'Avenir Next', 'PingFang SC', sans-serif", serif: false },
-  { id: "georgia", family: "Georgia, 'Songti SC', serif", serif: true },
-  { id: "times", family: "'Times New Roman', 'Songti SC', serif", serif: true },
+  { id: "inter", family: "Inter, sans-serif", serif: false, ascent: 0.969, descent: 0.241 },
+  { id: "system", family: "system-ui", serif: false, ascent: 0.952, descent: 0.213 },
+  { id: "helvetica", family: "'Helvetica Neue', 'PingFang SC', sans-serif", serif: false, ascent: 0.952, descent: 0.213 },
+  { id: "avenir", family: "'Avenir Next', 'PingFang SC', sans-serif", serif: false, ascent: 0.952, descent: 0.213 },
+  { id: "georgia", family: "Georgia, 'Songti SC', serif", serif: true, ascent: 0.917, descent: 0.219 },
+  { id: "times", family: "'Times New Roman', 'Songti SC', serif", serif: true, ascent: 0.891, descent: 0.216 },
 ];
 
 /** The look of a resume, as its user sets it. It belongs to the resume, not to its template. */

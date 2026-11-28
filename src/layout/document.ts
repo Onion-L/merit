@@ -41,6 +41,8 @@ export interface RuleItem {
   y: number;
   width: number;
   height: number;
+  /** The ends' roundness in points; square by default. */
+  radius: number;
   color: string;
   ref: BlockRef;
 }
@@ -84,6 +86,9 @@ export interface PlacedBlock {
 
 export interface Page {
   index: number;
+  /** The page's size in points. */
+  width: number;
+  height: number;
   items: Item[];
 }
 
