@@ -228,6 +228,7 @@ export const en: Record<MessageKey, string> = {
   "tabs.close": "Close “%{name}”",
   "tabs.empty": "No resume is open",
 
+  "date.present": "Present",
   "time.justNow": "just now",
   "time.minutesAgo": "%{count} min ago",
   "time.hoursAgo": "%{count} h ago",

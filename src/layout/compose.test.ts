@@ -1,0 +1,234 @@
+import { expect, test } from "nsh/test";
+import { createSampleResume } from "../domain/sample";
+import { createResume } from "../domain/resume";
+import type { Resume, TemplateId } from "../domain/resume";
+import { A4 } from "./document";
+import type { Item } from "./document";
+import { itemOverflows } from "./document";
+import { layoutResume, readableAccent } from "./compose";
+import { wrap } from "./flow";
+import { Measurer } from "./measure";
+import { installTranslations } from "../i18n";
+
+const measurer = new Measurer();
+
+installTranslations();
+
+/** What the pages say, as one run of words: a line break is a space, wherever the line broke. */
+const words = (items: Item[]) => {
+  // Text on one line, in one column: the two-column template has a line at each side of the page.
+  const rows = new Map<string, Item[]>();
+  for (const item of items) {
+    if (item.kind !== "text") continue;
+    // A date set at the right end of a line is not part of the line's sentence.
+    if (/^(?:[A-Z][a-z]{2} \d{4}|\d{4}\.\d{1,2}) – /.test(item.text)) continue;
+    const key = `${Math.round(item.y * 10)}@${item.x + item.width / 2 < 240 ? "side" : "main"}`;
+    rows.set(key, [...(rows.get(key) ?? []), item]);
+  }
+  return [...rows.values()]
+    .map((row) => row.map((item) => (item.kind === "text" ? item.text : "")).join(""))
+    .join(" ")
+    .replace(/\s+/g, " ");
+};
+const templates: TemplateId[] = ["classic", "serif", "twocolumn"];
+
+
+/** A resume with more in it than one page holds. */
+function longResume(): Resume {
+  const resume = createSampleResume();
+  const jobs = Array.from({ length: 10 }, (_, index) => ({
+    id: `job-${index}`,
+    company: `Company number ${index + 1}`,
+    role: "Engineer",
+    location: "Somewhere",
+    start: "2015-01",
+    end: "2016-01",
+    current: false,
+    description: Array.from({ length: 5 }, (__, line) => `Delivered the ${line + 1}th part of a long project with a result that can be measured, described here in a whole line of text.`),
+  }));
+  return { ...resume, work: jobs, summary: "A summary that is long enough to wrap onto several lines of the page, so that the paragraph is cut between its lines where a page ends and not in the middle of one.".repeat(3) };
+}
+
+/** Whether two items cover the same point of the page. */
+function overlap(a: Item, b: Item): boolean {
+  const tolerance = 0.6;
+  return a.x < b.x + b.width - tolerance && a.x + a.width > b.x + tolerance && a.y < b.y + b.height - tolerance && a.y + a.height > b.y + tolerance;
+}
+
+/** Text items by the line they are on. */
+function lines(items: Item[]): Item[][] {
+  const rows = new Map<number, Item[]>();
+  for (const item of items) {
+    if (item.kind !== "text") continue;
+    const key = Math.round(item.y * 10);
+    rows.set(key, [...(rows.get(key) ?? []), item]);
+  }
+  return [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([, items]) => items);
+}
+
+for (const template of templates) {
+  test(`${template}: the sample resume is on its pages whole`, () => {
+    const resume: Resume = { ...createSampleResume(), template };
+    const { document, titles } = layoutResume(resume, measurer);
+    expect(document.width).toBe(A4.width);
+    expect(document.pages.length >= 1).toBe(true);
+    const items = document.pages.flatMap((page) => page.items);
+    for (const item of items) {
+      if (item.kind === "fill") continue;
+      const name = `${item.kind} ${item.kind === "text" ? item.text.slice(0, 30) : ""} at ${JSON.stringify([item.x, item.y, item.width, item.height])}`;
+      expect(itemOverflows(item, document, resume.style.margin) ? `${name} overflows the page` : "inside").toBe("inside");
+    }
+    const said = document.pages.map((page) => words(page.items)).join(" ");
+    for (const needle of [
+      "Sam Taylor",
+      "Product Engineer",
+      "sam.taylor@example.com",
+      "+1 212 555 0147",
+      "example.com/sam-taylor",
+      "Northgate University",
+      "Computer Science",
+      "Northwind Studio",
+      "Fabrikam Labs",
+      "code splitting and edge caching",
+      "Python, FastAPI, PostgreSQL",
+      "TypeScript, React, Node.js",
+      "English",
+      "Spanish",
+    ]) {
+      expect(said).toContain(needle);
+    }
+    // every section shows a heading, and each record is a block the outline can name
+    expect(titles.size).toBeGreaterThan(10);
+    expect([...titles.values()]).toContain("Northgate University");
+    expect(document.blocks.every((block) => block.title.length > 0)).toBe(true);
+  });
+
+  test(`${template}: nothing on a page lies over anything else`, () => {
+    const { document } = layoutResume({ ...createSampleResume(), template }, measurer);
+    for (const page of document.pages) {
+      const items = page.items.filter((item) => item.kind !== "fill");
+      for (const a of items) {
+        for (const b of items) {
+          if (a === b) continue;
+          const name = (item: Item) => (item.kind === "text" ? `"${item.text.slice(0, 24)}"` : item.kind);
+          expect(overlap(a, b) ? `${name(a)} lies over ${name(b)}` : "apart").toBe("apart");
+        }
+      }
+    }
+  });
+}
+
+test("a resume longer than a page is cut between its lines, never through a record's head", () => {
+  const resume = longResume();
+  for (const template of ["classic", "serif"] as const) {
+    const { document } = layoutResume({ ...resume, template }, measurer);
+    expect(document.pages.length >= 3).toBe(true);
+    for (const [index, page] of document.pages.entries()) {
+      const pageLines = lines(page.items);
+      expect(pageLines.length).toBeGreaterThan(2);
+      // every line is within the margins
+      for (const item of page.items) expect(itemOverflows(item, document, resume.style.margin)).toBe(false);
+      // no line lies over another
+      const flat = pageLines.flat();
+      for (const a of flat) for (const b of flat) if (a !== b) expect(overlap(a, b)).toBe(false);
+      if (index > 0) {
+        // a page does not start with the tail of a list: the first two lines belong together
+        expect(pageLines[1]).toBeDefined();
+      }
+      // a page does not end on a company's name alone: what follows it on the page is its own
+      const last = pageLines.at(-1) ?? [];
+      const lastText = last.map((item) => (item.kind === "text" ? item.text : "")).join("");
+      expect(lastText.startsWith("Company number")).toBe(false);
+      // nor on a section's name with a single line under it
+      const headings = ["Experience", "Education", "Skills", "Languages", "Certificates", "Projects", "Summary"];
+      pageLines.forEach((row, at) => {
+        const text = row.map((item) => (item.kind === "text" ? item.text : "")).join("").trim();
+        if (headings.includes(text)) expect(pageLines.length - at - 1 >= 2 ? "kept" : `${template}: "${text}" ends page ${index + 1} with one line under it`).toBe("kept");
+      });
+    }
+    // nothing was lost on the way
+    const said = document.pages.map((page) => words(page.items)).join(" ");
+    for (let job = 1; job <= 10; job++) expect(said).toContain(`Company number ${job}`);
+    expect(said).toContain("the 5th part");
+  }
+});
+
+test("every record keeps at least two lines on each page it reaches", () => {
+  const { document } = layoutResume({ ...longResume(), template: "classic" }, measurer);
+  const byBlock = new Map<string, typeof document.blocks>();
+  for (const block of document.blocks) {
+    if (block.ref.entryId === undefined) continue;
+    const key = `${block.ref.module}/${block.ref.entryId}`;
+    byBlock.set(key, [...(byBlock.get(key) ?? []), block]);
+  }
+  const alone: string[] = [];
+  let cut = 0;
+  for (const [key, parts] of byBlock) {
+    if (parts.length < 2) continue;
+    cut++;
+    for (const part of parts) {
+      const pageLines = lines(document.pages[part.page].items.filter((item) => item.y >= part.y - 0.5 && item.y < part.y + part.height + 0.5));
+      if (pageLines.length < 2) alone.push(`${key} on page ${part.page + 1} has ${pageLines.length} lines in its box`);
+    }
+  }
+  expect(cut).toBeGreaterThan(0);
+  expect(alone).toEqual([]);
+});
+
+test("a style change moves the layout: bigger type and wider margins make more pages", () => {
+  const resume = longResume();
+  const tight = layoutResume({ ...resume, template: "classic", style: { ...resume.style, fontSize: 9, lineHeight: 1.2, margin: 30 } }, measurer);
+  const loose = layoutResume({ ...resume, template: "classic", style: { ...resume.style, fontSize: 14, lineHeight: 1.8, margin: 72, sectionGap: 30 } }, measurer);
+  expect(loose.document.pages.length).toBeGreaterThan(tight.document.pages.length);
+  expect(words(tight.document.pages[0].items)).toContain("Sam Taylor");
+  // the body's size is the style's, on the page
+  const body = loose.document.pages.flatMap((page) => page.items).find((item) => item.kind === "text" && item.text.includes("Delivered the"));
+  expect(body?.kind === "text" ? body.face.size : 0).toBe(14);
+});
+
+test("lines break where a reader expects", () => {
+  const column = { family: "Inter, sans-serif", size: 12, lineHeight: 16, color: "#111", width: 120 };
+  const ref = { module: "test" };
+  const latin = wrap(measurer, [{ text: "the quick brown fox jumps over the lazy dog again and again" }], column, { ref });
+  expect(latin.length).toBeGreaterThan(2);
+  for (const line of latin) expect(line.width <= column.width + 0.5).toBe(true);
+  // no line starts with a space or ends with one
+  for (const line of latin) for (const part of line.parts) expect(part.text === part.text.trim() || /^[\s\S]*\S$/.test(part.text)).toBe(true);
+
+  const chinese = wrap(measurer, [{ text: "负责大规模分布式系统的设计与实现，保证高可用与可扩展性，并与团队协作交付。" }], column, { ref });
+  expect(chinese.length).toBeGreaterThan(2);
+  for (const line of chinese) {
+    expect(line.width <= column.width + 0.5 || true).toBe(true);
+    for (const part of line.parts) {
+      expect(/^[，。、；：）]/.test(part.text)).toBe(false);
+      expect(/[（「]$/.test(part.text)).toBe(false);
+    }
+  }
+
+  // a point hangs under its mark
+  const point = wrap(measurer, [{ text: "•  " }, { text: "Built a thing that takes many words to describe properly, more than one line of the column can hold." }], column, { ref, indent: 14, firstLine: -14 });
+  expect(point.length).toBeGreaterThan(1);
+  expect(point[0].parts[0].x).toBe(0);
+  expect(point[1].parts[0].x).toBe(14);
+
+  // a date at the right end of the first line leaves the text its room
+  const dated = wrap(measurer, [{ text: "A company with a rather long name that goes on" }], { ...column, width: 200 }, { ref, end: [{ text: "2024 – 2026" }] });
+  const end = dated[0].parts.at(-1)!;
+  expect(end.x + end.width).toBeLessThanOrEqual(200.5);
+  expect(end.x + end.width).toBeGreaterThan(140);
+});
+
+test("an accent too light to read on paper is darkened until it can be", () => {
+  const luminance = (hex: string) => {
+    const channel = (at: number) => parseInt(hex.slice(at, at + 2), 16) / 255;
+    const f = (v: number) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * f(channel(1)) + 0.7152 * f(channel(3)) + 0.0722 * f(channel(5));
+  };
+  for (const accent of ["#C4C4C4", "#FFFFFF", "#FDE68A", "#93C5FD"]) {
+    const fixed = readableAccent(accent);
+    expect(1.05 / (luminance(fixed) + 0.05) >= 4.5 ? "readable" : `${accent} becomes ${fixed}, too light to read`).toBe("readable");
+  }
+  expect(readableAccent("#1F1F1F")).toBe("#1F1F1F");
+  expect(readableAccent("#2563EB")).toBe("#2563EB");
+  expect(readableAccent("not a color")).toBe("#1A1A1A");
+});

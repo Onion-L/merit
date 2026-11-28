@@ -226,6 +226,7 @@ export const zh = {
   "tabs.close": "关闭“%{name}”",
   "tabs.empty": "没有打开的简历",
 
+  "date.present": "至今",
   "time.justNow": "刚刚",
   "time.minutesAgo": "%{count} 分钟前",
   "time.hoursAgo": "%{count} 小时前",

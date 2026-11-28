@@ -27,6 +27,41 @@ export function tx(key: MessageKey, values?: Record<string, string | number>): s
   return values ? t(key, values) : t(key);
 }
 
+/** A message in one language in particular: a resume's own words follow its language, not the app's. */
+export function txIn(language: UiLanguage, key: MessageKey, values?: Record<string, string | number>): string {
+  return t(key, { ...values, locale: language });
+}
+
+/** The name of a section of the resume. */
+export function moduleTitle(module: string): string {
+  const keys = {
+    basics: "module.basics",
+    summary: "module.summary",
+    work: "module.work",
+    education: "module.education",
+    projects: "module.projects",
+    skills: "module.skills",
+    certificates: "module.certificates",
+    languages: "module.languages",
+  } as const;
+  return module in keys ? tx(keys[module as keyof typeof keys]) : module;
+}
+
+/** The name of a section of the resume, in the resume's own language. */
+export function moduleTitleIn(language: UiLanguage, module: string): string {
+  const keys = {
+    basics: "module.basics",
+    summary: "module.summary",
+    work: "module.work",
+    education: "module.education",
+    projects: "module.projects",
+    skills: "module.skills",
+    certificates: "module.certificates",
+    languages: "module.languages",
+  } as const;
+  return module in keys ? txIn(language, keys[module as keyof typeof keys]) : module;
+}
+
 /** The language of the user's device: Chinese for any Chinese variant, else English. */
 export function deviceLanguage(): UiLanguage {
   const preferred = localeSettings().languages;
