@@ -38,6 +38,8 @@ export interface PreviewProps {
   onBlock?: (ref: BlockRef) => void;
   /** Which page is in front, as the pages scroll. */
   onPage?: (page: number, total: number) => void;
+  /** Whether the pages are drawn as the dark app shows them; what is exported stays white. */
+  dark?: Accessor<boolean>;
   testID?: string;
 }
 
@@ -102,7 +104,7 @@ export function Preview(props: PreviewProps) {
         <Each of={pages()} key={(page) => page.index}>
           {(page) => (
             <View class="shadow-sheet" testID={`sheet-${page()!.index}`}>
-              <Sheet page={page()!} scale={scale()} blocks={laid().document.blocks} lit={props.lit?.() ?? null} onBlock={props.onBlock} />
+              <Sheet page={page()!} scale={scale()} dark={props.dark?.() === true} blocks={laid().document.blocks} lit={props.lit?.() ?? null} onBlock={props.onBlock} />
             </View>
           )}
         </Each>

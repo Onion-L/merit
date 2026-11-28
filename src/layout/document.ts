@@ -102,13 +102,60 @@ export interface Document {
 /** A4, in points. */
 export const A4 = { width: 595.276, height: 841.89 } as const;
 
-/** The colors of the paper. The page is what gets printed, so it does not follow the app's appearance. */
+/** The colors of the paper. Export paints these. The preview may show a dark page instead; that remap never reaches the file. */
 export const paper = {
   white: "#FFFFFF",
   ink: "#1A1A1A",
   muted: "#5E5E5E",
   faint: "#8A8A8A",
 } as const;
+
+/** The preview's page while the app is dark: the same roles, read on a dark sheet. */
+const screenPaper = {
+  white: "#242424",
+  ink: "#F2F2F2",
+  muted: "#A8A8A4",
+  faint: "#7A7A76",
+} as const;
+
+const channel = (value: number) => {
+  const c = value / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+
+const luminance = (red: number, green: number, blue: number) => 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
+
+const SCREEN_BG = luminance(0x24, 0x24, 0x24);
+
+/**
+ * A print color as the dark preview draws it. Paper colors swap for their dark-page pair.
+ * An accent that was darkened to read on white is lifted until it reads on the dark page.
+ * An alpha stays, so a tinted band stays a tint.
+ */
+export function screenColor(color: string): string {
+  const key = color.toLowerCase();
+  if (key === paper.white.toLowerCase()) return screenPaper.white;
+  if (key === paper.ink.toLowerCase()) return screenPaper.ink;
+  if (key === paper.muted.toLowerCase()) return screenPaper.muted;
+  if (key === paper.faint.toLowerCase()) return screenPaper.faint;
+  const match = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(color);
+  if (!match) return color;
+  let red = parseInt(match[1].slice(0, 2), 16);
+  let green = parseInt(match[1].slice(2, 4), 16);
+  let blue = parseInt(match[1].slice(4, 6), 16);
+  const alpha = match[2];
+  // A near-black accent is standing in for ink.
+  if (!alpha && luminance(red, green, blue) < 0.03) return screenPaper.ink;
+  let steps = 0;
+  while (steps < 16 && (luminance(red, green, blue) + 0.05) / (SCREEN_BG + 0.05) < 4.5) {
+    red = Math.round(red + (255 - red) * 0.22);
+    green = Math.round(green + (255 - green) * 0.22);
+    blue = Math.round(blue + (255 - blue) * 0.22);
+    steps++;
+  }
+  const body = [red, green, blue].map((value) => value.toString(16).padStart(2, "0")).join("");
+  return `#${body}${alpha ?? ""}`;
+}
 
 /** Whether an item is on the page: inside its margins, with text that fits its line. */
 export function itemOverflows(item: Item, page: { width: number; height: number }, margin: number): boolean {

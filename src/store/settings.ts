@@ -1,6 +1,6 @@
 // What the user chose for the app itself: the language of its words and its
 // appearance. Kept on the device and applied again at each start.
-import { Storage, computed, setColorScheme, signal } from "nsh";
+import { Storage, colorScheme, computed, setColorScheme, signal } from "nsh";
 import { deviceLanguage, showLanguage } from "../i18n";
 import type { UiLanguage } from "../i18n";
 
@@ -16,6 +16,9 @@ const appearance = signal<Appearance>("system");
 export const languageChoice = () => (language() === null ? "system" : language()) as LanguageChoice;
 /** The appearance the user chose (tracked where it is read). */
 export const appearanceChoice = () => appearance();
+/** Whether the app is dark right now, whichever way that decided it: the choice, or the system's (tracked where it is read). */
+export const inDark = computed<boolean>(() => appearance() === "dark" || (appearance() === "system" && colorScheme() === "dark"));
+
 /** The language the app shows its words in, whichever way that was decided (tracked where it is read). */
 export const uiLanguage = computed<UiLanguage>(() => language() ?? deviceLanguage());
 

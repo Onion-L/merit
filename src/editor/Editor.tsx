@@ -10,6 +10,7 @@ import type { Resume } from "../domain/resume";
 import { tx } from "../i18n";
 import { findResume, librarySaveState, redo, saveNow, undo } from "../store/library";
 import { activeResumeId } from "../store/session";
+import { inDark } from "../store/settings";
 import { motion, screenEnter } from "../ui/motion";
 import { responsive, viewport } from "../ui/window";
 import { IconButton, Spinner } from "../ui";
@@ -180,6 +181,7 @@ export function Editor(props: { resumeId: string }) {
           <Preview
             resume={resume}
             zoom={state.zoom}
+            dark={inDark}
             lit={state.lit}
             reveal={state.toPreview}
             onBlock={onBlock}

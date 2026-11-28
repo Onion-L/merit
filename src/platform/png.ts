@@ -27,8 +27,13 @@ const PASSES: [number, number, number, number][] = [
   [0, 1, 1, 2],
 ];
 
-/** Reads a PNG. The layouts a canvas writes, and the others an image may come in. */
-export function decodePng(bytes: Uint8Array): Pixels {
+/**
+ * Reads a PNG. The layouts a canvas writes, and the others an image may
+ * come in. `upTo` asks for the first share of the image only (0–1, of its
+ * height), where the caller wants one place in it: the rows after come back
+ * black, and an interlaced image is read whole whatever is asked.
+ */
+export function decodePng(bytes: Uint8Array, upTo?: number): Pixels {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.length < 24 || view.getUint32(0) !== 0x89504e47 || view.getUint32(4) !== 0x0d0a1a0a) throw new Error("Not a PNG image.");
   let width = 0;
@@ -105,10 +110,14 @@ export function decodePng(bytes: Uint8Array): Pixels {
         }
         rgba[at + 3] = alpha;
       }
+      // The line asked for has been placed; the rows after it are not read.
+      if (limit !== undefined && y0 + line * dy >= limit) return;
       previous = row;
     }
   };
 
+  // Where reading may stop, when only the first rows are asked for.
+  const limit = interlace === 0 && upTo !== undefined ? Math.max(1, Math.ceil(upTo * height)) : undefined;
   if (interlace === 0) pass(width, height, 0, 0, 1, 1);
   else {
     for (const [x0, y0, dx, dy] of PASSES) {

@@ -3,6 +3,7 @@
 import { Image, Text, View, openUrl } from "nsh";
 import type { JSX } from "nsh";
 import type { BlockRef, FillItem, ImageItem, Item, Page, PlacedBlock, RuleItem, TextItem } from "./document";
+import { paper as printPaper, screenColor } from "./document";
 
 export interface SheetProps {
   page: Page;
@@ -14,6 +15,12 @@ export interface SheetProps {
   lit?: BlockRef | null;
   /** A press on a part of the resume: to edit it. */
   onBlock?: (ref: BlockRef) => void;
+  /**
+   * Whether the sheet is drawn as the dark app shows it: dark paper, light
+   * writing, inks and accents lifted until they read there. Only what is on
+   * screen; what is exported keeps the print's white.
+   */
+  dark?: boolean;
   testID?: string;
 }
 
@@ -21,12 +28,13 @@ const sameBlock = (a: BlockRef | null | undefined, b: BlockRef) =>
   !!a && a.module === b.module && a.entryId === b.entryId && (a.field === undefined || a.field === b.field);
 
 /** A filled rectangle: a rule or a band. */
-function Shape(props: { item: () => FillItem | RuleItem }) {
+function Shape(props: { item: () => FillItem | RuleItem; dark: boolean }) {
   const item = props.item;
+  const color = () => (props.dark ? screenColor(item().color) : item().color);
   return (
     <View
       class="absolute"
-      style={{ left: item().x, top: item().y, width: item().width, height: item().height, backgroundColor: item().color, borderRadius: item().radius }}
+      style={{ left: item().x, top: item().y, width: item().width, height: item().height, backgroundColor: color(), borderRadius: item().radius }}
     />
   );
 }
@@ -38,7 +46,7 @@ function Portrait(props: { item: () => ImageItem }) {
 }
 
 /** A line of text. One that is a link is pressed where it is written. */
-function Writing(props: { item: () => TextItem }) {
+function Writing(props: { item: () => TextItem; dark: boolean }) {
   const item = props.item;
   const face = () => item().face;
   return (
@@ -54,7 +62,7 @@ function Writing(props: { item: () => TextItem }) {
         fontWeight: face().weight,
         fontStyle: face().italic ? "italic" : "normal",
         lineHeight: item().height,
-        color: item().color,
+        color: props.dark ? screenColor(item().color) : item().color,
         letterSpacing: face().tracking ?? 0,
         textDecorationLine: item().underline ? "underline" : "none",
       }}
@@ -72,19 +80,19 @@ function Writing(props: { item: () => TextItem }) {
  * page is laid out again at each change, and what is at a place then may
  * be another kind of thing altogether.
  */
-function Placed(props: { item: () => Item }) {
+function Placed(props: { item: () => Item; dark: boolean }) {
   const item = props.item;
   const kind = () => item().kind;
   return (
     <>
       <If when={kind() === "fill" || kind() === "rule"}>
-        <Shape item={item as () => FillItem | RuleItem} />
+        <Shape item={item as () => FillItem | RuleItem} dark={props.dark} />
       </If>
       <If when={kind() === "image"}>
         <Portrait item={item as () => ImageItem} />
       </If>
       <If when={kind() === "text"}>
-        <Writing item={item as () => TextItem} />
+        <Writing item={item as () => TextItem} dark={props.dark} />
       </If>
     </>
   );
@@ -125,18 +133,18 @@ export function Sheet(props: SheetProps) {
   return (
     <View
       class="relative shrink-0 overflow-hidden"
-      style={{ width: props.page.width * props.scale, height: props.page.height * props.scale, backgroundColor: "#FFFFFF" }}
+      style={{ width: props.page.width * props.scale, height: props.page.height * props.scale, backgroundColor: props.dark ? screenColor(printPaper.white) : printPaper.white }}
       testID={props.testID}
     >
       <View class="absolute left-0 top-0" style={{ width: props.page.width, height: props.page.height, transform: `scale(${props.scale})`, transformOrigin: "top left" }}>
         <Each of={paper()} key="index">
-          {(item) => <Placed item={item} />}
+          {(item) => <Placed item={item} dark={props.dark === true} />}
         </Each>
         <Each of={blocks()} key={(block) => `${block.ref.module}|${block.ref.entryId ?? ""}|${block.ref.field ?? ""}`}>
           {(block) => <BlockOverlay block={block} lit={props.lit} onBlock={props.onBlock} />}
         </Each>
         <Each of={links()} key="index">
-          {(item) => <Placed item={item} />}
+          {(item) => <Placed item={item} dark={props.dark === true} />}
         </Each>
       </View>
     </View>
