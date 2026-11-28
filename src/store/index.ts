@@ -4,6 +4,7 @@
 // all of them from the device before the first screen shows.
 import { signal } from "nsh";
 import { installTranslations } from "../i18n";
+import { settleFonts } from "../layout/measure";
 import { loadLibrary, findResume } from "./library";
 import { loadSession, restoreSession } from "./session";
 import { loadSettings } from "./settings";
@@ -20,4 +21,7 @@ export async function startApp(): Promise<void> {
   const [, session] = await Promise.all([loadLibrary(), loadSession()]);
   restoreSession(session, (id) => findResume(id) !== undefined);
   ready.set(true);
+  // The app's own font loads a moment after it starts in a browser; pages laid
+  // out before that are laid out again when it is there.
+  void settleFonts();
 }

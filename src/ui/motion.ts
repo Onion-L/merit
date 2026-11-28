@@ -1,0 +1,33 @@
+// The app's motion: how long things take and how they move, in one place, so
+// that every transition in the app feels like the same hand. Motions follow
+// the user's reduced-motion setting on their own.
+
+export const motion = {
+  /** Hover and press feedback. */
+  fast: 120,
+  /** Popups, a panel opening. */
+  base: 200,
+  /** A screen changing. */
+  slow: 300,
+  /** Popups and sheets: out a little past where they stop, and settle. */
+  spring: { stiffness: 520, damping: 34 },
+  /** Layout: views moving to new places. */
+  layoutSpring: { type: "spring", stiffness: 520, damping: 36, mass: 1 } as const,
+} as const;
+
+/** The transition classes for feedback on a control. */
+export const feedback = "transition duration-100 ease-out";
+/** The transition classes for something that opens. */
+export const opening = "transition duration-200 ease-out";
+
+/** A screen coming to the front: already there, and settling into place. */
+export const screenEnter: { opacity: number[]; translateY: ({ value: number; easing: "easeOut" } | number)[] } = {
+  opacity: [0.35, 1],
+  translateY: [{ value: 6, easing: "easeOut" }, 0],
+};
+
+/** A card arriving with the ones beside it, one after another. */
+export const cardEnter = "fadeInUp" as const;
+
+/** How far apart cards arrive, in milliseconds, and the most a card waits. */
+export const stagger = (index: number) => Math.min(index, 8) * 35;

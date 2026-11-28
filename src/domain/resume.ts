@@ -251,16 +251,18 @@ export function toUrl(text: string): string {
   return /^https?:\/\//.test(text.trim()) ? text.trim() : `https://${text.trim()}`;
 }
 
-/** Whether `text` is a month as the fields take them: `2024-06`. */
+/** Whether `text` is a date as the fields take them: a month, `2024-06`, or a year alone, `2024`. */
 export function isMonth(text: string): boolean {
+  if (/^\d{4}$/.test(text)) return true;
   if (!/^\d{4}-\d{2}$/.test(text)) return false;
   const month = Number(text.slice(5));
   return month >= 1 && month <= 12;
 }
 
-/** A month for people: `2024-06` is `Jun 2024` in English and `2024年6月` in Chinese. */
+/** A date for people: `2024-06` is `Jun 2024` in English and `2024年6月` in Chinese; a year alone is itself. */
 export function formatMonth(text: string, language: "zh" | "en", style: "numeric" | "long" = "long"): string {
   if (!isMonth(text)) return text.trim();
+  if (/^\d{4}$/.test(text)) return language === "zh" ? `${text}年` : text;
   const year = text.slice(0, 4);
   const month = Number(text.slice(5));
   if (language === "zh") return style === "numeric" ? `${year}.${month}` : `${year}年${month}月`;

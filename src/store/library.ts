@@ -62,6 +62,8 @@ export async function loadLibrary(): Promise<void> {
   }
   resumes.set(saved.length > 0 ? saved : [createSampleResume()]);
   loaded.set(true);
+  // A library that starts with the sample is written at once too, so what the app shows is what it has.
+  if (saved.length === 0) scheduleSave();
 }
 
 function scheduleSave() {

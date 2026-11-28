@@ -8,6 +8,9 @@ import { en } from "./en";
 import { zh } from "./zh-CN";
 import type { MessageKey } from "./zh-CN";
 
+/** A message the app can say, by its key. */
+export type { MessageKey } from "./zh-CN";
+
 /** The languages the app is written in. Chinese in any of its variants reads the Simplified Chinese messages. */
 export type UiLanguage = "zh" | "en";
 export const languages: readonly UiLanguage[] = ["zh", "en"];
@@ -60,6 +63,24 @@ export function moduleTitleIn(language: UiLanguage, module: string): string {
     languages: "module.languages",
   } as const;
   return module in keys ? txIn(language, keys[module as keyof typeof keys]) : module;
+}
+
+const templateMessages = {
+  classic: { name: "template.classic.name", description: "template.classic.description" },
+  serif: { name: "template.serif.name", description: "template.serif.description" },
+  twocolumn: { name: "template.twocolumn.name", description: "template.twocolumn.description" },
+} as const;
+
+/** A template's name in the language the app shows. */
+export function templateName(template: string): string {
+  const key = templateMessages[template as keyof typeof templateMessages];
+  return key ? tx(key.name) : template;
+}
+
+/** What makes the template its own. */
+export function templateDescription(template: string): string {
+  const key = templateMessages[template as keyof typeof templateMessages];
+  return key ? tx(key.description) : "";
 }
 
 /** The language of the user's device: Chinese for any Chinese variant, else English. */

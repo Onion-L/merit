@@ -1,35 +1,66 @@
-// Press targets: `Button` for actions with a label, `IconButton` for icon-only
-// actions. Both wrap `nsh/base`'s press target, which owns press, keyboard,
-// focus and accessibility; this layer only gives them the app's look.
+// Actions with a label and, optionally, a leading icon. `Button` is the one
+// way a screen offers an action; `IconButton` the one way it offers one that
+// an icon alone says. Both wrap `nsh/base`'s press target, which owns press,
+// keyboard, focus and accessibility; this layer only gives them the app's look.
 import { Button as BaseButton } from "nsh/base";
 import type { ButtonProps as BaseButtonProps } from "nsh/base";
+import { Text } from "nsh";
 import type { JSX } from "nsh";
+import { feedback } from "./motion";
 import { Icon } from "./icon";
 import type { IconName } from "./icon";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "danger";
+export type ButtonSize = "sm" | "md";
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary: "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80",
-  secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/70 active:bg-secondary/60",
+  secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80 active:bg-secondary/70",
   ghost: "text-muted-foreground hover:bg-accent hover:text-foreground active:bg-accent/70",
   outline: "border border-input bg-surface text-foreground hover:bg-accent/60 active:bg-accent",
+  danger: "bg-destructive text-destructive-foreground hover:bg-destructive/90 active:bg-destructive/80",
+};
+
+const buttonSizes: Record<ButtonSize, string> = {
+  sm: "h-7 gap-1.5 px-3 text-[12px]",
+  md: "h-8 gap-2 px-3.5 text-[12.5px]",
+};
+
+/** An icon takes its button's color, in each look and state. */
+const buttonIcons: Record<ButtonVariant, string> = {
+  primary: "tint-primary-foreground",
+  secondary: "tint-secondary-foreground",
+  ghost: "tint-muted-foreground group-hover:tint-foreground",
+  outline: "tint-foreground",
+  danger: "tint-destructive-foreground",
 };
 
 export interface ButtonProps extends Omit<BaseButtonProps, "class"> {
-  /** The action's look: the one filled emphasis of a screen (`primary`), a quiet fill, or none. */
+  /** The action's look: the one filled emphasis of a screen (`primary`), a quiet fill, an outline, none, or one that destroys (`danger`). */
   variant?: ButtonVariant;
+  size?: ButtonSize;
+  /** The icon before the label. */
+  icon?: IconName;
   /** Layout for the caller to set (width, margins); the look stays here. */
   class?: string;
   children?: JSX.Element;
 }
 
-/** An action with a label and, optionally, a leading icon. */
+/** The look of an action with a label, for a press target of its own: a menu's trigger, a tab that acts like one. */
+export function buttonLook(variant: ButtonVariant = "secondary", size: ButtonSize = "sm") {
+  return `group flex-row items-center rounded-(--radius) ${buttonSizes[size]} ${buttonVariants[variant]} ${feedback} active:scale-[0.97]`;
+}
+
+/** The icon classes that go with `buttonLook`'s variant. */
+export function buttonIconLook(variant: ButtonVariant = "secondary") {
+  return buttonIcons[variant];
+}
+
+/** An action with a label. */
 export function Button(props: ButtonProps) {
-  const variant = buttonVariants[props.variant ?? "secondary"];
   return (
     <BaseButton
-      class={`group h-7 flex-row items-center gap-1.5 rounded-(--radius) px-3 text-[12.5px] ${variant} ${props.class ?? ""}`}
+      class={`${buttonLook(props.variant, props.size)} ${props.class ?? ""}`}
       disabled={props.disabled}
       busy={props.busy}
       onPress={props.onPress}
@@ -38,7 +69,9 @@ export function Button(props: ButtonProps) {
       tooltip={props.tooltip}
       testID={props.testID}
     >
-      {props.children}
+      {props.icon ? <Icon name={props.icon} size={props.size === "md" ? 15 : 14} class={buttonIconLook(props.variant)} /> : null}
+      {/* A label given as a word is set in a text of its own, in the button's color and size. */}
+      {typeof props.children === "string" ? <Text>{props.children}</Text> : props.children}
     </BaseButton>
   );
 }
@@ -61,7 +94,10 @@ export interface IconButtonProps {
   selected?: boolean;
   disabled?: boolean;
   onPress?: () => void;
-  tooltip?: JSX.Element;
+  /** What the pointer learns by resting on the button; a key's name, such as `keymap.label("mod+z")`, is added to it. */
+  tooltip?: string;
+  /** A key the button's action also has, shown with its tooltip. */
+  shortcut?: string;
   class?: string;
   testID?: string;
 }
@@ -79,18 +115,28 @@ const iconButtonIcons = {
 /** An action shown by its icon alone. */
 export function IconButton(props: IconButtonProps) {
   const variant = props.variant ?? "quiet";
+  const tip = props.tooltip ? (props.shortcut ? `${props.tooltip} (${props.shortcut})` : props.tooltip) : undefined;
   return (
     <BaseButton
-      class={`group flex-row items-center justify-center rounded-lg ${iconButtonBoxes[variant]} ${props.class ?? ""}`}
-      style={{ width: props.box ?? 28, height: props.box ?? 28 }}
+      class={`group flex-row items-center justify-center rounded-lg ${iconButtonBoxes[variant]} ${feedback} active:scale-95 ${props.class ?? ""}`}
+      style={{ width: props.box ?? 26, height: props.box ?? 26 }}
       accessibilityLabel={props.label}
       disabled={props.disabled}
       selected={props.selected}
       onPress={props.onPress}
-      tooltip={props.tooltip}
+      tooltip={tip ? <TextTooltip text={tip} /> : undefined}
       testID={props.testID}
     >
       <Icon name={props.icon} size={props.iconSize ?? 15} class={iconButtonIcons[variant]} />
     </BaseButton>
+  );
+}
+
+/** The look of every tooltip of the app. */
+function TextTooltip(props: { text: string }) {
+  return (
+    <Text class="rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-foreground shadow-menu">
+      {props.text}
+    </Text>
   );
 }
