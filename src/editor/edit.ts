@@ -1,0 +1,96 @@
+// How a resume is changed, one edit at a time. Every change goes through
+// the library's one way (which saves it, and keeps what it was for undo);
+// what names an edit — the field being typed in — decides which edits undo
+// together.
+import type { Basics, ListModule, Resume, ResumeStyle, TemplateId } from "../domain/resume";
+import type { Entry, Work } from "../domain/resume";
+import { updateResume } from "../store/library";
+
+export type { Entry, Resume, ResumeStyle, TemplateId };
+
+import { emptyEntry } from "../domain/resume";
+
+/** A field of a record, and what it holds. */
+type Field = string;
+
+/** What a resume is called until the person is written: in either of the app's languages, apart from the others by a number. */
+const UNTITLED = /^(?:未命名|Untitled)(?:\s+\d+)?$/i;
+
+/** A new, empty record of a section. */
+function blank(module: ListModule): { id: string } {
+  switch (module) {
+    case "work":
+      return emptyEntry("work");
+    case "education":
+      return emptyEntry("education");
+    case "projects":
+      return emptyEntry("projects");
+    case "skills":
+      return emptyEntry("skills");
+    case "certificates":
+      return emptyEntry("certificates");
+    case "languages":
+      return emptyEntry("languages");
+  }
+}
+
+const edit = (resumeId: string) => {
+  const change = (change: (resume: Resume) => Resume, key: string | undefined) => updateResume(resumeId, change, { coalesceKey: key });
+  return {
+    /** One of the basics: the name, how to reach the person, the photo. A resume not yet named takes the person's name, as a letter takes its first line. */
+    basics: (field: keyof Basics, value: string | null) =>
+      change((resume) => {
+        const basics = { ...resume.basics, [field]: value };
+        const person = field === "name" ? value?.trim() ?? "" : "";
+        // It follows the person's name letter by letter, until the resume is named something else of its own.
+        const follows = UNTITLED.test(resume.name) || resume.name === resume.basics.name.trim();
+        return { ...resume, basics, name: person && follows ? person : resume.name };
+      }, `basics.${field}`),
+    /** What the person says of themselves. */
+    summary: (text: string) => change((resume) => ({ ...resume, summary: text }), "summary"),
+    /** One field of one record. */
+    field: <M extends ListModule>(module: M, id: string, field: Field, value: string | string[] | boolean) =>
+      change((resume) => ({ ...resume, [module]: ((resume[module] as unknown) as Entry<unknown>[]).map((entry) => (entry.id === id ? { ...entry, [field]: value } : entry)) }) as Resume, `${module}.${id}.${field}`),
+    /** A new, empty record at the end of a section. */
+    add: (module: ListModule): string => {
+      const entry = blank(module);
+      change((resume) => ({ ...resume, [module]: [...((resume[module] as unknown) as Entry<unknown>[]), entry] }) as Resume, undefined);
+      return entry.id;
+    },
+    /** A new, empty record inserted before the one at `before`. */
+    insert: (module: ListModule, before?: string): string => {
+      const entry = blank(module);
+      change((resume) => {
+        const list = (resume[module] as unknown) as Entry<unknown>[];
+        const at = before ? list.findIndex((candidate) => candidate.id === before) : -1;
+        return { ...resume, [module]: at === -1 ? [...list, entry] : [...list.slice(0, at), entry, ...list.slice(at)] } as Resume;
+      }, undefined);
+      return entry.id;
+    },
+    /** A record taken out of its section. */
+    remove: (module: ListModule, id: string) =>
+      change((resume) => ({ ...resume, [module]: ((resume[module] as unknown) as Entry<unknown>[]).filter((entry) => entry.id !== id) }) as Resume, undefined),
+    /** A record moved one place up (`-1`) or down (`1`) in its section. */
+    move: (module: ListModule, id: string, direction: -1 | 1) =>
+      change((resume) => {
+        const list = (resume[module] as unknown) as Entry<unknown>[];
+        const at = list.findIndex((entry) => entry.id === id);
+        const to = at + direction;
+        if (at === -1 || to < 0 || to >= list.length) return resume;
+        const next = [...list];
+        [next[at], next[to]] = [next[to], next[at]];
+        return { ...resume, [module]: next } as Resume;
+      }, undefined),
+    /** One point of a record's description: set, added, taken out, or moved. */
+    bullets: (module: "work" | "projects", id: string, description: string[]) =>
+      change((resume) => ({ ...resume, [module]: ((resume[module] as unknown) as Entry<Work>[]).map((entry) => (entry.id === id ? { ...entry, description } : entry)) }), `${module}.${id}.description`),
+    /** The template the resume is set in. Its style stays the user's. */
+    template: (template: TemplateId) => change((resume) => ({ ...resume, template }), undefined),
+    /** Part of the resume's style. */
+    style: (style: Partial<ResumeStyle>, key?: string) => change((resume) => ({ ...resume, style: { ...resume.style, ...style } }), key),
+    /** The resume's name. */
+    name: (name: string) => change((resume) => ({ ...resume, name }), "name"),
+  };
+};
+
+export default edit;

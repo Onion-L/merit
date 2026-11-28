@@ -28,7 +28,8 @@ export interface Reveal {
 const sameBlock = (a: BlockRef, b: BlockRef) => a.module === b.module && a.entryId === b.entryId && (a.field === undefined || a.field === b.field);
 
 export interface PreviewProps {
-  resume: Resume;
+  /** The resume as it is now: followed, so each change shows at once. */
+  resume: Accessor<Resume>;
   zoom: Accessor<Zoom>;
   /** The part being edited. */
   lit?: Accessor<BlockRef | null>;
@@ -44,14 +45,18 @@ export function Preview(props: PreviewProps) {
   // Laid out again when the resume changes, and once the app's fonts are all there to measure with.
   const laid = computed(() => {
     void fontVersion();
-    return layoutResume(props.resume, measurer);
+    return layoutResume(props.resume(), measurer);
   });
-  const room = signal(0);
+  /** The room the pages have: the size of the preview's viewport. */
+  const room = signal({ width: 0, height: 0 });
   const pages = () => laid().document.pages;
   const scale = computed(() => {
     const zoom = props.zoom();
     if (zoom !== "fit") return zoom;
-    return Math.max(0.25, Math.min(1.25, (room() - PAGE_INSET * 2) / A4.width));
+    // A whole page in view at once, as large as the room allows: by its width or by its height, whichever binds.
+    const { width, height } = room();
+    const fit = Math.min((width - PAGE_INSET * 2) / A4.width, (height - PAGE_INSET * 2) / A4.height);
+    return Math.max(0.25, Math.min(1.25, fit));
   });
   const step = () => A4.height * scale() + PAGE_GAP;
 
@@ -75,6 +80,13 @@ export function Preview(props: PreviewProps) {
   };
 
   return (
+    <View
+      class="min-h-0 flex-1"
+      onLayout={(e) => {
+        room.set({ width: e.bounds.size.width, height: e.bounds.size.height });
+        inFront(0, e.bounds.size.height);
+      }}
+    >
     <Scroll
       ref={(node) => (scroll = node)}
       class="flex-1"
@@ -85,10 +97,6 @@ export function Preview(props: PreviewProps) {
       <View
         class="flex-col items-center"
         style={{ paddingTop: PAGE_INSET, paddingBottom: PAGE_INSET, gap: PAGE_GAP }}
-        onLayout={(e) => {
-          room.set(e.bounds.size.width);
-          inFront(0, e.bounds.size.height);
-        }}
         testID="preview-pages"
       >
         <Each of={pages()} key={(page) => page.index}>
@@ -100,5 +108,6 @@ export function Preview(props: PreviewProps) {
         </Each>
       </View>
     </Scroll>
+    </View>
   );
 }
