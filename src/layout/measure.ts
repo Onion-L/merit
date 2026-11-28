@@ -29,6 +29,12 @@ function estimate(text: string, face: Face): TextMetrics {
   return { width: units * face.size, ascent: face.size * 0.8, descent: face.size * 0.2 };
 }
 
+/** Where a line's baseline sits: the font's extent centered in the line's box, as a browser sets it. */
+export function baselineOf(measurer: Measurer, face: Face, top: number, lineHeight: number): number {
+  const { ascent, descent } = measurer.metrics("国Mg", face);
+  return top + (lineHeight - (ascent + descent)) / 2 + ascent;
+}
+
 /** Measures text, remembering each answer: laying a resume out asks for its words many times over. */
 export class Measurer {
   private context: CanvasRenderingContext2D | null = null;
