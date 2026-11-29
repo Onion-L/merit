@@ -39,6 +39,102 @@ test("the first screen is the library, with a sample resume to start from", asyn
   await settled(app, () => saved(app).length === 1);
 });
 
+/** Whether each control named has at least four points of the header's strip above it and below it. */
+function clearOfTheStrip(app: App, ids: string[]) {
+  const strip = app.layout("id:app-tab-strip")!;
+  for (const id of ids) {
+    const control = app.layout(`id:${id}`)!;
+    expect(control.y - strip.y).toBeGreaterThanOrEqual(4);
+    expect(strip.y + strip.height - (control.y + control.height)).toBeGreaterThanOrEqual(4);
+  }
+}
+
+test("the header's controls stand clear of its edges on each screen, and its rows are one surface", async () => {
+  const app = await start();
+  clearOfTheStrip(app, ["tab-library", "new-tab", "import", "settings"]);
+  // The strip is inset from the window's edges, as far on the left as on the right.
+  const strip = app.layout("id:app-tab-strip")!;
+  const last = app.layout("id:settings")!;
+  const left = app.layout("id:tab-library")!.x - strip.x;
+  expect(left).toBeGreaterThanOrEqual(12);
+  expect(left).toBe(strip.x + strip.width - (last.x + last.width));
+  // Neither row paints a surface of its own over the header's.
+  const surface = app.viewStyle("id:app-header")?.backgroundColor;
+  for (const row of ["app-title-bar", "app-tab-strip"]) {
+    if (app.shows(`id:${row}`)) expect(app.viewStyle(`id:${row}`)?.backgroundColor ?? surface).toBe(surface);
+  }
+  // The editor's actions have the same room.
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  clearOfTheStrip(app, ["tab-library", "undo", "redo", "export", "settings"]);
+});
+
+test("a resume with a long name has a tab that is cut short, and the actions keep their room", async () => {
+  const long = { ...createSampleResume(), id: "long", name: "Alexandra Montgomery — Senior Product Designer — Resume (Copy) 3" };
+  const app = await start({ "merit.library.v1": JSON.stringify({ version: 1, resumes: [long] }) });
+  await app.press(`text:${long.name}`);
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  // The tab is cut, keeps a way to close, and leaves the actions whole inside the window.
+  const tab = app.layout("id:tab-long")!;
+  expect(tab.width).toBeLessThanOrEqual(240);
+  expect(tab.width).toBeGreaterThanOrEqual(96);
+  const close = app.layout("id:tab-long-close")!;
+  expect(close.x).toBeLessThan(tab.x + tab.width);
+  const exportBox = app.layout("id:export")!;
+  expect(exportBox.x).toBeGreaterThan(tab.x + tab.width);
+  expect(exportBox.x + exportBox.width).toBeLessThanOrEqual(1440);
+});
+
+test("more tabs than the strip has room for give up their width, and the actions stay whole in the window", async () => {
+  const names = ["Sam Taylor — Resume", "Alexandra Montgomery — Resume", "王小明 — 产品设计师", "Grace Hopper — Resume (Copy)", "Ada — Resume", "Linus — Resume", "Margaret — Resume"];
+  const resumes = names.map((name, at) => ({ ...createSampleResume(), id: `tab-${at}`, name }));
+  const app = await start({
+    "merit.library.v1": JSON.stringify({ version: 1, resumes }),
+    "merit.session.v1": JSON.stringify({ open: resumes.map((resume) => resume.id), active: null }),
+  });
+  /** Whether what is named lies from left to right, none over another, all inside the window's width. */
+  const inARow = (ids: string[], width: number) => {
+    let right = 0;
+    for (const id of ids) {
+      const box = app.layout(`id:${id}`);
+      if (box === null) throw new Error(`${id} is not on screen`);
+      expect(box.x).toBeGreaterThanOrEqual(right);
+      right = box.x + box.width;
+    }
+    expect(right).toBeLessThanOrEqual(width);
+  };
+  const tabs = ["tab-library", ...resumes.map((resume) => `tab-${resume.id}`), "new-tab"];
+  inARow([...tabs, "import", "settings"], 1440);
+  await app.press("id:tab-tab-2");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  inARow([...tabs, "export", "settings"], 1440);
+  // In the smallest window, where the tabs are at their narrowest.
+  await app.setViewport(1024, 680);
+  await app.waitUntil(() => app.layout("id:app-tab-strip")!.width === 1024, { timeout: 5000 });
+  inARow([...tabs, "export", "settings"], 1024);
+});
+
+test("a menu that shows an icon alone shows the icon it was given", async () => {
+  const app = await start();
+  // The way to start a resume is a plus, and the library's sort its chevrons; the ellipsis is for a menu that names no icon.
+  expect(app.shows("id:new-tab-icon-plus")).toBe(true);
+  expect(app.shows("id:library-sort-icon-chevrons-up-down")).toBe(true);
+  expect(app.shows(`id:resume-${saved(app)[0].id}-menu-icon-ellipsis`)).toBe(true);
+});
+
+test("a tab says how it closes in the language shown", async () => {
+  const app = await start();
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  const id = saved(app)[0].id;
+  expect(app.accessibility(`id:tab-${id}-close`)?.label).toBe("关闭 Sam Taylor — Resume");
+  await app.press("id:settings");
+  await app.waitUntil(() => app.shows("id:settings-dialog"), { timeout: 3000 });
+  await app.press("id:language-en");
+  await app.waitUntil(() => app.texts().includes("Export"), { timeout: 3000 });
+  expect(app.accessibility(`id:tab-${id}-close`)?.label).toBe("Close Sam Taylor — Resume");
+});
+
 test("a change in the form shows on the page at once, can be taken back, and is saved by itself", async () => {
   const app = await start();
   await app.press("text:Sam Taylor — Resume");

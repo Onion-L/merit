@@ -2,6 +2,7 @@
 // keeps a picture under `.nsh/screenshots/` where a run draws (on a target).
 import { open, test } from "nsh/test";
 import type { App } from "nsh/test";
+import { createSampleResume } from "../domain/sample";
 import { snapshot } from "../testing/screenshots";
 
 const ready = (app: App, word: string) => app.waitUntil(() => app.texts().includes(word), { timeout: 10000 });
@@ -17,12 +18,12 @@ interface Options {
   language: "zh" | "en";
 }
 
-/** The app as a user has it who chose this language and appearance. */
-async function launch(options: Options) {
+/** The app as a user has it who chose this language and appearance, over whatever else the device holds. */
+async function launch(options: Options, storage: Record<string, string> = {}) {
   const app = await open("../../App.tsx", {
     ...options,
     platform: "macos",
-    storage: { "merit.settings.v1": JSON.stringify({ language: options.language, appearance: options.appearance }) },
+    storage: { ...storage, "merit.settings.v1": JSON.stringify({ language: options.language, appearance: options.appearance }) },
   });
   await ready(app, options.language === "zh" ? "新建简历" : "New resume");
   // A desktop's window opens at the app's size; the viewport is set after.
@@ -137,4 +138,65 @@ test("the editor's outline, a record's menu, and the compact layout", async () =
   await app.press("id:toggle-fields");
   await settle(700);
   await snapshot(app, "tour-compact-fields");
+});
+
+test("the header: several tabs, a long name, and the pointer at rest", async () => {
+  const sample = createSampleResume();
+  // The same resume three times over, one under a name too long for its tab, all open at once.
+  const long = { ...sample, id: "long", name: "Alexandra Montgomery — Senior Product Designer — Resume (Copy) 3" };
+  const other = { ...sample, id: "other", name: "王小明" };
+  const app = await launch(
+    { width: 1440, height: 900, appearance: "dark", language: "zh" },
+    {
+      "merit.library.v1": JSON.stringify({ version: 1, resumes: [sample, long, other] }),
+      "merit.session.v1": JSON.stringify({ open: ["long", sample, "other"], active: null }),
+    },
+  );
+  // The library is in front, as the app starts when it left it there; the tabs wait above it.
+  await settle(600);
+  await snapshot(app, "tour-header-tabs-library");
+  await app.press("id:tab-other");
+  await ready(app, "导出");
+  await settle(600);
+  await snapshot(app, "tour-header-tabs");
+  await app.hover("id:new-tab");
+  await settle(300);
+  await snapshot(app, "tour-header-hover-new");
+  await app.hover("id:tab-library");
+  await settle(300);
+  await snapshot(app, "tour-header-hover-tab");
+  // The current tab under the pointer keeps its fill.
+  await app.hover("id:tab-other");
+  await settle(300);
+  await snapshot(app, "tour-header-hover-selected");
+  await app.press("id:tab-library");
+  await app.waitUntil(() => app.shows("id:library-search"), { timeout: 4000 });
+  await settle(400);
+  await app.hover("id:import");
+  await settle(300);
+  await snapshot(app, "tour-header-hover-import");
+});
+
+test("the header with more tabs than it has room for", async () => {
+  const sample = createSampleResume();
+  const names = ["Sam Taylor — Resume", "Alexandra Montgomery — Resume", "王小明 — 产品设计师", "Grace Hopper — Resume (Copy)", "Ada — Resume", "Linus — Resume", "Margaret — Resume"];
+  const resumes = names.map((name, at) => ({ ...sample, id: `tab-${at}`, name }));
+  const app = await launch(
+    { width: 1440, height: 900, appearance: "dark", language: "zh" },
+    {
+      "merit.library.v1": JSON.stringify({ version: 1, resumes }),
+      "merit.session.v1": JSON.stringify({ open: resumes.map((resume) => resume.id), active: null }),
+    },
+  );
+  await settle(600);
+  await snapshot(app, "tour-header-many-library");
+  // The editor's actions are the wider: the tabs have less room beside them.
+  await app.press("id:tab-tab-2");
+  await ready(app, "导出");
+  await app.setViewport(1024, 680);
+  await settle(600);
+  // The pointer rests where the press left it; a tab that moved under it would be lit in the picture. The strip's middle is its empty room, on every target.
+  await app.hover("id:app-tab-strip");
+  await settle(300);
+  await snapshot(app, "tour-header-many-min");
 });

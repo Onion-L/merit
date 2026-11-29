@@ -18,6 +18,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - D10 · The header is a title row and a tab strip
 - D11 · The working documents stay out of git; the agent documents go in
 - D12 · The agent's documentation is layered
+- D13 · The header's rows are one surface, and the tab strip has room
 
 ## When to add
 
@@ -128,7 +129,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 
 ### D10 · The header is a title row and a tab strip
 
-- **Status**: active.
+- **Status**: superseded by D13. The two rows stay; their height, their colors and the look of a tab are D13's.
 - **When**: 2026-11-28, in 4c6893d. Recorded from that commit.
 - **Context**: the header was one bar, 48 points high, holding the brand, the tabs and the actions.
 - **Decision**: two rows of 28 points. On the desktops a title row holds the system's window controls and the name of what is shown, centered. Under it, everywhere, a strip of tabs ending in the actions the screen in front has. The brand leaves the header.
@@ -155,3 +156,13 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Why**: context is a finite resource and degrades as it grows, so what is loaded for every task costs every task. Research on instruction files finds that agents follow instructions but are not helped by overviews of the repository (arXiv:2602.11988), and that the common faults are a file too large, instructions for one task in the file every task loads, and pointers that do not say when to read them (arXiv:2606.15828).
 - **Alternatives**: one file, kept up to date by hand, which was tried first. A folder per module, each with an index of its own, which was tried next and set aside: it made an index for every module. Or a file per source folder with no index, which leaves the choice of what to read to the reader.
 - **Consequences**: three levels: `AGENTS.md`, the one index at `docs/modules/INDEX.md`, and the module documents. A document is found through the index, so an index line that does not say when to read a document is a broken pointer.
+
+### D13 · The header's rows are one surface, and the tab strip has room
+
+- **Status**: active.
+- **When**: 2026-11-28, after the user found the header crowded and closed-in in the app as 5829da8 had built it on D10. Recorded the same day, from that code and from pictures of it on the macOS target.
+- **Context**: D10 gave the header two rows of 28 points. As built, the strip was too short for what it held. Its labeled actions were 32 points high in a 28-point row, so they touched the lines above and below. The way to start a résumé was a filled box glued to the first tab, and it was drawn as an ellipsis. The title row, the strip and the current tab each had a color of their own: three bands and two lines in 56 points. Nothing was inset from the window's edges.
+- **Decision**: D10's rows stay, on one surface. The title row is the system's 28 points. The strip is 40 points: nothing in it is taller than 28, and it is inset 14 points at both ends, where the system's window controls begin. Both rows take the background's color, and the only line is under the strip. The library and each open résumé are pills; the current one is filled and another keeps quiet until the pointer rests on it. The way to start a résumé is a plus after the last tab, quiet as well. Importing, on the library, is a quiet action and not an outlined one.
+- **Why**: room around each control and one surface open the top of the window. A pill reads as one of a few choices; a box with a line on top reads as hung from the row above. A plus says "new" where an ellipsis says "more", and three kinds of menu showed that same ellipsis.
+- **Alternatives**: one bar holding the window controls, the tabs and the actions, as before D10 and as most browsers do. Set aside: the name of what is shown belongs where the system puts it, which is why D10 chose two rows. Keeping 28 points and making the controls smaller to fit. Set aside: controls smaller still are the fault being corrected. The header in the sidebar's color, continuous with the editor's panels and status bar. Set aside: the kit's hover colors are all but invisible on that color in the light appearance, and the controls of the header live on their hovers.
+- **Consequences**: the header is 12 points taller than under D10: 68 points on the desktops, out of the 680 the window has at its smallest. The current tab no longer hangs from the title row, there being no line to hang from. A long name is cut at 240 points in its tab, and tabs give up their width to fit beside one another. `src/app.test.tsx` measures that each control stands clear of the strip's edges and that neither row has a color of its own. On the web the strip is the one row, 40 points.

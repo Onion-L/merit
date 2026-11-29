@@ -24,6 +24,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 - L16 · `nsh` was not found in a non-interactive shell
 - L17 · An import test waits forever on a real host
 - L18 · React habits in NSH
+- L19 · The header's actions went off the window when many tabs were open
 
 ## When to add
 
@@ -185,3 +186,11 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Cause**: habits from React. A list is keyed on `Each` itself (`<Each of={items} key={(item) => item.id}>`), not on its children. Text goes inside `<Text>`. `JSX`, `Accessor`, `Signal` and `CanvasRenderingContext2D` are imported from `nsh`.
 - **Fix**: the forms above.
 - **Recognize it by**: a `key=` on a child of `Each`, bare text in a `View`, or a global `JSX.Element`.
+
+### L19 · The header's actions went off the window when many tabs were open
+
+- **Where**: `src/shell/AppHeader.tsx` (found and fixed 2026-11-28, in the change that opened the header up, D13).
+- **Symptom**: with seven résumés open, the strip's tabs ran past the window's right edge and took the actions with them: no import, no export, no settings. With one or two tabs everything was in place.
+- **Cause**: the list of tabs was sized to its content and gave up nothing. In NSH a flex item keeps its size unless its class says `shrink`: `min-w-0` alone does not make it give up anything, where a browser's items shrink by default. The container it replaced had `flex-1`, which shrinks. Measured headless: the same list was 1405 points wide with `min-w-0` alone and 1289 with `shrink`.
+- **Fix**: the list is `min-w-0 shrink` with `overflow-hidden`, so it gives up its width to the actions and cuts only past its tabs' narrowest. A tab that can close is `shrink` too, with a floor of 96 points. `src/app.test.tsx` lays seven tabs out at both widths of the window.
+- **Recognize it by**: a row whose content can outgrow the window. A container with neither `shrink` nor `flex-1` overflows beside its siblings, where the same classes in a browser would shrink. Open more of them than fit before calling a row done.

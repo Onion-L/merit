@@ -1,7 +1,8 @@
 // The top of the window: on the desktops a slim title row with the system's
 // window controls and the name of what is shown; under it, everywhere, the
 // strip of tabs (the library, and each resume that is open) with the actions
-// the screen in front has.
+// the screen in front has. Both rows are one surface, so the window opens on
+// what is in it rather than on a stack of bars.
 import { TitleBar } from "nsh/base";
 import { isAvailable } from "nsh/desktop";
 import { Text, View } from "nsh";
@@ -12,9 +13,9 @@ import { Button, DocTab, DropdownMenu, IconButton } from "../ui";
 import { requestExport, requestImport, requestTemplate, showSettings } from "./overlays";
 import { newBlankResume } from "./actions";
 
-/** Each row's height, in points: the system's own title bar, and the tabs'. */
+/** Each row's height, in points: the system's own title bar, and the tabs'. The strip leaves room above and below its controls, which stand 28 points high. */
 export const TITLE_ROW = 28;
-export const TAB_ROW = 28;
+export const TAB_ROW = 40;
 
 /** The tab of the library, among the tabs of the resumes that are open. */
 const LIBRARY = "library";
@@ -34,7 +35,7 @@ export function NewResumeMenu(props: { testID: string }) {
       label={tx("library.newResume")}
       icon="plus"
       iconOnly
-      class="text-muted-foreground"
+      variant="ghost"
       items={[
         { id: "blank", label: tx("library.blankResume"), icon: "file-plus", shortcut: "mod+n" },
         { id: "template", label: tx("library.fromTemplate"), icon: "layout-template" },
@@ -62,10 +63,10 @@ export function AppHeader() {
   const history = historyOf;
 
   return (
-    <View class="flex-col" testID="app-header">
+    <View class="flex-col bg-background" testID="app-header">
       {/* `TitleBar` keeps the window movable and its controls clear of this content */}
       <If when={isAvailable}>
-        <TitleBar class="relative flex-row items-center border-b border-border bg-sidebar" style={{ height: TITLE_ROW }} testID="app-title-bar">
+        <TitleBar class="relative flex-row items-center" style={{ height: TITLE_ROW }} testID="app-title-bar">
           {/* centered in the window, however wide the controls leave the row */}
           <View class="pointer-events-none absolute inset-x-0 inset-y-0 flex-row items-center justify-center">
             <Text class="max-w-[46%] truncate text-[13px] font-medium text-foreground" testID="window-title">
@@ -75,39 +76,41 @@ export function AppHeader() {
         </TitleBar>
       </If>
 
-      <View class="flex-row items-stretch border-b border-border bg-background" style={{ height: TAB_ROW }} testID="app-tab-strip">
-        <View class="min-w-0 flex-1 flex-row items-stretch overflow-hidden" testID="doc-tabs">
-          <Each of={tabs()} key={(tab) => tab.id}>
-            {(tab) => (
-              <DocTab
-                label={tab().title}
-                icon={tab().icon}
-                height={TAB_ROW}
-                selected={active() === tab().id}
-                onPress={() => (tab().id === LIBRARY ? goToLibrary() : openResume(tab().id))}
-                onClose={tab().closable ? () => closeResume(tab().id) : undefined}
-                testID={`tab-${tab().id}`}
-              />
-            )}
-          </Each>
+      <View class="flex-row items-center gap-2 border-b border-border px-3.5" style={{ height: TAB_ROW }} testID="app-tab-strip">
+        {/* The tabs give up their width before they push the actions off the window; past that they are cut, as they were. The way to add one stays outside the cut, where its tip can show. */}
+        <View class="min-w-0 shrink flex-row items-center gap-1" testID="doc-tabs">
+          <View class="min-w-0 shrink flex-row items-center gap-1 overflow-hidden" testID="doc-tab-list">
+            <Each of={tabs()} key={(tab) => tab.id}>
+              {(tab) => (
+                <DocTab
+                  label={tab().title}
+                  icon={tab().icon}
+                  selected={active() === tab().id}
+                  onPress={() => (tab().id === LIBRARY ? goToLibrary() : openResume(tab().id))}
+                  onClose={tab().closable ? () => closeResume(tab().id) : undefined}
+                  testID={`tab-${tab().id}`}
+                />
+              )}
+            </Each>
+          </View>
           <NewResumeMenu testID="new-tab" />
         </View>
 
         {/* the room between the tabs and the actions moves the window */}
         <View class="w-3 flex-1" desktop={{ windowDrag: true }} />
 
-        <View class="flex-row items-center gap-1.5 pr-2" testID="title-actions">
+        <View class="flex-row items-center gap-2" testID="title-actions">
           <If when={resume() === undefined}>
-            <Button variant="outline" icon="file-up" onPress={requestImport} testID="import">
+            <Button variant="ghost" size="sm" icon="file-up" onPress={requestImport} testID="import">
               {tx("library.importFile")}
             </Button>
           </If>
           <If when={resume() !== undefined}>
-            <View class="flex-row items-center gap-0.5">
+            <View class="flex-row items-center gap-1">
               <IconButton
                 icon="undo-2"
-                box={24}
-                iconSize={14}
+                box={28}
+                iconSize={15}
                 label={tx("common.undo")}
                 disabled={!history().canUndo}
                 onPress={() => undo(activeResumeId() ?? "")}
@@ -117,8 +120,8 @@ export function AppHeader() {
               />
               <IconButton
                 icon="redo-2"
-                box={24}
-                iconSize={14}
+                box={28}
+                iconSize={15}
                 label={tx("common.redo")}
                 disabled={!history().canRedo}
                 onPress={() => redo(activeResumeId() ?? "")}
@@ -127,14 +130,16 @@ export function AppHeader() {
                 testID="redo"
               />
             </View>
-            <Button variant="primary" icon="download" onPress={() => requestExport(activeResumeId() ?? "")} testID="export">
+          </If>
+          <If when={resume() !== undefined}>
+            <Button variant="primary" size="sm" icon="download" onPress={() => requestExport(activeResumeId() ?? "")} testID="export">
               {tx("export.title")}
             </Button>
           </If>
           <IconButton
             icon="settings-2"
             iconSize={15}
-            box={24}
+            box={28}
             label={tx("common.settings")}
             onPress={() => showSettings(true)}
             tooltip={tx("common.settings")}

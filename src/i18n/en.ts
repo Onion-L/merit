@@ -10,6 +10,7 @@ export const en: Record<MessageKey, string> = {
   "common.done": "Done",
   "common.clear": "Clear",
   "common.close": "Close",
+  "common.closeNamed": "Close %{name}",
   "common.delete": "Delete",
   "common.rename": "Rename",
   "common.duplicate": "Duplicate",

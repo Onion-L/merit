@@ -20,7 +20,8 @@ The screens and what holds them: the shell (the header, the tabs, the overlays),
 
 - **The shell mounts every screen and every overlay once.** The library and the editor of each open tab are all there. The one in front shows; the others are hidden, not unmounted, so where the pages were scrolled to, the zoom and what is folded survive a switch of tab.
 - **An overlay is asked for through a signal in `overlays.ts`**, each with a getter that says whether it is open, a `request…` and a `close…`. A screen does not mount a dialog host of its own.
-- **The header is two rows of 28 points** (D10; `TITLE_ROW` and `TAB_ROW` in `AppHeader.tsx`). On the desktops a title row holds the system's window controls and the name of what is shown, centered in the window. Under it, everywhere, a strip of tabs: the library, then each open résumé, ending in the actions the screen in front has. The web has no window controls, so it has no title row.
+- **The header is two rows on one surface** (D13; `TITLE_ROW` and `TAB_ROW` in `AppHeader.tsx`): a title row of 28 points and a tab strip of 40, both in the background's color, with a line only under the strip. On the desktops the title row holds the system's window controls and the name of what is shown, centered in the window. Under it, everywhere, the strip of tabs: the library, then each open résumé as a pill (the current one filled), a way to start another, then the actions the screen in front has. The strip is inset 14 points at both ends, and nothing in it is taller than 28 points. The web has no window controls, so it has no title row.
+- **A tab keeps the room the actions need.** Its name is cut at 240 points, and tabs give up their width to fit beside one another before any is cut off.
 - **Nothing is lost on the way out.** `saveBeforeLeaving` saves on a quit request and on the window's close press, before either goes on.
 - **The settings are the language and the appearance, and each takes effect at once.** They change through `src/store/settings.ts`, never by themselves.
 
@@ -40,7 +41,7 @@ Starting one (blank, or from a template), naming it again, copying it, throwing 
 - **The search matches the name, either way up** (both sides `toLocaleLowerCase`), and says so when it finds nothing. The sort is by last edit, by name or by creation. The view is cards or rows.
 - **The search, the sort and the view are the screen's own state.** They are not kept, and they start over with the app.
 - **A card's menu appears while the pointer is over the card**: open, rename, duplicate, delete. The card itself opens the résumé.
-- **Starting a résumé** is the new menu in the header (`NewResumeMenu` in `src/shell/AppHeader.tsx`): blank, from a template, or from a file.
+- **Starting a résumé** is the new menu in the header (`NewResumeMenu` in `src/shell/AppHeader.tsx`, a plus after the last tab): blank, from a template, or from a file. The library's toolbar offers the same three under its own button.
 
 ## The template chooser (`src/library/TemplateChooser.tsx`)
 
@@ -86,6 +87,7 @@ The sections, their records and the outline; and the controls: a checked line, a
 - A screen is unmounted when it leaves the front: its editor state goes with it.
 - A second host answers one overlay: two dialogs open for one request.
 - The title row is drawn on the web, or a desktop is left without one.
+- A control in the strip stands within four points of its edges, or a row of the header takes a color of its own: the header closes in again. `src/app.test.tsx` holds both.
 - A toast has no action where one follows: a deletion that cannot be taken back.
 - A name is written directly instead of through `renameResume`: it is not saved, and two résumés can share a name.
 - A thumbnail is drawn by a second layout: it stops matching the editor's first page.

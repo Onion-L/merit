@@ -8,6 +8,7 @@ export const zh = {
   "common.done": "完成",
   "common.clear": "清除",
   "common.close": "关闭",
+  "common.closeNamed": "关闭 %{name}",
   "common.delete": "删除",
   "common.rename": "重命名",
   "common.duplicate": "创建副本",

@@ -132,8 +132,8 @@ export function IconButton(props: IconButtonProps) {
   );
 }
 
-/** The look of every tooltip of the app. */
-function TextTooltip(props: { text: string }) {
+/** The look of every tooltip of the app: a control of the kit that has something to say shows it through this. */
+export function TextTooltip(props: { text: string }) {
   return (
     <Text class="rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-foreground shadow-menu">
       {props.text}

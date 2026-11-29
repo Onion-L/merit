@@ -5,7 +5,7 @@
 import { Button as BaseButton, Menu, MenuItem, MenuSeparator } from "nsh/base";
 import { Text, keymap } from "nsh";
 import type { JSX } from "nsh";
-import { buttonIconLook, buttonLook } from "./button";
+import { buttonIconLook, buttonLook, TextTooltip } from "./button";
 import type { ButtonVariant } from "./button";
 import { Icon } from "./icon";
 import type { IconName } from "./icon";
@@ -32,7 +32,7 @@ export interface MenuProps {
   icon?: IconName;
   /** The trigger's look; a chevron follows the label. */
   variant?: ButtonVariant;
-  /** The icon alone triggers the menu, with the label for screen readers. */
+  /** The icon alone triggers the menu (`icon`, or an ellipsis when there is none), with the label for screen readers and for the pointer that rests on it. */
   iconOnly?: boolean;
   /** How the list lines up with its trigger; it drops below it. */
   align?: "start" | "end";
@@ -62,12 +62,18 @@ export function DropdownMenu(props: MenuProps) {
         <BaseButton
           class={`group ${buttonLook(variant)} ${props.iconOnly ? "w-7 justify-center px-0" : ""} ${props.disabled ? "pointer-events-none opacity-40" : ""} ${props.class ?? ""}`}
           accessibilityLabel={props.iconOnly ? props.label : undefined}
+          tooltip={props.iconOnly ? <TextTooltip text={props.label} /> : undefined}
           disabled={props.disabled}
           testID={props.testID}
         >
           {props.icon && !props.iconOnly ? <Icon name={props.icon} size={14} class={tint} /> : null}
           {props.iconOnly ? null : <Text>{props.label}</Text>}
-          {props.iconOnly ? <Icon name="ellipsis" size={16} class="tint-muted-foreground group-hover:tint-foreground" /> : <Icon name="chevron-down" size={13} class={tint} />}
+          {props.iconOnly ? (
+            // The icon carries its name, so that a test can tell which one the trigger shows.
+            <Icon name={props.icon ?? "ellipsis"} size={16} class="tint-muted-foreground group-hover:tint-foreground" testID={props.testID ? `${props.testID}-icon-${props.icon ?? "ellipsis"}` : undefined} />
+          ) : (
+            <Icon name="chevron-down" size={13} class={tint} />
+          )}
         </BaseButton>
       }
     >

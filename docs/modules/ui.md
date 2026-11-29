@@ -16,6 +16,7 @@ The interface: the component kit screens are built with, the design it is styled
 
 - **A labeled action is a `Button`; an icon-only one is an `IconButton`.** Both wrap `nsh/base`'s press target, which owns press, keyboard, focus and accessibility. A screen has one filled `primary` action; the others are `secondary`, `outline` or `ghost`.
 - **A press target of your own wraps `nsh/base`'s `Button` and dresses it with `buttonLook(variant, size)`**: a menu's trigger, a tab that acts, the portrait in the editor's basics.
+- **A menu's trigger that is an icon alone shows the icon it was given** (`icon`, or an ellipsis when it names none) and says its label to the pointer that rests on it. Every tooltip of the app has `TextTooltip`'s look, in `button.tsx`.
 - **A `shortcut` is a label, not a binding.** On a menu item and on an `IconButton` it only shows the keys. The app binds keys itself, with `keymap.bind`; the only binding in the app is in `src/editor/Editor.tsx`.
 - **Icons are Lucide, one family.** An icon is an SVG in `assets/icons/` and a line in the table in `icon.tsx`; the two change together. An icon takes its color from its context through `tint-*` classes.
 - **Text is a preset from `typography.tsx`** (`Heading`, `Label`, `Caption`, and so on), so a caption is the same on every screen. The caller's `class` comes after the preset's and may override a token color.
@@ -57,6 +58,7 @@ The interface: the component kit screens are built with, the design it is styled
 ## Breaks when
 
 - An icon file lands in `assets/icons/` without its line in `icon.tsx`: `IconName` has no word for it.
+- An icon-only trigger names no icon where its menu differs from its neighbors': it shows the ellipsis, and a way to start something reads as "more".
 - A second filled `primary` action shares a screen with the first.
 - A key is shown on a control and never bound: the user presses it and nothing happens.
 - A control a test looks for has no `testID`.
