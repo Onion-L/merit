@@ -1,20 +1,18 @@
 // The inspector: how the resume looks. The template it is set in, the style
 // the user sets for the whole of it (type, size, accent, spacing), and the
 // room around the page. Every change shows on the page at once.
-import { Button as BaseButton, Collapsible } from "nsh/base";
+import { Button as BaseButton, Collapsible, Select } from "nsh/base";
 import { Scroll, Text, View, effect, signal } from "nsh";
 import type { Accessor, JSX } from "nsh";
-import { fonts, styleLimits, templateIds } from "../domain/resume";
+import { fonts, styleLimits, templateIds, templateDefaults } from "../domain/resume";
 import type { TemplateId } from "../domain/resume";
 import { tx, templateName } from "../i18n";
 import { createSampleResume } from "../domain/sample";
 import { A4 } from "../layout/document";
 import { Sheet } from "../layout/render";
 import { laidOut } from "../layout/use";
-import { FieldRow, NumberField, SegmentedControl, SelectField } from "../ui";
 import { ColorSwatches, TextField } from "../ui";
 import type { Option } from "../ui/field";
-import type { Choice } from "../ui/tabs";
 import { Icon } from "../ui";
 import { motion } from "../ui/motion";
 import type editWith from "./edit";
@@ -40,29 +38,34 @@ const accents = [
   { id: "steel", value: "#0369A1" },
 ];
 
+/** Points to millimeters, as the margins are typed on paper: one mm is these points. */
+const PT_PER_MM = 72 / 25.4;
+
+/** The raised card a group's settings sit in. */
+function Card(props: { children?: JSX.Element; testID?: string }) {
+  return <View class="flex-col overflow-hidden rounded-xl bg-well" testID={props.testID}>{props.children}</View>;
+}
+
 /** A group of settings under its name. */
 function Group(props: { title: string; children?: JSX.Element; testID?: string }) {
   const open = signal(true);
   return (
-    <Collapsible open={open()} reveal revealSpring={motion.fold} class="flex-col gap-0.5 border-b border-border pb-3 last:border-b-0" content={props.children} testID={props.testID}>
-      <BaseButton class="h-8 flex-row items-center gap-1.5 rounded-md px-1 transition duration-100 hover:bg-accent" onPress={() => open.set(!open())} accessibilityLabel={props.title} testID={`${props.testID}-toggle`}>
+    <Collapsible open={open()} reveal revealSpring={motion.fold} class="flex-col gap-1 pb-2" content={props.children} testID={props.testID}>
+      <BaseButton class="h-9 flex-row items-center gap-1.5 rounded-md px-1 transition duration-100 hover:bg-accent" onPress={() => open.set(!open())} accessibilityLabel={props.title} testID={`${props.testID}-toggle`}>
         <Icon name="chevron-down" size={12} class={`tint-muted-foreground transition-transform duration-200 ${open() ? "" : "-rotate-90"}`} />
-        <Text class="text-xs font-semibold text-foreground">{props.title}</Text>
+        <Text class="text-[13px] font-medium text-foreground">{props.title}</Text>
       </BaseButton>
     </Collapsible>
   );
 }
 
 /** The sample resume in a template, as a new resume in it looks once written. */
-const sampleIn = (template: TemplateId) => {
-  const sample = createSampleResume();
-  return { ...sample, template, style: { ...sample.style, accent: template === "classic" ? sample.style.accent : sample.style.accent } };
-};
+const sampleIn = (template: TemplateId) => ({ ...createSampleResume(), template });
 
 /** The templates, each as a small page; the one in use is ringed. */
 function Templates(props: { current: Accessor<TemplateId>; onChoose: (template: TemplateId) => void }) {
   return (
-    <View class="flex-row gap-2 px-1 pt-1" testID="template-picker">
+    <View class="flex-row gap-2" testID="template-picker">
       <Each of={templateIds} key={(template) => template}>
         {(template) => <TemplateOption template={template()} current={props.current()} onChoose={props.onChoose} />}
       </Each>
@@ -76,19 +79,69 @@ function TemplateOption(props: { template: TemplateId; current: TemplateId; onCh
   const selected = () => props.current === props.template;
   return (
     <BaseButton
-      class={`flex-1 flex-col items-stretch gap-1.5 rounded-lg p-1.5 transition duration-150 hover:bg-accent active:scale-[0.98] ${selected() ? "bg-accent" : ""}`}
+      class="flex-1 flex-col items-stretch gap-2 rounded-lg"
       onPress={() => props.onChoose(props.template)}
       accessibilityLabel={templateName(props.template)}
       selected={selected()}
       testID={`template-option-${props.template}`}
     >
-      <View class={`w-full items-center overflow-hidden rounded-md border-2 transition-colors duration-150 ${selected() ? "border-primary" : "border-transparent"}`} style={{ height: (A4.height * 62) / A4.width }}>
+      <View
+        class={`w-full items-center overflow-hidden rounded-lg border-2 bg-paper transition-colors duration-150 ${selected() ? "border-info" : "border-transparent hover:border-card-border"}`}
+        style={{ height: (A4.height * 62) / A4.width }}
+      >
         <Sheet page={pages().document.pages[0]} scale={62 / A4.width} />
       </View>
-      <Text class={`truncate text-center text-[10.5px] leading-3.5 ${selected() ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
-        {templateName(props.template)}
-      </Text>
+      <Text class={`truncate text-center text-[13px] leading-4 ${selected() ? "font-medium text-foreground" : "text-muted-foreground"}`}>{templateName(props.template)}</Text>
     </BaseButton>
+  );
+}
+
+/** One number of the style, typed on the row's right and clamped to its limits. */
+function NumberRow(props: {
+  label: string;
+  value: Accessor<number>;
+  limits: { min: number; max: number };
+  /** The unit after the number ("pt", "mm"); none when the number is bare. */
+  unit?: string;
+  /** The points one shown unit stands for, when the number is typed in another unit than points. */
+  scale?: number;
+  /** The decimals the shown value keeps, when it is shown in another unit. */
+  digits?: number;
+  /** A line under the row, when another follows it in the card. */
+  divider?: boolean;
+  onChange: (value: number) => void;
+  testID: string;
+}) {
+  const text = signal("");
+  const editing = signal(false);
+  const shown = () => (props.scale ? (props.value() / props.scale).toFixed(props.digits ?? 1) : String(props.value()));
+  // The text follows the resume while it is not being written, so another way of changing the value shows at once.
+  effect(() => {
+    if (!editing()) text.set(shown());
+  });
+  const change = (raw: string) => {
+    text.set(raw);
+    const parsed = Number.parseFloat(raw.replace(",", "."));
+    if (!Number.isFinite(parsed)) return;
+    const points = Number((Math.min(props.limits.max, Math.max(props.limits.min, props.scale ? parsed * props.scale : parsed))).toFixed(2));
+    props.onChange(points);
+  };
+  return (
+    <View class={`h-11 flex-row items-center gap-3 px-3 ${props.divider ? "border-b border-card-border" : ""}`} testID={`row-${props.testID}`}>
+      <Text class="shrink-0 text-[13px] text-foreground">{props.label}</Text>
+      <TextField
+        value={text()}
+        onChange={(e) => change(e.value)}
+        onFocus={() => editing.set(true)}
+        onBlur={() => editing.set(false)}
+        accessibilityLabel={props.label}
+        testID={props.testID}
+        class="text-right text-[13px] text-muted-foreground"
+      />
+      <If when={props.unit !== undefined}>
+        <Text class="shrink-0 text-[13px] text-muted-foreground">{props.unit}</Text>
+      </If>
+    </View>
   );
 }
 
@@ -96,23 +149,11 @@ function TemplateOption(props: { template: TemplateId; current: TemplateId; onCh
 function Style(props: { state: EditorState; edit: Edit }) {
   const style = () => props.state.resume().style;
   const fontItems: Option[] = fonts.map((font) => ({ value: font.id, label: font.family.split(",")[0].replace(/['"]/g, "") }));
-  const fontLabel = () => fonts.find((font) => font.id === style().font);
+  const fontLabel = () => fontItems.find((font) => font.value === style().font)?.label ?? style().font;
+  const fontFamily = () => fonts.find((font) => font.id === style().font)?.family;
   const size = styleLimits.fontSize;
   const gap = styleLimits.sectionGap;
-  const leading: Choice[] = [
-    { id: "compact", label: tx("inspector.compact") },
-    { id: "normal", label: tx("inspector.normal") },
-    { id: "loose", label: tx("inspector.loose") },
-  ];
-  const leadingOf = { compact: 1.2, normal: 1.4, loose: 1.7 } as const;
-  const leadingNow = () => (Object.keys(leadingOf) as (keyof typeof leadingOf)[]).find((key) => Math.abs(leadingOf[key] - style().lineHeight) < 0.001) ?? "normal";
-  const margins: Choice[] = [
-    { id: "narrow", label: tx("inspector.narrow") },
-    { id: "normal", label: tx("inspector.normal") },
-    { id: "wide", label: tx("inspector.wide") },
-  ];
-  const marginOf = { narrow: 36, normal: 48, wide: 64 } as const;
-  const marginNow = () => (Object.keys(marginOf) as (keyof typeof marginOf)[]).find((key) => marginOf[key] === style().margin) ?? "normal";
+  const margins = styleLimits.margin;
   // The accent as the user may write it.
   const hex = signal(style().accent);
   const hexTouched = signal(false);
@@ -122,47 +163,116 @@ function Style(props: { state: EditorState; edit: Edit }) {
   effect(() => {
     if (!hexTouched()) hex.set(style().accent);
   });
+  const reset = () =>
+    props.edit.style(
+      { font: templateDefaults[props.state.resume().template].font, fontSize: 10.5, lineHeight: 1.4, sectionGap: 14, margin: 48 },
+      "resetStyle",
+    );
   return (
-    <View class="flex-col gap-2 px-1 pt-1" testID="style-settings">
-      <FieldRow label={tx("inspector.font")} height={30} testID="row-font">
-        <SelectField
-          value={style().font}
-          items={fontItems}
-          onChange={(value) => props.edit.style({ font: value })}
-          accessibilityLabel={tx("inspector.font")}
-          leading={<Text class="text-xs text-muted-foreground" style={{ fontFamily: fontLabel()?.family, width: 16 }}>A</Text>}
-          testID="setting-font"
+    <View class="flex-col gap-3" testID="style-settings">
+      <Card>
+        <View class="h-11 flex-row items-center border-b border-card-border px-3" testID="row-font">
+          <Text class="shrink-0 text-[13px] text-foreground">{tx("inspector.font")}</Text>
+          <Select
+            items={fontItems.map((font) => ({ value: font.value, title: font.label, disabled: false }))}
+            value={style().font}
+            onChange={(e) => props.edit.style({ font: e.value ?? "" })}
+            accessibilityLabel={tx("inspector.font")}
+            placement="bottom"
+            align="end"
+            offset={4}
+            cover={false}
+            popupClass="rounded-lg border border-border bg-surface p-1 shadow-menu transition-all duration-150"
+            popupStartingClass="scale-95 opacity-0"
+            popupEndingClass="scale-95 opacity-0"
+            itemClass="h-7 flex-row items-center rounded-md px-2 text-xs text-foreground focus:bg-accent active:bg-accent/70"
+            trigger={
+              <View class="h-11 flex-1 flex-row items-center justify-end" testID="setting-font">
+                <Text class="truncate text-[13px] text-muted-foreground">{fontLabel()}</Text>
+              </View>
+            }
+          />
+        </View>
+        <NumberRow
+          label={tx("inspector.fontSize")}
+          value={() => style().fontSize}
+          limits={size}
+          unit="pt"
+          divider
+          onChange={(value) => props.edit.style({ fontSize: value }, "fontSize")}
+          testID="setting-size"
         />
-      </FieldRow>
-      <FieldRow label={tx("inspector.fontSize")} height={30} testID="row-size">
-        <NumberField value={style().fontSize} min={size.min} max={size.max} step={size.step} digits={1} suffix=" pt" onChange={(value) => props.edit.style({ fontSize: value }, "fontSize")} accessibilityLabel={tx("inspector.fontSize")} testID="setting-size" />
-      </FieldRow>
-      <View class="flex-col gap-1.5 pt-1">
-        <Text class="text-xs text-muted-foreground">{tx("inspector.accentColor")}</Text>
-        <ColorSwatches swatches={accents} value={accents.find((swatch) => swatch.value.toLowerCase() === style().accent.toLowerCase())?.id ?? ""} onChange={(id) => props.edit.style({ accent: accents.find((swatch) => swatch.id === id)?.value ?? style().accent })} accessibilityLabel={tx("inspector.accentColor")} testID="setting-accent" />
-        <View class="flex-row items-center gap-2" testID="custom-accent">
-          <View class="size-5 shrink-0 rounded-full border border-input" style={{ backgroundColor: /^#[0-9a-fA-F]{6}$/.test(hex()) ? hex() : "transparent" }} />
-          <FieldRow label="" height={28} class="flex-1">
-            <View class="h-7 flex-1 flex-row items-center rounded-[7px] border border-input bg-surface px-2 transition-colors duration-150 focus-within:border-muted-foreground">
-              <TextField value={hex()} onChange={(e) => { hexTouched.set(true); hex.set(e.value.trim()); }} onSubmit={() => /^#[0-9a-fA-F]{6}$/.test(hex()) && props.edit.style({ accent: hex().toUpperCase() })} accessibilityLabel={tx("inspector.customColor")} class="text-xs uppercase" testID="setting-accent-hex" />
-            </View>
-          </FieldRow>
+        <NumberRow
+          label={tx("inspector.lineHeight")}
+          value={() => style().lineHeight}
+          limits={styleLimits.lineHeight}
+          divider
+          onChange={(value) => props.edit.style({ lineHeight: value }, "lineHeight")}
+          testID="setting-leading"
+        />
+        <NumberRow
+          label={tx("inspector.sectionGap")}
+          value={() => style().sectionGap}
+          limits={gap}
+          unit="pt"
+          divider
+          onChange={(value) => props.edit.style({ sectionGap: value }, "sectionGap")}
+          testID="setting-gap"
+        />
+        <NumberRow
+          label={tx("inspector.margins")}
+          value={() => style().margin}
+          limits={margins}
+          unit="mm"
+          scale={PT_PER_MM}
+          divider
+          onChange={(value) => props.edit.style({ margin: value }, "margin")}
+          testID="setting-margins"
+        />
+        <BaseButton class="h-11 flex-row items-center gap-2 px-3 transition duration-100 hover:bg-secondary active:bg-accent" onPress={reset} accessibilityLabel={tx("inspector.reset")} testID="style-reset">
+          <Icon name="undo-2" size={14} class="tint-info" />
+          <Text class="text-[13px] text-info">{tx("inspector.reset")}</Text>
+        </BaseButton>
+      </Card>
+      <Card testID="accent-card">
+        <View class="h-11 flex-row items-center gap-2 border-b border-card-border pl-3 pr-2">
+          <Text class="shrink-0 text-[13px] text-foreground">{tx("inspector.accentColor")}</Text>
+          <View class="min-w-0 flex-1" />
+          <View class="size-4 shrink-0 rounded-full border border-input" style={{ backgroundColor: hexReady() ? hex() : "transparent" }} />
+          <TextField
+            value={hex()}
+            onChange={(e) => {
+              hexTouched.set(true);
+              hex.set(e.value.trim());
+            }}
+            onSubmit={() => hexReady() && props.edit.style({ accent: hex().toUpperCase() })}
+            accessibilityLabel={tx("inspector.customColor")}
+            testID="setting-accent-hex"
+            class="w-[84px] shrink-0 text-right text-[13px] uppercase text-muted-foreground"
+          />
           <If when={hexReady() && hex().toUpperCase() !== style().accent.toUpperCase()}>
-            <BaseButton class="rounded-(--radius) bg-secondary px-2 py-1 text-[11px] text-secondary-foreground transition duration-100 hover:bg-secondary/80 active:scale-95" onPress={() => props.edit.style({ accent: hex().toUpperCase() })} accessibilityLabel={tx("inspector.customColor")} testID="apply-accent">
-              <Text>{tx("common.ok")}</Text>
+            <BaseButton class="shrink-0 rounded-md px-1.5 py-1 transition duration-100 hover:bg-secondary active:scale-95" onPress={() => props.edit.style({ accent: hex().toUpperCase() })} accessibilityLabel={tx("inspector.customColor")} testID="apply-accent">
+              <Text class="text-[13px] text-info">{tx("common.ok")}</Text>
             </BaseButton>
           </If>
         </View>
-      </View>
-      <FieldRow label={tx("inspector.lineHeight")} height={30} testID="row-leading">
-        <SegmentedControl size="sm" items={leading} value={leadingNow()} onChange={(id) => props.edit.style({ lineHeight: leadingOf[id as keyof typeof leadingOf] })} accessibilityLabel={tx("inspector.lineHeight")} testID="setting-leading" />
-      </FieldRow>
-      <FieldRow label={tx("inspector.sectionGap")} height={30} testID="row-gap">
-        <NumberField value={style().sectionGap} min={gap.min} max={gap.max} step={gap.step} suffix=" pt" onChange={(value) => props.edit.style({ sectionGap: value }, "sectionGap")} accessibilityLabel={tx("inspector.sectionGap")} testID="setting-gap" />
-      </FieldRow>
-      <FieldRow label={tx("inspector.margins")} height={30} testID="row-margins">
-        <SegmentedControl size="sm" items={margins} value={marginNow()} onChange={(id) => props.edit.style({ margin: marginOf[id as keyof typeof marginOf] })} accessibilityLabel={tx("inspector.margins")} testID="setting-margins" />
-      </FieldRow>
+        <View class="px-3 py-3">
+          <ColorSwatches swatches={accents} value={accents.find((swatch) => swatch.value.toLowerCase() === style().accent.toLowerCase())?.id ?? ""} onChange={(id) => props.edit.style({ accent: accents.find((swatch) => swatch.id === id)?.value ?? style().accent })} accessibilityLabel={tx("inspector.accentColor")} testID="setting-accent" />
+        </View>
+      </Card>
+      <Card testID="preview-card">
+        <View class="h-11 flex-row items-center gap-2 border-b border-card-border px-3">
+          <Text class="shrink-0 text-[13px] text-foreground">{tx("editor.preview")}</Text>
+          <View class="min-w-0 flex-1" />
+          <Text class="shrink-0 text-[11px] uppercase tracking-wide text-faint-foreground tabular-nums">{`${fontLabel()} ${style().fontSize} / ${style().lineHeight}`}</Text>
+        </View>
+        <View class="px-3 py-3">
+          <Text class="text-foreground" style={{ fontFamily: fontFamily(), fontSize: style().fontSize, lineHeight: style().lineHeight }} testID="type-sample">
+            {tx("inspector.typeSample")}
+          </Text>
+        </View>
+      </Card>
+      <Text class="px-1 text-[11px] leading-4 text-muted-foreground">{tx("inspector.hint")}</Text>
     </View>
   );
 }
@@ -170,7 +280,7 @@ function Style(props: { state: EditorState; edit: Edit }) {
 export function Inspector(props: { state: EditorState; edit: Edit }) {
   return (
     <View class="min-h-0 flex-1 flex-col border-l border-border bg-sidebar" testID="inspector">
-      <Scroll class="flex-1" contentClass="flex-col gap-2 px-3 pb-6 pt-2" testID="inspector-scroll">
+      <Scroll class="flex-1" contentClass="flex-col gap-3 px-3 pb-6 pt-2" testID="inspector-scroll">
         <Group title={tx("inspector.template")} testID="group-template">
           <Templates current={() => props.state.resume().template} onChoose={(chosen) => props.edit.template(chosen)} />
         </Group>

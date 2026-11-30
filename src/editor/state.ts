@@ -27,6 +27,10 @@ export interface EditorState {
   toPreview: Signal<Reveal | null>;
   /** Which sections are folded, by module. */
   folded: Signal<Record<string, boolean>>;
+  /** The record of each list section whose form is open, by module. */
+  expanded: Signal<Record<string, string>>;
+  /** The width the user gave the fields panel by dragging its handle; none until then. */
+  leftWidth: Signal<number | null>;
   /** The panels as overlays (a window too narrow for all three): whether each is open. */
   leftOpen: Signal<boolean>;
   rightOpen: Signal<boolean>;
@@ -44,6 +48,8 @@ export function editorState(resume: Accessor<Resume>): EditorState {
     toFields: signal<Reveal | null>(null),
     toPreview: signal<Reveal | null>(null),
     folded: signal<Record<string, boolean>>({}),
+    expanded: signal<Record<string, string>>({}),
+    leftWidth: signal<number | null>(null),
     leftOpen: signal(false),
     rightOpen: signal(false),
     page: signal({ current: 1, total: 1 }),

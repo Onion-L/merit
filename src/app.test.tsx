@@ -49,16 +49,17 @@ function clearOfTheStrip(app: App, ids: string[]) {
   }
 }
 
-test("the header's controls stand clear of its edges on each screen, and its rows are one surface", async () => {
+test("the header's controls stand clear of its edges on each screen, on one surface", async () => {
   const app = await start();
   clearOfTheStrip(app, ["tab-library", "new-tab", "import", "settings"]);
-  // The strip is inset from the window's edges, as far on the left as on the right.
+  // The row keeps room at both of its edges: the window's controls at the left, and the actions clear of the right.
   const strip = app.layout("id:app-tab-strip")!;
   const last = app.layout("id:settings")!;
   const left = app.layout("id:tab-library")!.x - strip.x;
+  const right = strip.x + strip.width - (last.x + last.width);
   expect(left).toBeGreaterThanOrEqual(12);
-  expect(left).toBe(strip.x + strip.width - (last.x + last.width));
-  // Neither row paints a surface of its own over the header's.
+  expect(right).toBeGreaterThanOrEqual(12);
+  // Nothing in the row paints a surface of its own over the header's.
   const surface = app.viewStyle("id:app-header")?.backgroundColor;
   for (const row of ["app-title-bar", "app-tab-strip"]) {
     if (app.shows(`id:${row}`)) expect(app.viewStyle(`id:${row}`)?.backgroundColor ?? surface).toBe(surface);
@@ -77,12 +78,23 @@ test("a resume with a long name has a tab that is cut short, and the actions kee
   // The tab is cut, keeps a way to close, and leaves the actions whole inside the window.
   const tab = app.layout("id:tab-long")!;
   expect(tab.width).toBeLessThanOrEqual(240);
-  expect(tab.width).toBeGreaterThanOrEqual(96);
+  expect(tab.width).toBeGreaterThanOrEqual(88);
   const close = app.layout("id:tab-long-close")!;
   expect(close.x).toBeLessThan(tab.x + tab.width);
   const exportBox = app.layout("id:export")!;
   expect(exportBox.x).toBeGreaterThan(tab.x + tab.width);
   expect(exportBox.x + exportBox.width).toBeLessThanOrEqual(1440);
+});
+
+test("a short tab keeps its close button at the right edge", async () => {
+  const short = { ...createSampleResume(), id: "short", name: "李" };
+  const app = await start({ "merit.library.v1": JSON.stringify({ version: 1, resumes: [short] }) });
+  await app.press("text:李");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  const tab = app.layout("id:tab-short")!;
+  const close = app.layout("id:tab-short-close")!;
+  expect(close.x).toBeGreaterThan(tab.x + tab.width / 2);
+  expect(tab.x + tab.width - (close.x + close.width)).toBeLessThanOrEqual(6);
 });
 
 test("more tabs than the strip has room for give up their width, and the actions stay whole in the window", async () => {
@@ -191,7 +203,8 @@ test("a template is switched to without losing a word, and so is each style sett
   await app.waitUntil(() => app.shows("id:apply-accent"), { timeout: 3000 });
   await app.press("id:apply-accent");
   await settled(app, () => saved(app)[0].style.accent.toLowerCase() === "#2563eb");
-  await app.press("id:setting-leading-loose");
+  await app.clear("id:setting-leading");
+  await app.type("id:setting-leading", "1.7");
   await settled(app, () => saved(app)[0].style.lineHeight === 1.7);
 });
 
@@ -385,4 +398,22 @@ test("exporting says what it made, or that it could not", async () => {
     await app.waitUntil(() => !app.shows("id:export-dialog"), { timeout: 3000 });
   }
   expect(saved(app).length).toBe(1);
+});
+
+test("the fields panel is as wide as the user drags its handle, within its limits", async () => {
+  const app = await start();
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  const before = app.layout("id:left-column")!.width;
+  await app.drag("label:内容栏宽度", { x: 120 });
+  expect(app.layout("id:left-column")!.width).toBe(before + 120);
+  // Dragged far past a limit, the panel stops at it, either way.
+  await app.drag("label:内容栏宽度", { x: 1200 });
+  const widest = app.layout("id:left-column")!.width;
+  expect(widest).toBeLessThanOrEqual(480);
+  expect(widest).toBeGreaterThan(before);
+  await app.drag("label:内容栏宽度", { x: -1200 });
+  expect(app.layout("id:left-column")!.width).toBeGreaterThanOrEqual(220);
+  // The page takes what the panel gives back.
+  expect(app.layout("id:preview-column")!.width).toBeGreaterThan(200);
 });

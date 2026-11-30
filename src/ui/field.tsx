@@ -140,6 +140,8 @@ export function TextArea(props: {
   placeholder?: string;
   /** The field's least height in points (84). */
   minHeight?: number;
+  /** Drawn without the box of its own: it sits in a card of the panel. */
+  plain?: boolean;
   invalid?: boolean;
   accessibilityLabel?: string;
   onFocus?: () => void;
@@ -150,7 +152,7 @@ export function TextArea(props: {
   return (
     <Input
       multiline
-      class={`w-full rounded-md border bg-surface p-2 text-xs leading-5 text-foreground placeholder:text-muted-foreground ${controlBorder(props.invalid)} ${feedback}`}
+      class={`w-full text-xs leading-5 text-foreground placeholder:text-muted-foreground ${props.plain ? "rounded-md bg-transparent px-3 py-2.5" : `rounded-md border bg-surface p-2 ${controlBorder(props.invalid)}`} ${feedback}`}
       style={{ minHeight: props.minHeight ?? 84 }}
       value={props.value}
       placeholder={props.placeholder}

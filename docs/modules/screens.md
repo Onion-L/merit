@@ -9,7 +9,7 @@ The screens and what holds them: the shell (the header, the tabs, the overlays),
 - **The library shows; it does not change.** What the user does with a résumé is in `src/shell/actions.ts` (below), and a tab opens through `openResume`. Nothing in the library writes a résumé.
 - **A thumbnail is the résumé's real first page**, laid out by the engine (`laidOut` and `Sheet` from `src/layout/`), not a stored picture.
 - **The editor changes a résumé in one way**: `edit(resumeId)` (`src/editor/edit.ts`), which goes to the store's `updateResume` (`resume.md`). Nothing here builds a new résumé object by hand.
-- **What one open résumé keeps to itself is in `src/editor/state.ts`** (`editorState(resume)`): the view, the zoom, what is lit, what is folded, the open sheets, the page in front. It lives as long as the tab and is not saved.
+- **What one open résumé keeps to itself is in `src/editor/state.ts`** (`editorState(resume)`): the view, the zoom, what is lit, what is folded, which record's form is open, the width the fields panel was dragged to, the open sheets, the page in front. It lives as long as the tab and is not saved.
 - **The editor's two halves point at each other through that state.** The field with the focus is lit on the page; a record pressed on the page brings its fields into view (`reveal`).
 - **State that must survive does not live in a component.** The panels are unmounted and mounted again when the window changes width, so what a component keeps is lost.
 - **The editor holds the only key bindings in the app** (`keymap.bind` in `Editor.tsx`): undo, redo, export, the two panels and the zoom. They act only on the résumé in front, and only while no input is being typed (`when: "notEditing"`).
@@ -20,8 +20,8 @@ The screens and what holds them: the shell (the header, the tabs, the overlays),
 
 - **The shell mounts every screen and every overlay once.** The library and the editor of each open tab are all there. The one in front shows; the others are hidden, not unmounted, so where the pages were scrolled to, the zoom and what is folded survive a switch of tab.
 - **An overlay is asked for through a signal in `overlays.ts`**, each with a getter that says whether it is open, a `request…` and a `close…`. A screen does not mount a dialog host of its own.
-- **The header is two rows on one surface** (D13; `TITLE_ROW` and `TAB_ROW` in `AppHeader.tsx`): a title row of 28 points and a tab strip of 40, both in the background's color, with a line only under the strip. On the desktops the title row holds the system's window controls and the name of what is shown, centered in the window. Under it, everywhere, the strip of tabs: the library, then each open résumé as a pill (the current one filled), a way to start another, then the actions the screen in front has. The strip is inset 14 points at both ends, and nothing in it is taller than 28 points. The web has no window controls, so it has no title row.
-- **A tab keeps the room the actions need.** Its name is cut at 240 points, and tabs give up their width to fit beside one another before any is cut off.
+- **The header is one row of 48 points** (D14; `HEADER_ROW` in `AppHeader.tsx`). On the desktops a `TitleBar` layer fills it, so the window stays movable and the system's window controls sit at its left, the row's content starting past them; the row's first control is the library, an icon and no label, filled when it is the screen in front. Then each open résumé as a pill (the current one filled), a long name cut at 240 points and a tab no narrower than 88, and a plus after the last. At the row's right are the actions the screen in front has. The row takes the background's color, and the only line is under it; nothing in it is taller than 28 points. On the web the row is the same without the controls layer and the room for it.
+- **A tab keeps the room the actions need.** Its name is cut at 240 points, and tabs give up their width to fit beside one another before any is cut off. A closable tab's close button stays at its right edge, including when the name is short.
 - **Nothing is lost on the way out.** `saveBeforeLeaving` saves on a quit request and on the window's close press, before either goes on.
 - **The settings are the language and the appearance, and each takes effect at once.** They change through `src/store/settings.ts`, never by themselves.
 
@@ -63,10 +63,12 @@ The choice to make before starting a résumé from a template.
 
 ## The fields panel (`src/editor/FieldsPanel.tsx`, `src/editor/inputs.tsx`)
 
-The sections, their records and the outline; and the controls: a checked line, a month, a period, a list of points.
+The sections as cards of rows, the outline; and the controls: a checked line, a month, a period, a list of points.
 
-- **A section folds** (`nsh/base`'s `Collapsible`, with `motion.fold`), and its title shows its name and how many records it has.
-- **A record is a card** with its fields, a way to add one, and a menu to move it up or down or take it away. An empty record is allowed in the form; it is the page that leaves it out.
+- **A section folds** (`nsh/base`'s `Collapsible`, with `motion.fold`), and its title shows its name and, for a list section, how many records it has at the row's right end.
+- **A section's rows sit in one card** (`Card`), with a line between the rows and the way to add a record as the card's last row.
+- **A record is a row that opens.** Folded it is its title and a line of what it was and when (`subtitleOf`, the page's own formats); pressed it opens into its fields. Which record's form is open is `state.expanded`, by module. Its menu on the grip moves it up or down or takes it away. An empty record is allowed in the form; it is the page that leaves it out.
+- **The basics are rows of its card**: the photo on the left with the way to change it on the right, then who the person is — its name on the left, the value on the right. A value that does not read as what its field asks for is tinted, not messaged.
 - **An input is checked as what it claims to be** (its `kind`): an email, a web address, a month (`YYYY-MM` or `YYYY`). What is typed is kept as typed, and the page shows it formatted.
 - **A list of points is typed like a list.** Return adds a point and keeps the focus there, Backspace on an empty point takes it away, and Alt+↑ and Alt+↓ move it. The whole list is one edit, with one key.
 - **A period is a start and an end.** A record marked as still current (`current`) shows no end on the page.
@@ -75,18 +77,20 @@ The sections, their records and the outline; and the controls: a checked line, a
 
 ## The preview and the inspector (`src/editor/Preview.tsx`, `src/editor/Inspector.tsx`)
 
+- **The editor's columns are a `ResizablePanelGroup`** (`Editor.tsx`): the fields panel is `fixed` at the width the user last dragged it to (`state.leftWidth`, passed back as its `size`, between 220 and 480), and the page takes the rest. Until a drag it is the responsive default. In a compact window the panels are sheets, fixed at 300, and the group's left panel hides.
+
 - **The preview lays the résumé out itself**, through `layoutResume(props.resume(), measurer)` in a `computed` that reads `fontVersion()`. It takes the résumé as an accessor and follows it, so each change shows at once.
 - **The zoom is `"fit"` or a share of the page's points**, through fixed steps (`zoomSteps`). `fit` puts a whole page in view as large as the room allows, between 0.25 and 1.25. The zoom's label, pressed, goes from fit to the actual size and back.
 - **The preview reports which page is in front**: the one under a line a third of the way down its viewport. The status line shows it.
 - **A reveal scrolls to a block the editor names** (`reveal(state.toPreview, ref)`). A `nonce` in the request makes asking for the same part twice ask twice.
 - **A press on a block brings its fields into view**, and in a compact window it opens the left sheet first.
-- **The inspector changes only the template and the style**, through `edit.template` and `edit.style`: the template (each shown as the sample résumé laid out in it), the font, the size, the accent (fourteen swatches, or a hex value applied on request), the leading, the section gap and the margins. Their ranges are `styleLimits`; the inspector offers nothing outside them.
+- **The inspector changes only the template and the style**, through `edit.template` and `edit.style`: the template (each shown as the sample résumé laid out in it, the one in use ringed), and the style as rows of a card — the font (a select), then the size, the leading, the section gap and the margins as numbers typed on the row's right and clamped to `styleLimits` (the margins typed in millimeters, shown as the points they are), and a row that resets them to the template's own defaults in one edit. The accent is its own card: fourteen swatches, and the value as it may be written, applied on request. A third card previews the type as it is set, and the panel says the changes show on the A4 preview at once. The inspector offers nothing outside `styleLimits`.
 
 ## Breaks when
 
 - A screen is unmounted when it leaves the front: its editor state goes with it.
 - A second host answers one overlay: two dialogs open for one request.
-- The title row is drawn on the web, or a desktop is left without one.
+- A tab's floor does not hold at the smallest window: seven résumés overlap the actions. `src/app.test.tsx` measures the row's order at 1024.
 - A control in the strip stands within four points of its edges, or a row of the header takes a color of its own: the header closes in again. `src/app.test.tsx` holds both.
 - A toast has no action where one follows: a deletion that cannot be taken back.
 - A name is written directly instead of through `renameResume`: it is not saved, and two résumés can share a name.

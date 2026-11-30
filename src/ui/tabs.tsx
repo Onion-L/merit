@@ -37,14 +37,14 @@ export function DocTab(props: {
 }) {
   return (
     <Tab
-      class={`group h-7 flex-row items-center gap-1.5 rounded-full pl-2.5 pr-1.5 ${feedback} hover:bg-accent selected:bg-secondary ${props.onClose ? "min-w-[96px] max-w-[240px] shrink" : "shrink-0"} ${props.class ?? ""}`}
+      class={`group h-7 flex-row items-center gap-1.5 rounded-full pl-2.5 pr-1.5 ${feedback} hover:bg-accent selected:bg-secondary ${props.onClose ? "min-w-[88px] max-w-[240px] shrink" : "shrink-0"} ${props.class ?? ""}`}
       selected={props.selected}
       onPress={props.onPress}
       accessibilityLabel={props.label}
       testID={props.testID}
     >
       {props.icon ? <Icon name={props.icon} size={14} class={quietIcon} /> : null}
-      <Text class={`min-w-0 shrink truncate text-[13px] leading-4 group-selected:font-medium ${quietText}`}>{props.label}</Text>
+      <Text class={`min-w-0 truncate text-[13px] leading-4 group-selected:font-medium ${props.onClose ? "flex-1" : "shrink"} ${quietText}`}>{props.label}</Text>
       {props.onClose ? (
         <IconButton
           icon="x"
@@ -52,7 +52,7 @@ export function DocTab(props: {
           box={18}
           label={tx("common.closeNamed", { name: props.label })}
           onPress={props.onClose}
-          class="-mr-0.5 shrink-0"
+          class="-mr-0.5 ml-auto shrink-0"
           testID={`${props.testID}-close`}
         />
       ) : null}

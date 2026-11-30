@@ -2,7 +2,7 @@
 // a zoom control, the look of it on the right, and the state of its saving
 // under everything. In a window too narrow for all three, the panels come
 // forward as sheets over the pages.
-import { Button as BaseButton } from "nsh/base";
+import { Button as BaseButton, ResizablePanel, ResizablePanelGroup } from "nsh/base";
 import { Scroll, Text, View, createMotion, effect, keymap } from "nsh";
 import type { JSX } from "nsh";
 import { createResume } from "../domain/resume";
@@ -121,6 +121,7 @@ export function Editor(props: { resumeId: string }) {
   const edit = editWith(props.resumeId);
   const enter = createMotion({ initial: { opacity: 1 } });
   const compact = () => viewport() === "compact";
+  // The columns' widths until the user drags the fields panel's handle to a width of their own.
   const leftWidth = responsive(284, 258, 0);
   const rightWidth = responsive(300, 268, 0);
 
@@ -172,24 +173,39 @@ export function Editor(props: { resumeId: string }) {
   return (
     <View style={enter.style} class="min-h-0 flex-1 flex-col bg-background" testID="editor">
       <View class="relative min-h-0 flex-1 flex-row" testID="editor-body">
-        <If when={!compact()}>
-          <View class="min-h-0 shrink-0" style={{ width: leftWidth }} testID="left-column">
+        <ResizablePanelGroup
+          axis="horizontal"
+          class="min-w-0 flex-1 flex-row"
+          handleClass="bg-border"
+          handleThumbClass="h-5 w-[3px] rounded-full bg-muted-foreground opacity-0 transition group-hover:opacity-40"
+          handleAccessibilityLabel={tx("editor.resizePanel")}
+          testID="editor-columns"
+        >
+          <ResizablePanel
+            visible={!compact()}
+            size={state.leftWidth() ?? leftWidth}
+            minSize={220}
+            maxSize={480}
+            fixed
+            onResize={(e) => state.leftWidth.set(e.size)}
+            testID="left-column"
+          >
             <FieldsPanel state={state} edit={edit} />
-          </View>
-        </If>
-        <View class="relative min-w-0 flex-1 flex-col" testID="preview-column">
-          <Preview
-            resume={resume}
-            zoom={state.zoom}
-            dark={inDark}
-            lit={state.lit}
-            reveal={state.toPreview}
-            onBlock={onBlock}
-            onPage={(current, total) => state.page.set({ current, total })}
-            testID="preview-scroll"
-          />
-          <ZoomPill state={state} compact={compact} onPanels={(side) => (side === "left" ? state.leftOpen : state.rightOpen).set(true)} />
-        </View>
+          </ResizablePanel>
+          <ResizablePanel class="relative min-w-0 flex-1 flex-col" testID="preview-column">
+            <Preview
+              resume={resume}
+              zoom={state.zoom}
+              dark={inDark}
+              lit={state.lit}
+              reveal={state.toPreview}
+              onBlock={onBlock}
+              onPage={(current, total) => state.page.set({ current, total })}
+              testID="preview-scroll"
+            />
+            <ZoomPill state={state} compact={compact} onPanels={(side) => (side === "left" ? state.leftOpen : state.rightOpen).set(true)} />
+          </ResizablePanel>
+        </ResizablePanelGroup>
         <If when={!compact()}>
           <View class="min-h-0 shrink-0" style={{ width: rightWidth }} testID="right-column">
             <Inspector state={state} edit={edit} />

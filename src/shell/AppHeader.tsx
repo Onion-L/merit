@@ -1,26 +1,28 @@
-// The top of the window: on the desktops a slim title row with the system's
-// window controls and the name of what is shown; under it, everywhere, the
-// strip of tabs (the library, and each resume that is open) with the actions
-// the screen in front has. Both rows are one surface, so the window opens on
-// what is in it rather than on a stack of bars.
-import { TitleBar } from "nsh/base";
+// The top of the window: one row. On the desktops the system's window
+// controls sit at its left, over a `TitleBar` layer that keeps the window
+// movable; the row itself holds the library as its icon, each open resume as
+// a pill, and the way to start one, with the actions the screen in front has
+// at its right. The name of what is shown is the name of its tab.
+import { Tab, TitleBar } from "nsh/base";
 import { isAvailable } from "nsh/desktop";
-import { Text, View } from "nsh";
+import { View } from "nsh";
 import { tx } from "../i18n";
 import { findResume, historyOf, redo, undo } from "../store/library";
 import { activeResumeId, closeResume, goToLibrary, openResume, openTabs } from "../store/session";
-import { Button, DocTab, DropdownMenu, IconButton } from "../ui";
+import { Button, DocTab, DropdownMenu, Icon, IconButton } from "../ui";
 import { requestExport, requestImport, requestTemplate, showSettings } from "./overlays";
 import { newBlankResume } from "./actions";
 
-/** Each row's height, in points: the system's own title bar, and the tabs'. The strip leaves room above and below its controls, which stand 28 points high. */
-export const TITLE_ROW = 28;
-export const TAB_ROW = 40;
+/** The header's height, in points. The row keeps the room the system's controls need at its left, and nothing in it is taller than 28. */
+export const HEADER_ROW = 48;
+
+/** How far the row's content sits from its left edge, past the system's window controls. */
+const CONTROLS_ROOM = 76;
 
 /** The tab of the library, among the tabs of the resumes that are open. */
 const LIBRARY = "library";
 
-interface Tab {
+interface TabDef {
   id: string;
   title: string;
   icon?: "layout-grid" | "file-text";
@@ -51,7 +53,7 @@ export function NewResumeMenu(props: { testID: string }) {
 }
 
 export function AppHeader() {
-  const tabs = (): Tab[] => [
+  const tabs = (): TabDef[] => [
     { id: LIBRARY, title: tx("library.title"), icon: "layout-grid" },
     ...openTabs()
       .map((id) => ({ id, resume: findResume(id) }))
@@ -63,41 +65,50 @@ export function AppHeader() {
   const history = historyOf;
 
   return (
-    <View class="flex-col bg-background" testID="app-header">
-      {/* `TitleBar` keeps the window movable and its controls clear of this content */}
-      <If when={isAvailable}>
-        <TitleBar class="relative flex-row items-center" style={{ height: TITLE_ROW }} testID="app-title-bar">
-          {/* centered in the window, however wide the controls leave the row */}
-          <View class="pointer-events-none absolute inset-x-0 inset-y-0 flex-row items-center justify-center">
-            <Text class="max-w-[46%] truncate text-[13px] font-medium text-foreground" testID="window-title">
-              {resume()?.name ?? tx("app.name")}
-            </Text>
-          </View>
-        </TitleBar>
-      </If>
+    <View class="bg-background" testID="app-header">
+      <View
+        class="relative flex-row items-center gap-2 border-b border-border px-3.5"
+        style={{ height: HEADER_ROW, paddingLeft: isAvailable ? CONTROLS_ROOM : undefined }}
+        testID="app-tab-strip"
+      >
+        {/* `TitleBar` keeps the window movable and the system's controls clear of this row */}
+        <If when={isAvailable}>
+          <TitleBar class="absolute inset-0" testID="app-title-bar" />
+        </If>
 
-      <View class="flex-row items-center gap-2 border-b border-border px-3.5" style={{ height: TAB_ROW }} testID="app-tab-strip">
         {/* The tabs give up their width before they push the actions off the window; past that they are cut, as they were. The way to add one stays outside the cut, where its tip can show. */}
         <View class="min-w-0 shrink flex-row items-center gap-1" testID="doc-tabs">
           <View class="min-w-0 shrink flex-row items-center gap-1 overflow-hidden" testID="doc-tab-list">
             <Each of={tabs()} key={(tab) => tab.id}>
-              {(tab) => (
-                <DocTab
-                  label={tab().title}
-                  icon={tab().icon}
-                  selected={active() === tab().id}
-                  onPress={() => (tab().id === LIBRARY ? goToLibrary() : openResume(tab().id))}
-                  onClose={tab().closable ? () => closeResume(tab().id) : undefined}
-                  testID={`tab-${tab().id}`}
-                />
-              )}
+              {(tab) =>
+                tab().id === LIBRARY ? (
+                  <Tab
+                    selected={active() === LIBRARY}
+                    onPress={goToLibrary}
+                    accessibilityLabel={tab().title}
+                    class="group size-7 shrink-0 items-center justify-center rounded-full transition duration-100 hover:bg-accent selected:bg-secondary"
+                    testID="tab-library"
+                  >
+                    <Icon name="layout-grid" size={14} class="tint-muted-foreground group-hover:tint-foreground group-selected:tint-foreground" />
+                  </Tab>
+                ) : (
+                  <DocTab
+                    label={tab().title}
+                    icon={tab().icon}
+                    selected={active() === tab().id}
+                    onPress={() => openResume(tab().id)}
+                    onClose={tab().closable ? () => closeResume(tab().id) : undefined}
+                    testID={`tab-${tab().id}`}
+                  />
+                )
+              }
             </Each>
           </View>
           <NewResumeMenu testID="new-tab" />
         </View>
 
         {/* the room between the tabs and the actions moves the window */}
-        <View class="w-3 flex-1" desktop={{ windowDrag: true }} />
+        <View class="min-w-0 flex-1 self-stretch" desktop={{ windowDrag: true }} />
 
         <View class="flex-row items-center gap-2" testID="title-actions">
           <If when={resume() === undefined}>
