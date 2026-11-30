@@ -17,7 +17,7 @@ import { newBlankResume } from "./actions";
 export const HEADER_ROW = 48;
 
 /** How far the row's content sits from its left edge, past the system's window controls. */
-const CONTROLS_ROOM = 76;
+const CONTROLS_ROOM = 88;
 
 /** The tab of the library, among the tabs of the resumes that are open. */
 const LIBRARY = "library";
