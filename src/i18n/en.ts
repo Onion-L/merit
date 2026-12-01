@@ -174,6 +174,12 @@ export const en: Record<MessageKey, string> = {
   "template.serif.description": "Serif type and a centered head: quiet and deliberate.",
   "template.twocolumn.name": "Two-Column",
   "template.twocolumn.description": "Skills and languages beside your experience.",
+  "template.swiss.name": "Swiss",
+  "template.swiss.description": "Bold headings over accent rules: direct and orderly.",
+  "template.minimal.name": "Minimal",
+  "template.minimal.description": "Light type and white space, without rules.",
+  "template.timeline.name": "Timeline",
+  "template.timeline.description": "A rail with a dot for each entry.",
 
   "preview.page": "Page %{page} of %{total}",
   "preview.fitPage": "Fit page",

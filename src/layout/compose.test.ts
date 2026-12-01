@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
-import { createResume } from "../domain/resume";
+import { createResume, templateIds } from "../domain/resume";
 import type { Resume, TemplateId } from "../domain/resume";
 import { A4, paper, screenColor } from "./document";
 import type { Item } from "./document";
@@ -30,7 +30,7 @@ const words = (items: Item[]) => {
     .join(" ")
     .replace(/\s+/g, " ");
 };
-const templates: TemplateId[] = ["classic", "serif", "twocolumn"];
+const templates: TemplateId[] = [...templateIds];
 
 
 /** A resume with more in it than one page holds. */
@@ -120,7 +120,7 @@ for (const template of templates) {
 
 test("a resume longer than a page is cut between its lines, never through a record's head", () => {
   const resume = longResume();
-  for (const template of ["classic", "serif"] as const) {
+  for (const template of ["classic", "serif", "swiss", "minimal", "timeline"] as const) {
     const { document } = layoutResume({ ...resume, template }, measurer);
     expect(document.pages.length >= 3).toBe(true);
     for (const [index, page] of document.pages.entries()) {

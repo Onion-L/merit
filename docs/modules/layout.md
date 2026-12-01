@@ -35,7 +35,7 @@ The `Measurer` (one shared instance, `measurer`), `fontVersion`, `settleFonts` a
 
 ## Templates and pages (`compose.ts`)
 
-- **A template is a look and a way of filling columns.** `classic` is one column with ruled headings; `serif` is centered serif type; `twocolumn` lays what the person knows beside what they did, on a tinted band.
+- **A template is a look and a way of filling columns.** `classic` is one column with ruled headings and a hairline under the head; `serif` is centered serif type with a rule at either side of a heading; `twocolumn` lays what the person knows beside what they did, on a tinted band; `swiss` sets bold headings under an accent rule; `minimal` is light type with quiet headings and a hairline between records; `timeline` runs a rail with an accent dot down the work, education and project records. Each one-column look is a `Look` in `looks`.
 - **Every template draws every module, in the order of `modules`**, through the same section functions (`workSection`, `educationSection`, and so on). A template changes the look, never what is on the page.
 - **Each section, record and field is a `BlockRef`** (`blockKey(ref)`), and the `PlacedBlock`s in `document.blocks` say which page each is on and where. The outline, the block lit on the page and press-to-edit all read these.
 - **An accent too light to read on paper is darkened** until it stands from the paper (`readableAccent`, 4.5:1 or better). One that already reads is kept as the user wrote it. The dark preview lifts it back (`screenColor`).
@@ -43,7 +43,7 @@ The `Measurer` (one shared instance, `measurer`), `fontVersion`, `settleFonts` a
 
 ### Adding a template
 
-It touches, in one change: `TemplateId` and `templateIds` in `src/domain/resume.ts`, and `templateDefaults` there; the keys `template.<name>.name` and `.description` in both dictionaries and `templateMessages` in `src/i18n/index.ts`; the look and the column function here, chosen in `layoutResume`; the gallery in `src/dev/gallery.tsx`; and the tests that loop over templates (`src/layout/compose.test.ts`, `src/platform/pdf.test.ts`).
+It touches, in one change: `TemplateId` and `templateIds` in `src/domain/resume.ts`, and `templateDefaults` there; the keys `template.<name>.name` and `.description` in both dictionaries and `templateMessages` in `src/i18n/index.ts`; the `Look` in `looks` here, chosen in `oneColumn`; the gallery in `src/dev/gallery.tsx`; and the tests that loop over templates (`src/layout/compose.test.ts`, `src/platform/pdf.test.ts`).
 
 ## A page drawn (`render.tsx`, `paint.ts`, `use.ts`)
 

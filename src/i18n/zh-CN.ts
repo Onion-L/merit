@@ -172,6 +172,12 @@ export const zh = {
   "template.serif.description": "衬线字体、居中标题，安静而克制。",
   "template.twocolumn.name": "双栏现代",
   "template.twocolumn.description": "侧栏放技能与语言，主栏放经历。",
+  "template.swiss.name": "瑞士网格",
+  "template.swiss.description": "粗标题配强调色横线，利落直接。",
+  "template.minimal.name": "极简留白",
+  "template.minimal.description": "轻字重、无分隔线，以留白为主。",
+  "template.timeline.name": "时间线",
+  "template.timeline.description": "一条竖线与圆点串起每段经历。",
 
   "preview.page": "第 %{page} 页，共 %{total} 页",
   "preview.fitPage": "适合页面",

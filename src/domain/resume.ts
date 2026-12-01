@@ -2,8 +2,8 @@
 // Nothing here knows about screens or storage, so the layout, the exports and
 // the imports all work on the same thing.
 
-export type TemplateId = "classic" | "serif" | "twocolumn";
-export const templateIds: readonly TemplateId[] = ["classic", "serif", "twocolumn"];
+export type TemplateId = "classic" | "serif" | "twocolumn" | "swiss" | "minimal" | "timeline";
+export const templateIds: readonly TemplateId[] = ["classic", "serif", "twocolumn", "swiss", "minimal", "timeline"];
 
 /** A font the user can set the resume in: its id, and the family list the text engine resolves. */
 export interface FontOption {
@@ -130,6 +130,9 @@ export const templateDefaults: Record<TemplateId, { font: string; accent: string
   classic: { font: "inter", accent: "#1F1F1F" },
   serif: { font: "georgia", accent: "#2F5D50" },
   twocolumn: { font: "inter", accent: "#2563EB" },
+  swiss: { font: "helvetica", accent: "#1F1F1F" },
+  minimal: { font: "inter", accent: "#4B5563" },
+  timeline: { font: "inter", accent: "#2563EB" },
 };
 
 export const defaultStyle: ResumeStyle = {

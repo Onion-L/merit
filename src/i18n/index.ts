@@ -69,6 +69,9 @@ const templateMessages = {
   classic: { name: "template.classic.name", description: "template.classic.description" },
   serif: { name: "template.serif.name", description: "template.serif.description" },
   twocolumn: { name: "template.twocolumn.name", description: "template.twocolumn.description" },
+  swiss: { name: "template.swiss.name", description: "template.swiss.description" },
+  minimal: { name: "template.minimal.name", description: "template.minimal.description" },
+  timeline: { name: "template.timeline.name", description: "template.timeline.description" },
 } as const;
 
 /** A template's name in the language the app shows. */

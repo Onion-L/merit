@@ -68,14 +68,25 @@ interface Look {
   titleScale: number;
   titleWeight: number;
   titleTracking: number;
+  /** The title set in italic. */
+  titleItalic: boolean;
   /** How a section's name is set off. */
-  heading: "rule" | "sides";
-  headingColor: "ink" | "accent";
+  heading: "rule" | "sides" | "above" | "none";
+  headingColor: "ink" | "accent" | "muted" | "faint";
+  headingScale: number;
+  headingWeight: number;
+  headingTracking: number;
   orgWeight: number;
   roleItalic: boolean;
   mark: string;
   /** The room between records of a section. */
   entryGap: number;
+  /** A hairline under the head, before the first section. */
+  headRule: boolean;
+  /** A hairline between the records of a section. */
+  entryRule: boolean;
+  /** A rail down the records of a section, with a dot at each record's head. */
+  rail: boolean;
 }
 
 const classic: Look = {
@@ -87,12 +98,19 @@ const classic: Look = {
   titleScale: 1.12,
   titleWeight: 500,
   titleTracking: 0,
+  titleItalic: false,
   heading: "rule",
   headingColor: "ink",
+  headingScale: 1.12,
+  headingWeight: 500,
+  headingTracking: 0,
   orgWeight: 700,
   roleItalic: false,
   mark: "•",
   entryGap: 6,
+  headRule: true,
+  entryRule: false,
+  rail: false,
 };
 
 const serif: Look = {
@@ -104,13 +122,95 @@ const serif: Look = {
   titleScale: 1.05,
   titleWeight: 400,
   titleTracking: 0.2,
+  titleItalic: true,
   heading: "sides",
   headingColor: "accent",
+  headingScale: 1.05,
+  headingWeight: 400,
+  headingTracking: 0.2,
   orgWeight: 600,
   roleItalic: true,
   mark: "–",
   entryGap: 7,
+  headRule: false,
+  entryRule: false,
+  rail: false,
 };
+
+const swiss: Look = {
+  nameScale: 2.35,
+  nameWeight: 800,
+  nameTracking: -0.5,
+  centered: false,
+  photo: { width: 62, height: 78, radius: 3 },
+  titleScale: 1.12,
+  titleWeight: 500,
+  titleTracking: 0,
+  titleItalic: false,
+  heading: "above",
+  headingColor: "ink",
+  headingScale: 1.05,
+  headingWeight: 800,
+  headingTracking: 0.5,
+  orgWeight: 700,
+  roleItalic: false,
+  mark: "–",
+  entryGap: 7,
+  headRule: false,
+  entryRule: false,
+  rail: false,
+};
+
+const minimal: Look = {
+  nameScale: 1.95,
+  nameWeight: 300,
+  nameTracking: 0.6,
+  centered: false,
+  photo: null,
+  titleScale: 1,
+  titleWeight: 400,
+  titleTracking: 0.4,
+  titleItalic: false,
+  heading: "none",
+  headingColor: "faint",
+  headingScale: 0.82,
+  headingWeight: 600,
+  headingTracking: 1.6,
+  orgWeight: 600,
+  roleItalic: false,
+  mark: "–",
+  entryGap: 12,
+  headRule: false,
+  entryRule: true,
+  rail: false,
+};
+
+const timeline: Look = {
+  nameScale: 2,
+  nameWeight: 700,
+  nameTracking: -0.2,
+  centered: false,
+  photo: { width: 56, height: 56, radius: 28 },
+  titleScale: 1.1,
+  titleWeight: 600,
+  titleTracking: 0,
+  titleItalic: false,
+  heading: "rule",
+  headingColor: "ink",
+  headingScale: 1.05,
+  headingWeight: 700,
+  headingTracking: 0.3,
+  orgWeight: 700,
+  roleItalic: false,
+  mark: "–",
+  entryGap: 8,
+  headRule: false,
+  entryRule: false,
+  rail: true,
+};
+
+/** The look of each one-column template. */
+const looks: Record<Exclude<Resume["template"], "twocolumn">, Look> = { classic, serif, swiss, minimal, timeline };
 
 /** What a template lays the resume out with: its measures, colors and words. */
 class Kit {
@@ -232,9 +332,10 @@ function head(flow: Flow, kit: Kit, look: Look): void {
   flow.group({ ref, top: 0, keepWithNext: true }, (group) => {
     const lines = kit.flow(flow.width - beside);
     lines.para([kit.run(resume.basics.name, { scale: look.nameScale, weight: look.nameWeight, tracking: look.nameTracking })], { ref, align, lineHeight: kit.lineHeight * look.nameScale * 1.05 });
-    if (resume.basics.title.trim()) lines.para([kit.run(resume.basics.title, { scale: look.titleScale, weight: look.titleWeight, color: kit.accent })], { ref, top: 2, align });
+    if (resume.basics.title.trim()) lines.para([kit.run(resume.basics.title, { scale: look.titleScale, weight: look.titleWeight, color: kit.accent, italic: look.titleItalic })], { ref, top: 2, align });
     const ways = contacts(resume, kit);
     if (ways.length > 0) lines.para(ways, { ref, top: 4, align });
+    if (look.headRule) lines.rule({ ref, top: 8, thickness: 0.6, color: paper.faint });
     let y = 0;
     for (const cluster of lines.clusters) {
       group.add(cluster.items, beside, y + cluster.top);
@@ -247,13 +348,18 @@ function head(flow: Flow, kit: Kit, look: Look): void {
 
 /** A section's name, set off the way the template does. */
 function heading(flow: Flow, kit: Kit, title: string, ref: BlockRef, look: Look, top: number): void {
-  const face = { family: kit.family, size: kit.size * look.titleScale, weight: look.titleWeight, tracking: look.titleTracking };
+  const face = { family: kit.family, size: kit.size * look.headingScale, weight: look.headingWeight, tracking: look.headingTracking };
+  const color = look.headingColor === "accent" ? kit.accent : look.headingColor === "muted" ? paper.muted : look.headingColor === "faint" ? paper.faint : paper.ink;
   flow.group({ ref, top, keepWithNext: true }, (group) => {
-    group.para([kit.run(title, { scale: look.titleScale, weight: look.titleWeight, tracking: look.titleTracking, color: look.headingColor === "accent" ? kit.accent : paper.ink })], { ref, align: look.centered ? "center" : "left" });
+    if (look.heading === "above") {
+      group.rule({ ref, thickness: 2, color: kit.accent });
+      group.gap(5);
+    }
+    group.para([kit.run(title, { scale: look.headingScale, weight: look.headingWeight, tracking: look.headingTracking, color })], { ref, align: look.centered ? "center" : "left" });
     if (look.heading === "sides") {
       const side = (flow.width - kit.measurer.width(title, face)) / 2 - 12;
       if (side > 0) {
-        const middle = kit.lineHeight * look.titleScale * 0.52;
+        const middle = kit.lineHeight * look.headingScale * 0.52;
         group.add(
           [
             { kind: "rule", x: 0, y: middle, width: side, height: 0.6, radius: 0, color: paper.faint, ref },
@@ -263,7 +369,7 @@ function heading(flow: Flow, kit: Kit, title: string, ref: BlockRef, look: Look,
           0,
         );
       }
-    } else {
+    } else if (look.heading === "rule") {
       group.rule({ ref, thickness: 0.9, color: paper.ink });
     }
   });
@@ -288,16 +394,41 @@ function summary(flow: Flow, kit: Kit, look: Look, top: number): void {
 /** Writes a section's name at the top of the column; each template does it its own way. */
 type Open = (module: ListModule, ref: BlockRef) => void;
 
+/** A record's closing hairline, when the template draws one between records. */
+function entryEnd(group: Group, look: Look, ref: BlockRef, last: boolean): void {
+  if (!look.entryRule || last) return;
+  group.gap(8);
+  group.rule({ ref, thickness: 0.5, color: paper.faint });
+}
+
+/** A record on a template's rail: the record set inside the column, a line down its left, and a dot at its head. */
+function railed(group: Group, kit: Kit, flow: Flow, ref: BlockRef, gapAbove: number, build: (inner: Group) => void): void {
+  const inset = 16;
+  const inner = new Group(kit.measurer, flow.width - inset, flow.style);
+  build(inner);
+  const top = group.y;
+  group.add(inner.items, inset, top);
+  group.items.push({ kind: "rule", x: 0, y: -gapAbove, width: 1, height: gapAbove + top + inner.y, radius: 0, color: paper.faint, ref });
+  group.items.push({ kind: "fill", x: -2.5, y: top + kit.lineHeight / 2 - 3, width: 6, height: 6, radius: 3, color: kit.accent, ref });
+  group.y = top + inner.y;
+}
+
 function workSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap: number): void {
   const entries = kit.resume.work.filter((entry) => !isEntryEmpty("work", entry));
   if (entries.length === 0) return;
   open("work", { module: "work" });
   entries.forEach((entry, index) => {
     const own: BlockRef = { module: "work", entryId: entry.id };
-    flow.group({ ref: own, top: index === 0 ? 7 : entryGap, breakable: true }, (group) => {
-      titled(group, kit, entry.company, entry.role, kit.period(entry.start, entry.end, entry.current), own, look);
-      if (entry.location.trim()) group.para([kit.run(entry.location, { scale: 0.95, color: paper.muted })], { ref: own, top: 1 });
-      entry.description.filter((line) => line.trim()).forEach((line, at) => point(group, kit, [kit.run(line)], own, look.mark, paper.muted, at === 0 ? 3 : 1));
+    const gapAbove = index === 0 ? 7 : entryGap;
+    flow.group({ ref: own, top: gapAbove, breakable: true }, (group) => {
+      const build = (inner: Group) => {
+        titled(inner, kit, entry.company, entry.role, kit.period(entry.start, entry.end, entry.current), own, look);
+        if (entry.location.trim()) inner.para([kit.run(entry.location, { scale: 0.95, color: paper.muted })], { ref: own, top: 1 });
+        entry.description.filter((line) => line.trim()).forEach((line, at) => point(inner, kit, [kit.run(line)], own, look.mark, paper.muted, at === 0 ? 3 : 1));
+      };
+      if (look.rail) railed(group, kit, flow, own, gapAbove, build);
+      else build(group);
+      entryEnd(group, look, own, index === entries.length - 1);
     });
   });
 }
@@ -308,10 +439,16 @@ function educationSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap
   open("education", { module: "education" });
   entries.forEach((entry, index) => {
     const own: BlockRef = { module: "education", entryId: entry.id };
-    flow.group({ ref: own, top: index === 0 ? 7 : entryGap, breakable: true }, (group) => {
-      const study = [entry.degree, entry.field].filter((part) => part.trim()).join(", ");
-      titled(group, kit, entry.school, study, kit.period(entry.start, entry.end), own, { orgWeight: look.orgWeight, roleItalic: false }, { detailColor: paper.muted });
-      if (entry.notes.trim()) point(group, kit, [kit.run(entry.notes)], own, look.mark, paper.muted, 3);
+    const gapAbove = index === 0 ? 7 : entryGap;
+    flow.group({ ref: own, top: gapAbove, breakable: true }, (group) => {
+      const build = (inner: Group) => {
+        const study = [entry.degree, entry.field].filter((part) => part.trim()).join(", ");
+        titled(inner, kit, entry.school, study, kit.period(entry.start, entry.end), own, { orgWeight: look.orgWeight, roleItalic: false }, { detailColor: paper.muted });
+        if (entry.notes.trim()) point(inner, kit, [kit.run(entry.notes)], own, look.mark, paper.muted, 3);
+      };
+      if (look.rail) railed(group, kit, flow, own, gapAbove, build);
+      else build(group);
+      entryEnd(group, look, own, index === entries.length - 1);
     });
   });
 }
@@ -322,10 +459,16 @@ function projectSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap: 
   open("projects", { module: "projects" });
   entries.forEach((entry, index) => {
     const own: BlockRef = { module: "projects", entryId: entry.id };
-    flow.group({ ref: own, top: index === 0 ? 7 : entryGap, breakable: true }, (group) => {
-      titled(group, kit, entry.name, entry.role, kit.period(entry.start, entry.end), own, look);
-      if (entry.link.trim()) group.para([kit.run(entry.link.trim(), { scale: 0.95, color: kit.accent, link: kit.address(entry.link), underline: true })], { ref: own, top: 1 });
-      entry.description.filter((line) => line.trim()).forEach((line, at) => point(group, kit, [kit.run(line)], own, look.mark, paper.muted, at === 0 ? 3 : 1));
+    const gapAbove = index === 0 ? 7 : entryGap;
+    flow.group({ ref: own, top: gapAbove, breakable: true }, (group) => {
+      const build = (inner: Group) => {
+        titled(inner, kit, entry.name, entry.role, kit.period(entry.start, entry.end), own, look);
+        if (entry.link.trim()) inner.para([kit.run(entry.link.trim(), { scale: 0.95, color: kit.accent, link: kit.address(entry.link), underline: true })], { ref: own, top: 1 });
+        entry.description.filter((line) => line.trim()).forEach((line, at) => point(inner, kit, [kit.run(line)], own, look.mark, paper.muted, at === 0 ? 3 : 1));
+      };
+      if (look.rail) railed(group, kit, flow, own, gapAbove, build);
+      else build(group);
+      entryEnd(group, look, own, index === entries.length - 1);
     });
   });
 }
@@ -397,7 +540,7 @@ function isMonth(text: string): boolean {
 /** The resume in one column. */
 function oneColumn(kit: Kit, width: number): Cluster[] {
   const resume = kit.resume;
-  const look = resume.template === "serif" ? serif : classic;
+  const look = looks[resume.template as Exclude<Resume["template"], "twocolumn">] ?? classic;
   const flow = kit.flow(width);
   head(flow, kit, look);
   if (!isModuleEmpty(resume, "summary")) summary(flow, kit, look, resume.style.sectionGap);

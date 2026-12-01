@@ -44,7 +44,7 @@ export function TemplateChooser() {
       width={720}
       testID="template-chooser"
     >
-      <View class="flex-row gap-3">
+      <View class="grid w-full grid-cols-3 gap-3">
         <Each of={templateIds} key={(template) => template}>
           {(template) => (
             <Choice

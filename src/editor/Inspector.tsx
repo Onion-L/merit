@@ -59,13 +59,16 @@ function Group(props: { title: string; children?: JSX.Element; testID?: string }
   );
 }
 
-/** The sample resume in a template, as a new resume in it looks once written. */
-const sampleIn = (template: TemplateId) => ({ ...createSampleResume(), template });
+/** The sample resume in a template, as a new resume in it looks once written: its own font and accent. */
+const sampleIn = (template: TemplateId) => {
+  const sample = createSampleResume();
+  return { ...sample, template, style: { ...sample.style, ...templateDefaults[template] } };
+};
 
 /** The templates, each as a small page; the one in use is ringed. */
 function Templates(props: { current: Accessor<TemplateId>; onChoose: (template: TemplateId) => void }) {
   return (
-    <View class="flex-row gap-2" testID="template-picker">
+    <View class="grid w-full grid-cols-3 gap-x-2 gap-y-3" testID="template-picker">
       <Each of={templateIds} key={(template) => template}>
         {(template) => <TemplateOption template={template()} current={props.current()} onChoose={props.onChoose} />}
       </Each>
