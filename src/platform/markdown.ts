@@ -103,6 +103,8 @@ const toMonth = (year: string, month: string) => `${year}-${month.padStart(2, "0
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
 const PHONE = /(?!:\d)\+?\d[\d\s().-]{7,}\d/;
+/** How old the person is, which a header line may say and a résumé's title is not. */
+const AGE = /^(?:age|年龄)\s*[:：]?\s*\d{1,2}\s*(?:岁|years? old)?$/i;
 /** A web address: with its scheme, with `www.`, or a bare domain that has a known ending. */
 const URL = /(?:https?:\/\/|www\.)[^\s<>()]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|dev|me|co|ai|cn|edu|gov|info|app|so|xyz|uk|us|de|fr|jp|tech|sh)\b\/?[^\s<>()]*/i;
 
@@ -243,21 +245,31 @@ export function parseMarkdown(source: string): Partial<Resume> {
       else start(bare);
       continue;
     }
+    // A section's name on a line of its own, with no mark before it: a text PDF writes its sections this way.
+    const bareSection = bare.length <= 30 ? sectionOfHeading(bare) : null;
+    if (bareSection) {
+      module = bareSection;
+      record = null;
+      continue;
+    }
     if (module === "summary") {
       summary.push(line.replace(/^[*-]\s+/, ""));
       continue;
     }
     if (module === null) {
-      // Before the first section: what a person can be reached by, each in its own part.
+      // Before the first section: what a person can be reached by, each in its own part. A point belongs to no one yet.
+      if (/^[-*•]\s+/.test(line)) continue;
       for (const part of line.split(/\s*[|·•]\s*/)) {
         const piece = part.replace(/^[*_\s]+|[*_\s]+$/g, "").trim();
         if (!piece) continue;
         const email = EMAIL.exec(piece);
         const link = URL.exec(piece);
         const phone = PHONE.exec(piece.replace(EMAIL, ""));
+        if (AGE.test(piece)) continue;
         if (email && !basics.email && !piece.replace(EMAIL, "").trim()) basics.email = email[0];
         else if (link && !basics.website) basics.website = link[0];
         else if (phone && !basics.phone && !piece.replace(PHONE, "").trim()) basics.phone = phone[0].trim();
+        else if (!basics.name && !basics.title) basics.name = piece;
         else if (!basics.title) basics.title = piece;
         else if (!basics.location && piece.length <= 40 && !periodIn(piece)) basics.location = piece;
       }
@@ -269,19 +281,58 @@ export function parseMarkdown(source: string): Partial<Resume> {
       entry(body);
       continue;
     }
-    const current = record ?? start("");
+    // A text PDF writes no record headings: a short line with no sentence after it is a record's name — or,
+    // under a name that has no time yet, what the person was there.
+    const open = record as Record<string, unknown> | null;
+    const named = !bullet && body.length <= 36 && !/[。．.;；!！?？]$/.test(body) && !isUrl(body) && !periodIn(body);
+    if (named && (!open || Boolean(open.start || open.end))) {
+      start(body);
+      continue;
+    }
+    if (named && open) {
+      if (module === "education") {
+        const study = body.split(/\s*[,，]\s*|\s+·\s+/);
+        open.degree = study[0] ?? "";
+        open.field = study.slice(1).join(", ");
+      } else if (!open.role) open.role = body;
+      continue;
+    }
     const when = periodIn(body);
     // The line under a record's heading (not a point) says where and when.
     if (!bullet && when) {
-      Object.assign(current, { start: when.start, end: when.end, ...(module === "work" ? { current: when.current } : {}) });
       const place = withoutSpan(body).replace(/^[|·,，\s]+|[|·,，\s]+$/g, "").trim();
-      if (module === "education" && place) {
-        const study = place.split(/\s*[,，]\s*|\s+·\s+/);
-        current.degree = study[0] ?? "";
-        current.field = study.slice(1).join(", ");
-      } else if (place) current.location = place;
+      // A text PDF writes a record's name, what the person was there and when on one line, its parts apart.
+      const parts = place.split(/\s*·\s*/).map((part) => part.trim()).filter(Boolean);
+      const key = module === "education" ? "school" : module === "work" ? "company" : "name";
+      let target = record as Record<string, unknown> | null;
+      // A line that names a record of its own starts it, when the open one is named already.
+      if (parts.length > 1 && target && target[key]) {
+        target = start(parts.shift() ?? "");
+        if (module === "education") {
+          target.degree = parts[0] ?? "";
+          target.field = parts.slice(1).join(", ");
+        } else target.role = parts.join(" · ");
+        parts.length = 0;
+      }
+      const current = target ?? start("");
+      Object.assign(current, { start: when.start, end: when.end, ...(module === "work" ? { current: when.current } : {}) });
+      if (parts.length > 0) {
+        if (module === "education") {
+          if (!current.school) current.school = parts.shift() ?? "";
+          const study = parts.join(" · ").split(/\s*[,，]\s*|\s+·\s+/);
+          current.degree = study[0] ?? "";
+          current.field = study.slice(1).join(", ");
+        } else if (module === "work" && !current.company) {
+          current.company = parts.shift() ?? "";
+          if (parts.length > 0) current.role = parts.join(" · ");
+        } else if (module === "projects" && !current.name) {
+          current.name = parts.shift() ?? "";
+          if (parts.length > 0) current.role = parts.join(" · ");
+        } else current.location = place;
+      }
       continue;
     }
+    const current = record ?? start("");
     if (!bullet && module === "projects" && isUrl(body)) {
       current.link = body;
       continue;

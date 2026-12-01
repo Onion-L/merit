@@ -1,6 +1,120 @@
 import { expect, test } from "nsh/test";
-import { docxToMarkdown } from "./office";
+import { deflateSync } from "zlib";
+import { docxToMarkdown, pdfToMarkdown } from "./office";
 import { zipFiles } from "./zip";
+
+/** Bytes of a text, as a file holds it. */
+const bytesOf = (text: string) => new TextEncoder().encode(text);
+
+/** A PDF written from the objects given, each with its stream where it has one. The reader only walks the objects. */
+function pdfOf(objects: { number: number; dict: string; stream?: Uint8Array }[]): Uint8Array {
+  const chunks: Uint8Array[] = [bytesOf("%PDF-1.7\n")];
+  for (const object of objects) {
+    chunks.push(bytesOf(`${object.number} 0 obj\n${object.dict}\n`));
+    if (object.stream) chunks.push(bytesOf("stream\n"), object.stream, bytesOf("\nendstream\n"));
+    chunks.push(bytesOf("endobj\n"));
+  }
+  chunks.push(bytesOf("trailer\n<< /Root 1 0 R >>\n%%EOF\n"));
+  const out = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.length;
+  }
+  return out;
+}
+
+/** The compressed form of a stream, as PDFs write their text. */
+const deflated = (text: string) => new Uint8Array(deflateSync(bytesOf(text)));
+
+/** A composite font that writes "Hello" in five codes, and its way back to characters. */
+const HELLO = "<00010002000300040005> Tj";
+const TO_UNICODE = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def 1 begincodespacerange <0000> <FFFF> endcodespacerange 5 beginbfchar <0001> <0048> <0002> <0065> <0003> <006C> <0004> <006C> <0005> <006F> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end";
+const HELLO_FONT = "<< /Type /Font /Subtype /Type0 /BaseFont /AAAAAA+Inter /Encoding /Identity-H /ToUnicode 7 0 R >>";
+
+test("a PDF whose objects are packed in an object stream is still read", () => {
+  // Everything but the streams sits inside object 8, as a PDF 1.5 or later writes it.
+  const packed = [
+    { number: 1, body: "<< /Type /Catalog /Pages 2 0 R >>" },
+    { number: 2, body: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>" },
+    { number: 3, body: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources 5 0 R >>" },
+    { number: 5, body: "<< /Font << /F1 6 0 R >> >>" },
+    { number: 6, body: HELLO_FONT },
+  ];
+  let offset = 0;
+  const pairs = packed.map((object) => {
+    const pair = `${object.number} ${offset}`;
+    offset += object.body.length + 1;
+    return pair;
+  });
+  const header = `${pairs.join(" ")} `;
+  const objects = `${header}${packed.map((object) => `${object.body}\n`).join("")}`;
+  const packedStream = deflated(objects);
+  const content = deflated(`BT /F1 12 Tf 72 700 Td ${HELLO} ET`);
+  const cmap = deflated(TO_UNICODE);
+  const file = pdfOf([
+    { number: 4, dict: `<< /Length ${content.length} /Filter /FlateDecode >>`, stream: content },
+    { number: 7, dict: `<< /Length ${cmap.length} /Filter /FlateDecode >>`, stream: cmap },
+    { number: 8, dict: `<< /Type /ObjStm /N ${packed.length} /First ${header.length} /Length ${packedStream.length} /Filter /FlateDecode >>`, stream: packedStream },
+  ]);
+  expect(pdfToMarkdown(file)).toContain("Hello");
+});
+
+test("a PDF that draws its text in a form is still read", () => {
+  // The page draws one form, and the form's text uses the page's font.
+  const content = deflated("q 1 0 0 1 0 0 cm /Fm1 Do Q");
+  const form = deflated(`BT /F1 12 Tf 72 700 Td ${HELLO} ET`);
+  const cmap = deflated(TO_UNICODE);
+  const file = pdfOf([
+    { number: 1, dict: "<< /Type /Catalog /Pages 2 0 R >>" },
+    { number: 2, dict: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>" },
+    { number: 3, dict: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources 5 0 R >>" },
+    { number: 4, dict: `<< /Length ${content.length} /Filter /FlateDecode >>`, stream: content },
+    { number: 5, dict: "<< /Font << /F1 6 0 R >> /XObject << /Fm1 9 0 R >> >>" },
+    { number: 6, dict: HELLO_FONT },
+    { number: 7, dict: `<< /Length ${cmap.length} /Filter /FlateDecode >>`, stream: cmap },
+    { number: 9, dict: `<< /Type /XObject /Subtype /Form /BBox [0 0 595 842] /Length ${form.length} /Filter /FlateDecode >>`, stream: form },
+  ]);
+  expect(pdfToMarkdown(file)).toContain("Hello");
+});
+
+test("a PDF that wraps its dictionaries and places each glyph along the line is read as lines", () => {
+  // A browser's PDF: the font dictionary is written across lines, and each glyph is moved along the line with `Td`.
+  const content = deflated("BT /F1 12 Tf 72 700 Td <0001> Tj 9 0 Td <0002> Tj 7 0 Td <0003> Tj 5 0 Td <0004> Tj 5 0 Td <0005> Tj ET");
+  const cmap = deflated(TO_UNICODE);
+  const file = pdfOf([
+    { number: 1, dict: "<< /Type /Catalog /Pages 2 0 R >>" },
+    { number: 2, dict: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>" },
+    { number: 3, dict: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources 5 0 R >>" },
+    { number: 4, dict: `<< /Length ${content.length} /Filter /FlateDecode >>`, stream: content },
+    { number: 5, dict: "<< /Font <<\n  /F1 6 0 R\n>> >>" },
+    { number: 6, dict: HELLO_FONT },
+    { number: 7, dict: `<< /Length ${cmap.length} /Filter /FlateDecode >>`, stream: cmap },
+  ]);
+  const markdown = pdfToMarkdown(file);
+  // The five glyphs of one line are one word on one line, not five lines.
+  expect(markdown.split("\n").some((line) => line.replace(/^#+\s*/, "").trim() === "Hello")).toBe(true);
+});
+
+test("runs drawn apart on one line come back as its parts", () => {
+  // A company at the left, what the person did with room between them, then when: three runs on one line.
+  const content = deflated("BT /F1 12 Tf 1 0 0 -1 72 700 Tm <0001> Tj 10 0 Td <0002> Tj ET BT /F1 12 Tf 1 0 0 -1 400 700 Tm <0003> Tj ET BT /F1 12 Tf 1 0 0 -1 72 730 Tm <0004> Tj 10 0 Td <0005> Tj ET");
+  const cmap = deflated(TO_UNICODE);
+  const file = pdfOf([
+    { number: 1, dict: "<< /Type /Catalog /Pages 2 0 R >>" },
+    { number: 2, dict: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>" },
+    { number: 3, dict: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources 5 0 R >>" },
+    { number: 4, dict: `<< /Length ${content.length} /Filter /FlateDecode >>`, stream: content },
+    { number: 5, dict: "<< /Font << /F1 6 0 R >> >>" },
+    { number: 6, dict: HELLO_FONT },
+    { number: 7, dict: `<< /Length ${cmap.length} /Filter /FlateDecode >>`, stream: cmap },
+  ]);
+  const markdown = pdfToMarkdown(file);
+  // The run far to the right is another part of the line; the next line is a line of its own.
+  expect(markdown).toContain("He · l");
+  expect(markdown.split("\n").filter((line) => line.replace(/^#+\s*/, "").trim() === "lo").length).toBe(1);
+});
+
 
 test("a Word file's paragraphs come out as the Markdown a resume is read from", () => {
   // A document as Word writes it: a title, headings, a bulleted list, a table, and plain paragraphs.

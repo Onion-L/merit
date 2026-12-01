@@ -3,6 +3,7 @@
 // requirements say: not the fonts, the layout or the pages.
 import { inflateRawSync, inflateSync } from "zlib";
 import { DataError } from "../domain/backup";
+import { sectionOfHeading } from "./markdown";
 
 /** The bytes of a file as text, one character a byte: for reading the structure of a ZIP or a PDF, which is written in ASCII. */
 function latin1(bytes: Uint8Array): string {
@@ -128,6 +129,27 @@ export function docxToMarkdown(bytes: Uint8Array): string {
   return `${lines.join("\n")}\n`;
 }
 
+/** The objects written inside a compressed object stream (`/Type /ObjStm`): how a PDF 1.5 or later packs most of them. */
+function objectStreams(objects: Map<number, { dict: string; data: Uint8Array }>): void {
+  for (const object of [...objects.values()]) {
+    if (!/\/Type\s*\/ObjStm\b/.test(object.dict)) continue;
+    const count = Number(/\/N\s+(\d+)/.exec(object.dict)?.[1] ?? 0);
+    const first = Number(/\/First\s+(\d+)/.exec(object.dict)?.[1] ?? 0);
+    if (!count || !first || object.data.length === 0) continue;
+    const text = latin1(object.data);
+    const header = text.slice(0, first).trim().split(/\s+/).map(Number);
+    for (let at = 0; at < count; at++) {
+      const number = header[at * 2];
+      const offset = header[at * 2 + 1];
+      if (!Number.isFinite(number) || !Number.isFinite(offset)) continue;
+      const start = first + offset;
+      const end = at + 1 < count ? first + header[(at + 1) * 2 + 1] : text.length;
+      if (start >= end || objects.has(number)) continue;
+      objects.set(number, { dict: dictionary(text.slice(start, end)), data: new Uint8Array() });
+    }
+  }
+}
+
 /** A PDF object's dictionary, as the text between `<<` and `>>`, and what it refers to by name. */
 function dictionary(object: string): string {
   const at = object.indexOf("<<");
@@ -176,6 +198,7 @@ function pdfObjects(bytes: Uint8Array): Map<number, { dict: string; data: Uint8A
     }
     objects.set(Number(match[1]), { dict, data: content });
   }
+  objectStreams(objects);
   return objects;
 }
 
@@ -250,11 +273,28 @@ function contentLines(stream: Uint8Array, fonts: Map<string, Font>, sizes: Map<s
   let font = fonts.values().next().value as Font | undefined;
   let size = sizes.values().next().value ?? 10;
   let bold = false;
+  // Where the text sits down the page, with the stream's transforms applied: runs drawn at the same place are one
+  // line, however many objects they came in, and however the page is scaled or flipped.
+  let scale = 1;
+  let base = 0;
+  let down = 0;
+  let scaleX = 1;
+  let baseX = 0;
+  const stack: { scale: number; base: number; scaleX: number; baseX: number }[] = [];
+  let y = 0;
+  let at = 0;
+  // Where the pen is along the line, in the text's own units.
+  let x = 0;
   const flush = () => {
     if (current.trim()) lines.push({ text: current.replace(/\s+/g, " ").trim(), size, bold });
     current = "";
   };
-  const token = /\/(\w+)\s+([\d.]+)\s+Tf|\[((?:[^\]\\]|\\.)*)\]\s*TJ|\(((?:[^()\\]|\\.)*)\)\s*(Tj|'|")|<([0-9A-Fa-f\s]+)>\s*(Tj|'|")|(T\*|Td|TD|Tm|ET|BT)\b|(TJ|Tj)(?!\s)/g;
+  const goTo = (next: number) => {
+    if (current.trim() && Math.abs(next - at) > Math.abs(size * scale) * 0.5) flush();
+    y = next;
+    if (!current.trim()) at = next;
+  };
+  const token = /\/(\w+)\s+([\d.]+)\s+Tf|\[((?:[^\]\\]|\\.)*)\]\s*TJ|\(((?:[^()\\]|\\.)*)\)\s*(Tj|'|")|<([0-9A-Fa-f\s]+)>\s*(Tj|'|")|(-?[\d.]+)\s+(-?[\d.]+)\s+T[dD]\b|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm\b|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+cm\b|(T\*|ET|BT)\b|(q|Q)\b|(TJ|Tj)(?!\s)/g;
   for (const match of text.matchAll(token)) {
     if (match[1]) {
       font = fonts.get(match[1]);
@@ -273,10 +313,39 @@ function contentLines(stream: Uint8Array, fonts: Map<string, Font>, sizes: Map<s
     } else if (match[6] !== undefined && font) {
       current += font.decode(hex(match[6]));
       if (match[7] !== "Tj") flush();
-    } else if (match[8]) {
-      if (match[8] === "Td" || match[8] === "TD" || match[8] === "T*" || match[8] === "Tm" || match[8] === "ET" || match[8] === "BT") {
-        // A move down the page starts a line; a small adjustment inside a line does not.
-        flush();
+    } else if (match[8] !== undefined) {
+      // A move down the page starts a line; a move along it does not — a font may place each glyph of a line this way.
+      x += Number(match[8]);
+      down += Number(match[9]);
+      goTo(base + scale * down);
+    } else if (match[10] !== undefined) {
+      const next = base + scale * Number(match[15]);
+      const nextX = Number(match[14]);
+      const gap = baseX + scaleX * nextX - (baseX + scaleX * (x + size * 0.8));
+      // Two runs on one line with room between them are two parts of it: a company and what the person did there.
+      if (current.trim() && Math.abs(next - at) <= Math.abs(size * scale) * 0.5 && gap > Math.abs(size * scaleX) * 0.5) current += " · ";
+      down = Number(match[15]);
+      goTo(next);
+      x = nextX;
+    } else if (match[16] !== undefined) {
+      // A transform of the page: it scales and moves where the text lands.
+      base = base + scale * Number(match[21]);
+      scale = scale * Number(match[19]);
+      baseX = baseX + scaleX * Number(match[20]);
+      scaleX = scaleX * Number(match[16]);
+    } else if (match[22] === "T*") {
+      // The next line is a leading away, which the stream does not say here.
+      flush();
+      at = y;
+    } else if (match[23] === "q") {
+      stack.push({ scale, base, scaleX, baseX });
+    } else if (match[23] === "Q") {
+      const back = stack.pop();
+      if (back) {
+        scale = back.scale;
+        base = back.base;
+        scaleX = back.scaleX;
+        baseX = back.baseX;
       }
     }
   }
@@ -321,24 +390,42 @@ export function pdfToMarkdown(bytes: Uint8Array): string {
   } catch (error) {
     throw error instanceof DataError ? error : new DataError("corrupt", "not a PDF");
   }
-  const lines: Line[] = [];
-  let unreadable = 0;
-  for (const [number, object] of objects) {
-    if (!/\/Subtype\s*\/Image/.test(object.dict) && object.data.length === 0) continue;
-    if (object.data.length === 0 || !/(?:^|\s)(?:BT|Tf|Tj|TJ)(?=\s|$)/.test(latin1(object.data.subarray(0, Math.min(object.data.length, 4000))))) continue;
-    // The fonts of the page this stream draws: named in the page's resources.
-    const fonts = new Map<string, Font>();
-    const page = [...objects.values()].find((candidate) => reference(candidate.dict, "Contents") === number || new RegExp(`/Contents\\s*\\[[^\\]]*\\b${number}\\s+0\\s+R`).test(candidate.dict));
-    const resources = page ? reference(page.dict, "Resources") : null;
-    const resourceDict = resources !== null ? objects.get(resources)?.dict ?? "" : page?.dict ?? "";
-    const fontDict = /\/Font\s*<<(.*?)>>/.exec(resourceDict)?.[1] ?? (reference(resourceDict, "Font") !== null ? objects.get(reference(resourceDict, "Font") ?? 0)?.dict ?? "" : "");
-    for (const named of fontDict.matchAll(/\/(\w+)\s+(\d+)\s+\d+\s+R/g)) {
+  /** The fonts a resource dictionary names, by name. */
+  const fontsIn = (resources: string, into: Map<string, Font>, override: boolean) => {
+    const fontDict = /\/Font\s*<<([\s\S]*?)>>/.exec(resources)?.[1] ?? (reference(resources, "Font") !== null ? objects.get(reference(resources, "Font") ?? 0)?.dict ?? "" : "");
+    for (const named of fontDict.matchAll(/\/([^\s/<>\[\]()]+)\s+(\d+)\s+\d+\s+R/g)) {
+      if (!override && into.has(named[1])) continue;
       const font = objects.get(Number(named[2]));
       if (!font) continue;
       const base = /\/BaseFont\s*\/([^\s/?>]+)/.exec(font.dict)?.[1]?.replace(/^[A-Z]{6}\+/, "") ?? "";
       baseFonts.set(named[1], base);
-      fonts.set(named[1], Font.from(font.dict, objects));
+      into.set(named[1], Font.from(font.dict, objects));
     }
+  };
+  /** A page's resources: the dictionary itself, or the one it names. */
+  const resourcesOf = (dict: string) => {
+    const resources = reference(dict, "Resources");
+    return resources !== null ? objects.get(resources)?.dict ?? "" : dict;
+  };
+  /** The page a content stream belongs to, by the reference the page's dictionary makes to it. */
+  const pageOf = (number: number) =>
+    [...objects.values()].find((candidate) => reference(candidate.dict, "Contents") === number || new RegExp(`/Contents\\s*\\[[^\\]]*\\b${number}\\s+0\\s+R`).test(candidate.dict));
+  // Every font the pages name, by name: a form XObject draws with the fonts of the page that uses it.
+  const shared = new Map<string, Font>();
+  for (const object of objects.values()) {
+    if (!/\/Type\s*\/Page\b/.test(object.dict)) continue;
+    fontsIn(resourcesOf(object.dict), shared, false);
+  }
+  const lines: Line[] = [];
+  let unreadable = 0;
+  for (const [number, object] of objects) {
+    if (/\/Type\s*\/(?:ObjStm|XRef|Metadata)\b|\/Subtype\s*\/Image\b/.test(object.dict)) continue;
+    if (object.data.length === 0 || !/(?:^|\s)BT(?=\s|$)/.test(latin1(object.data))) continue;
+    // The fonts of the page this stream draws, and a form's own when it carries any.
+    const fonts = new Map(shared);
+    const page = pageOf(number);
+    if (page) fontsIn(resourcesOf(page.dict), fonts, true);
+    fontsIn(object.dict, fonts, true);
     const drawn = contentLines(object.data, fonts, new Map());
     for (const line of drawn) {
       // Text that came out as nothing, or as codes nobody can read, means the font has no way back to characters.
@@ -353,6 +440,11 @@ export function pdfToMarkdown(bytes: Uint8Array): string {
   for (const line of lines) {
     const text = line.text.replace(/\s+/g, " ").trim();
     if (!text) continue;
+    // A section's name is a heading, whatever size or weight it was drawn in.
+    if (sectionOfHeading(text) !== null && text.length <= 30) {
+      out.push(`## ${text}`);
+      continue;
+    }
     if (!titled && (line.size >= body * 1.3 || out.length === 0) && text.length <= 60) {
       out.push(`# ${text}`);
       titled = true;

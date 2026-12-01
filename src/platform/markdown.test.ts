@@ -21,6 +21,43 @@ const round = (resume: Resume, language: "zh" | "en"): Resume => {
   return back ?? resume;
 };
 
+test("a resume written as plain lines, as a text PDF writes it, is read into its sections and records", () => {
+  // No marks at all: a section's name is a line of its own, and a record's name, what it was and when are one line, its parts apart.
+  const plain = [
+    "林小雨",
+    "年龄：24 岁",
+    "+86 138 0000 0000 · lin@example.com · https://example.com/lin-yu",
+    "教育经历",
+    "某某大学 · 计算机 · 本科 · 2020/09 - 2024/06",
+    "第二大学 · 软件工程 · 硕士 · 2024/09 - 2026/06",
+    "工作经验",
+    "甲公司 · 工程师 · 2024/01 - 2024/12",
+    "负责甲项目。",
+    "乙公司 · 高级工程师 · 2025/01 - 至今",
+    "负责乙项目。",
+  ].join("\n");
+  const back = coerceResume(parseMarkdown(plain));
+  expect(back).not.toBeNull();
+  expect(back?.basics.name).toBe("林小雨");
+  expect(back?.basics.email).toBe("lin@example.com");
+  expect(back?.basics.phone).toBe("+86 138 0000 0000");
+  expect(back?.basics.website).toBe("https://example.com/lin-yu");
+  // An age is not a title.
+  expect(back?.basics.title).toBe("");
+  expect(back?.education.length).toBe(2);
+  expect(back?.education[0].school).toBe("某某大学");
+  expect(back?.education[0].degree).toBe("计算机");
+  expect(back?.education[0].field).toBe("本科");
+  expect(back?.education[0].start).toBe("2020-09");
+  expect(back?.education[1].school).toBe("第二大学");
+  expect(back?.work.length).toBe(2);
+  expect(back?.work[0].company).toBe("甲公司");
+  expect(back?.work[0].role).toBe("工程师");
+  expect(back?.work[0].description).toEqual(["负责甲项目。"]);
+  expect(back?.work[1].company).toBe("乙公司");
+  expect(back?.work[1].current).toBe(true);
+});
+
 test("the sample resume survives a trip through Markdown", () => {
   const sample = createSampleResume();
   const back = round(sample, "en");
@@ -175,6 +212,8 @@ test("headings are matched by what they mean, and nothing read means nothing to 
   expect(sectionOfHeading("## 专业技能")).toBe("skills");
   expect(sectionOfHeading("Certifications & Awards")).toBe("certificates");
   expect(sectionOfHeading("Hobbies")).toBeNull();
-  expect(() => assertReadable(parseMarkdown("just some text\n\n- a\n- b"))).toThrow(DataError);
+  expect(() => assertReadable(parseMarkdown("- a\n- b"))).toThrow(DataError);
   expect(() => assertReadable(parseMarkdown("# Name\n\n## Experience\n- did things"))).not.toThrow();
+  // A line of text with no section under it is a name: a text PDF's first line.
+  expect(parseMarkdown("林小雨").basics?.name).toBe("林小雨");
 });
