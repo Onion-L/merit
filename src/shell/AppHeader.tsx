@@ -7,7 +7,7 @@ import { Tab, TitleBar } from "nsh/base";
 import { isAvailable } from "nsh/desktop";
 import { View } from "nsh";
 import { tx } from "../i18n";
-import { findResume, historyOf, redo, undo } from "../store/library";
+import { findResume, historyOf, redo, undo, unsavedResumes } from "../store/library";
 import { activeResumeId, closeResume, goToLibrary, openResume, openTabs } from "../store/session";
 import { Button, DocTab, DropdownMenu, Icon, IconButton } from "../ui";
 import { requestExport, requestImport, requestTemplate, showSettings } from "./overlays";
@@ -96,6 +96,7 @@ export function AppHeader() {
                     label={tab().title}
                     icon={tab().icon}
                     selected={active() === tab().id}
+                    unsaved={unsavedResumes().includes(tab().id)}
                     onPress={() => openResume(tab().id)}
                     onClose={tab().closable ? () => closeResume(tab().id) : undefined}
                     testID={`tab-${tab().id}`}

@@ -2,8 +2,9 @@
 // one of the resumes that are open), and what either asks for over it.
 import { Application, currentWindow, isAvailable } from "nsh/desktop";
 import { View, effect } from "nsh";
-import { saveNow } from "../store/library";
+import { librarySaveState, saveNow } from "../store/library";
 import { findResume } from "../store/library";
+import { autoSaveChoice } from "../store/settings";
 import { activeResumeId, openTabs } from "../store/session";
 import { ConfirmHost, ToastHost } from "../ui";
 import { Library } from "../library/Library";
@@ -58,8 +59,16 @@ function saveBeforeLeaving() {
   });
 }
 
+/** Saves what was kept while auto-save was off, the moment it turns on. */
+function saveOnAutoSave() {
+  effect(() => {
+    if (autoSaveChoice() && librarySaveState() === "dirty") void saveNow();
+  });
+}
+
 export function Shell() {
   saveBeforeLeaving();
+  saveOnAutoSave();
   return (
     <View class="min-h-0 flex-1 flex-col" testID="shell">
       <AppHeader />

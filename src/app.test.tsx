@@ -8,7 +8,10 @@ import { createSampleResume } from "./domain/sample";
 
 const LIBRARY_KEY = "merit.library.v1";
 
-const CHINESE = JSON.stringify({ language: "zh", appearance: "system" });
+// What the tests start with: the app in Chinese, writing changes as they are made, so that a change can be
+// followed to the device. Saving on request has a test of its own.
+const CHINESE = JSON.stringify({ language: "zh", appearance: "system", autoSave: true });
+const BY_HAND = JSON.stringify({ language: "zh", appearance: "system" });
 
 /** The app opened as on a Mac, in Chinese, on its first screen. */
 async function start(storage: Record<string, string> = {}) {
@@ -147,6 +150,38 @@ test("a tab says how it closes in the language shown", async () => {
   expect(app.accessibility(`id:tab-${id}-close`)?.label).toBe("Close Sam Taylor — Resume");
 });
 
+test("a change waits for the save key when auto-save is off, and its tab and the status line say so", async () => {
+  const app = await open("../App.tsx", { width: 1440, height: 900, platform: "macos", storage: { "merit.settings.v1": BY_HAND } });
+  await app.waitUntil(() => app.shows("id:app-header") && app.texts().length > 6, { timeout: 10000 });
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  const id = saved(app)[0].id;
+  const before = saved(app)[0].basics.name;
+  await app.type("id:input-basics-name", " II");
+  // The change is in the form, not on the device: the tab has a dot and the status line says it is not saved.
+  expect(app.texts()).toContain("未保存");
+  expect(app.shows(`id:tab-${id}-unsaved`)).toBe(true);
+  expect(saved(app)[0].basics.name).toBe(before);
+  // The save key writes it, wherever the focus was.
+  await app.keyboard.press("mod+s");
+  await settled(app, () => saved(app)[0]?.basics.name === `${before} II`);
+  await app.waitUntil(() => !app.shows(`id:tab-${id}-unsaved`), { timeout: 3000 });
+  expect(app.texts()).toContain("已保存");
+});
+
+test("turning auto-save on in the settings writes what was waiting", async () => {
+  const app = await open("../App.tsx", { width: 1440, height: 900, platform: "macos", storage: { "merit.settings.v1": BY_HAND } });
+  await app.waitUntil(() => app.shows("id:app-header") && app.texts().length > 6, { timeout: 10000 });
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  await app.type("id:input-basics-name", " II");
+  expect(app.texts()).toContain("未保存");
+  await app.press("id:settings");
+  await app.waitUntil(() => app.shows("id:settings-dialog"), { timeout: 3000 });
+  await app.press("id:autosave");
+  await settled(app, () => saved(app)[0]?.basics.name.endsWith(" II"));
+});
+
 test("a change in the form shows on the page at once, can be taken back, and is saved by itself", async () => {
   const app = await start();
   await app.press("text:Sam Taylor — Resume");
@@ -261,7 +296,7 @@ test("the language changes at once, and stays changed", async () => {
   await app.waitUntil(() => app.shows("id:settings-dialog"), { timeout: 3000 });
   await app.press("id:language-en");
   await app.waitUntil(() => app.texts().includes("New resume"), { timeout: 3000 });
-  expect(app.storage()["merit.settings.v1"]).toBe(JSON.stringify({ language: "en", appearance: "system" }));
+  expect(app.storage()["merit.settings.v1"]).toBe(JSON.stringify({ language: "en", appearance: "system", autoSave: true }));
 });
 
 test("what was written is there again when the app opens next", async () => {

@@ -39,7 +39,9 @@ Every résumé the user has, the saving of changes to them, and the step back an
 - **Every change to a résumé goes through `updateResume(id, change, { coalesceKey, touch })`.** It is the one place that saves, that remembers what the résumé was for undo, and that groups typing. A résumé changed any other way is not saved and cannot be taken back.
 - **`coalesceKey` names the field being changed.** Changes to the same key made within 900 ms are one step to undo; a change without a key is always its own step. Pass it for typing; leave it out for a button's action.
 - **`touch: false`** marks a change that is not an edit: it does not move `updatedAt`.
-- **Saving is debounced (350 ms) and serialized.** Each write waits for the one before it, so an older state never lands after a newer one. `saveNow()` runs before the app leaves, however it leaves.
+- **A change is written as it is made, or kept until the user saves** (the auto-save setting, off by default). With auto-save on, `updateResume` schedules a write 350 ms after the last change; with it off, the change stays in memory, `SaveState` is `"dirty"`, and the resume's id goes into `unsavedResumes()`, which its tab's dot and the status line read. `saveNow()` writes it, and clears them; ⌘S and leaving the app call it.
+- **A change to the library itself is written at once**, auto-save or not: a resume added, renamed, duplicated, removed or restored has no save key of its own to wait for.
+- **Writes are serialized.** Each waits for the one before it, so an older state never lands after a newer one. `saveNow()` runs before the app leaves, however it leaves.
 - **A failed save keeps what was last saved** and says so (`SaveState` is `"error"`), with a way to retry. It never writes a half state over the user's data.
 - **A library that cannot be read is kept, as `merit.library.v1.damaged`**, before the app starts a new one.
 - **A device with no library starts with the sample**, and writes it at once: what the app shows is what it has.

@@ -24,11 +24,13 @@ const quietIcon = "tint-muted-foreground group-hover:tint-foreground group-selec
 const choiceIcon = (icon: IconName | undefined, size: number) =>
   icon ? <Icon name={icon} size={size} class={quietIcon} /> : null;
 
-/** A document's tab in the window's tab strip: its icon and name, and a way to close it. The current one is a filled pill; another keeps quiet until the pointer rests on it. A long name is cut, and tabs give up their width to fit beside one another. */
+/** A document's tab in the window's tab strip: its icon and name, and a way to close it. The current one is a filled pill; another keeps quiet until the pointer rests on it. A long name is cut, and tabs give up their width to fit beside one another. A dot says the document has changes not written yet. */
 export function DocTab(props: {
   label: string;
   icon?: IconName;
   selected?: boolean;
+  /** Changes not written yet, said with a dot. */
+  unsaved?: boolean;
   onPress?: () => void;
   /** Offered when the document can be closed. */
   onClose?: () => void;
@@ -45,6 +47,9 @@ export function DocTab(props: {
     >
       {props.icon ? <Icon name={props.icon} size={14} class={quietIcon} /> : null}
       <Text class={`min-w-0 truncate text-[13px] leading-4 group-selected:font-medium ${props.onClose ? "flex-1" : "shrink"} ${quietText}`}>{props.label}</Text>
+      <If when={props.unsaved}>
+        <View class="size-1.5 shrink-0 rounded-full bg-muted-foreground" testID={props.testID ? `${props.testID}-unsaved` : undefined} />
+      </If>
       {props.onClose ? (
         <IconButton
           icon="x"

@@ -241,6 +241,8 @@ export const en: Record<MessageKey, string> = {
   "settings.light": "Light",
   "settings.dark": "Dark",
   "settings.about": "About",
+  "settings.autoSave": "Auto-save",
+  "settings.autoSaveHint": "When off, changes are written with ⌘S or when the app quits.",
   "settings.localFirst": "Your resumes stay on this device. No account needed.",
   "settings.version": "Version %{version}",
 

@@ -239,6 +239,8 @@ export const zh = {
   "settings.light": "浅色",
   "settings.dark": "深色",
   "settings.about": "关于",
+  "settings.autoSave": "自动保存",
+  "settings.autoSaveHint": "关闭时，改动只在按 ⌘S 或离开应用时写入。",
   "settings.localFirst": "简历只保存在这台设备上，不需要账号。",
   "settings.version": "版本 %{version}",
 

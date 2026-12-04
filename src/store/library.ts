@@ -6,6 +6,7 @@ import { createSampleResume } from "../domain/sample";
 import type { Resume } from "../domain/resume";
 import { uid } from "../domain/resume";
 import { tx } from "../i18n";
+import { autoSaveChoice } from "./settings";
 
 const KEY = "merit.library.v1";
 /** How long after the last change the library is written, in milliseconds. */
@@ -14,11 +15,13 @@ const SAVE_DELAY = 350;
 const UNDO_GROUP_MS = 900;
 const UNDO_LIMIT = 100;
 
-export type SaveState = "saved" | "pending" | "saving" | "error";
+/** Where saving stands: `dirty` is changes kept in memory, waiting for the user to save them. */
+export type SaveState = "saved" | "dirty" | "pending" | "saving" | "error";
 
 const resumes = signal<Resume[]>([]);
 const loaded = signal(false);
 const saveState = signal<SaveState>("saved");
+const unsaved = signal<string[]>([]);
 const historyState = signal<{ id: string | null; canUndo: boolean; canRedo: boolean }>({ id: null, canUndo: false, canRedo: false });
 
 interface History {
@@ -39,6 +42,8 @@ export const library = () => resumes();
 export const libraryLoaded = () => loaded();
 /** Where saving stands (tracked where it is read). */
 export const librarySaveState = () => saveState();
+/** The resumes with changes not written yet (tracked where it is read). */
+export const unsavedResumes = () => unsaved();
 /** Whether the resume shown can step back or forward, for the header's buttons. */
 export const historyOf = () => historyState();
 
@@ -83,6 +88,7 @@ export async function saveNow(): Promise<boolean> {
   writes = write.catch(() => undefined);
   try {
     await write;
+    unsaved.set([]);
     saveState.set("saved");
     return true;
   } catch {
@@ -113,10 +119,20 @@ function remember(previous: Resume, key: string | undefined) {
   announceHistory(previous.id);
 }
 
-function replace(next: Resume[], historyId: string | null = null) {
+/**
+ * Puts a new list in place. With `by` (the resume a change was made to), the saving setting says when it is
+ * written; a change to the library itself is written at once, as the library has no key of its own to save with.
+ */
+function replace(next: Resume[], by: string | null = null) {
   resumes.set(next);
-  scheduleSave();
-  announceHistory(historyId);
+  if (by === null || autoSaveChoice()) {
+    scheduleSave();
+  } else {
+    // Kept in memory until the user saves: the resume's tab says so.
+    saveState.set("dirty");
+    if (!unsaved().includes(by)) unsaved.set([...unsaved(), by]);
+  }
+  announceHistory(by);
 }
 
 /** Adds a resume to the library. */
@@ -129,10 +145,7 @@ export function removeResume(id: string): Resume | null {
   const removed = findResume(id);
   if (!removed) return null;
   histories.delete(id);
-  replace(
-    resumes().filter((resume) => resume.id !== id),
-    null,
-  );
+  replace(resumes().filter((resume) => resume.id !== id));
   return removed;
 }
 

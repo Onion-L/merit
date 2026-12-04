@@ -1,10 +1,11 @@
-// What the user chooses for the app itself: the language of its words, and
-// its appearance. Each takes effect at once.
+// What the user chooses for the app itself: the language of its words, its
+// appearance, and whether a change is written as it is made. Each takes
+// effect at once.
 import { Text, View, appInfo } from "nsh";
 import { tx } from "../i18n";
-import { appearanceChoice, chooseAppearance, chooseLanguage, languageChoice } from "../store/settings";
+import { appearanceChoice, autoSaveChoice, chooseAppearance, chooseAutoSave, chooseLanguage, languageChoice } from "../store/settings";
 import type { Appearance, LanguageChoice } from "../store/settings";
-import { Dialog, FieldRow, SegmentedControl } from "../ui";
+import { Dialog, FieldRow, SegmentedControl, Toggle } from "../ui";
 import { settingsOpen, showSettings } from "./overlays";
 
 // Asked for when drawn: the words are those of the language shown then, not the one when the app loaded.
@@ -31,9 +32,14 @@ export function SettingsDialog() {
         <FieldRow label={tx("settings.appearance")} height={34} class="px-2.5" testID="setting-appearance">
           <SegmentedControl size="sm" items={appearanceItems()} value={appearanceChoice()} onChange={(id) => chooseAppearance(id as Appearance)} accessibilityLabel={tx("settings.appearance")} testID="appearance" />
         </FieldRow>
+        <View class="h-px bg-border" />
+        <FieldRow label={tx("settings.autoSave")} height={34} class="px-2.5" testID="setting-autosave">
+          <Toggle checked={autoSaveChoice()} onChange={chooseAutoSave} accessibilityLabel={tx("settings.autoSave")} testID="autosave" />
+        </FieldRow>
       </View>
       <View class="flex-col gap-1">
         <Text class="text-xs text-muted-foreground">{tx("settings.localFirst")}</Text>
+        <Text class="text-[11px] text-faint-foreground">{tx("settings.autoSaveHint")}</Text>
         <Text class="text-[11px] text-faint-foreground">{tx("settings.version", { version: appInfo().version ?? "" })}</Text>
       </View>
     </Dialog>

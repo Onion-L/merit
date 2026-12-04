@@ -91,6 +91,9 @@ function Saved() {
       <If when={state() === "saved"}>
         <Icon name="circle-check" size={12} class="tint-success" />
       </If>
+      <If when={state() === "dirty"}>
+        <View class="size-1.5 rounded-full bg-muted-foreground" />
+      </If>
       <If when={state() === "pending" || state() === "saving"}>
         <Spinner size={12} />
       </If>
@@ -111,6 +114,7 @@ function Saved() {
 
 function savedText(state: SaveState): string {
   if (state === "saved") return tx("status.saved");
+  if (state === "dirty") return tx("status.unsaved");
   if (state === "error") return tx("status.saveError");
   return tx("status.saving");
 }
@@ -145,19 +149,24 @@ export function Editor(props: { resumeId: string }) {
     if (activeResumeId() === props.resumeId) run();
   };
   effect(() => {
-    return keymap.bind(
-      {
-        "mod+z": here(() => undo(props.resumeId)),
-        "shift+mod+z": here(() => redo(props.resumeId)),
-        "mod+e": here(() => requestExport(props.resumeId)),
-        "mod+b": here(() => state.leftOpen.set(!state.leftOpen())),
-        "mod+alt+i": here(() => state.rightOpen.set(!state.rightOpen())),
-        "mod+=": here(() => zoom.set(stepFrom(at(), 1))),
-        "mod+-": here(() => zoom.set(stepFrom(at(), -1))),
-        "mod+0": here(() => zoom.set(zoom() === "fit" ? 1 : "fit")),
-      },
-      { when: "notEditing" },
-    );
+    const stops = [
+      keymap.bind(
+        {
+          "mod+z": here(() => undo(props.resumeId)),
+          "shift+mod+z": here(() => redo(props.resumeId)),
+          "mod+e": here(() => requestExport(props.resumeId)),
+          "mod+b": here(() => state.leftOpen.set(!state.leftOpen())),
+          "mod+alt+i": here(() => state.rightOpen.set(!state.rightOpen())),
+          "mod+=": here(() => zoom.set(stepFrom(at(), 1))),
+          "mod+-": here(() => zoom.set(stepFrom(at(), -1))),
+          "mod+0": here(() => zoom.set(zoom() === "fit" ? 1 : "fit")),
+        },
+        { when: "notEditing" },
+      ),
+      // Saving is the one key that also works while a field is being typed in.
+      keymap.bind({ "mod+s": here(() => void saveNow()) }, { when: "always" }),
+    ];
+    return () => stops.forEach((stop) => stop());
   });
 
   const onBlock = (ref: { module: string; entryId?: string }) => {
