@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { DataError, coerceResume, parseBackup, toBackup } from "./backup";
-import { createResume, fileStem, formatMonth, isEmail, isModuleEmpty, isResumeEmpty, isUrl, toUrl, uid } from "./resume";
+import { createResume, fileStem, formatMonth, isEmail, isModuleEmpty, isProficiency, isResumeEmpty, isUrl, toUrl, uid } from "./resume";
 import { createSampleResume } from "./sample";
 
 test("a new resume is empty, in its template's own style", () => {
@@ -67,6 +67,20 @@ test("a resume with missing or bad fields keeps what can be read", () => {
   expect(resume.style.font).toBe("georgia");
   expect(coerceResume(null)).toBeNull();
   expect(coerceResume("text")).toBeNull();
+});
+
+test("two records that share an id are two, and a font the app does not have gives way to the template's own", () => {
+  const resume = coerceResume({ work: [{ id: "twice", company: "Acme" }, { id: "twice", company: "Ink" }, { company: "No id of its own" }, { id: "twice", company: "Globex" }], style: { font: "comic-sans" } });
+  expect(resume !== null).toBe(true);
+  if (!resume) return;
+  // Edited, moved and lit up by their ids, records with one id between them would be one record.
+  expect(resume.work.map((entry) => entry.company)).toEqual(["Acme", "Ink", "No id of its own", "Globex"]);
+  expect(resume.work[0].id).toBe("twice");
+  expect(new Set(resume.work.map((entry) => entry.id)).size).toBe(4);
+  expect(resume.style.font).toBe("inter");
+  expect(coerceResume({ template: "serif", style: { font: "nope" } })?.style.font).toBe("georgia");
+  expect(isProficiency("native")).toBe(true);
+  expect(isProficiency("expert")).toBe(false);
 });
 
 test("fields are checked and written the way the resume shows them", () => {

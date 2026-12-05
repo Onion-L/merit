@@ -22,13 +22,14 @@ The types, the constants derived from them, and the pure functions that check or
 - **A link or an address is checked by `isUrl` and `isEmail`, and opened through `toUrl`**, which adds the scheme the user left out.
 - **A file name comes from `fileStem`**, never from `resume.name` directly.
 - **The fonts a user may choose are `fonts`**, each with the family list the text engine resolves and the face's own ascent and descent. The measuring needs them (`layout.md`).
+- **The levels of a language the app has a word for are `proficiencies`** (`isProficiency` says whether a level is one). The page (`layout.md`) and the fields panel both go by it; any other level is shown as it was written.
 
 ## The backup file (`src/domain/backup.ts`)
 
 The JSON a résumé is kept in, the reading-back of what was saved, and `DataError`, the one way the app says why a file could not become a résumé.
 
 - **A backup is `{ format: "merit-resume", version, resume }`**, written by `toBackup`. `parseBackup` also takes a plain résumé saved as JSON, without the wrapper, and refuses any other `format`.
-- **Reading is forgiving; writing is exact.** `coerceResume` rebuilds a résumé from anything object-shaped: a missing or bad field becomes the empty value, a number is clamped to its range, an unknown template becomes `classic`, a record without an id gets a new one. An older version or one bad field costs the user that field, not the résumé (REQ-17).
+- **Reading is forgiving; writing is exact.** `coerceResume` rebuilds a résumé from anything object-shaped: a missing or bad field becomes the empty value, a number is clamped to its range, an unknown template becomes `classic`, an unknown font gives way to the template's own, a record without an id gets a new one, and so does a record whose id another record of its list already has (edited by their ids, the two would be one). An older version or one bad field costs the user that field, not the résumé (REQ-17).
 - **`DataError(problem, detail)` has five kinds**: `unsupported`, `corrupt`, `scanned`, `tooLarge`, `docx`. Every reader in `src/platform/` throws one of these, and only `src/platform/importer.tsx` turns them into words (`platform.md`). A new way to fail gets a kind here and a message there, together.
 - **`coerceResume` is also how the saved library is read**, in the library store below. A change to it is a change to what every user's library looks like after an update.
 

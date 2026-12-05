@@ -151,6 +151,15 @@ export const styleLimits = {
   margin: { min: 28, max: 80, step: 2 },
 } as const;
 
+/** The levels of a language the app has a word for. Any other is shown as it was written. */
+export const proficiencies = ["native", "fluent", "professional", "conversational", "basic"] as const;
+export type Proficiency = (typeof proficiencies)[number];
+
+/** Whether a level is one the app has a word for. */
+export function isProficiency(level: string): level is Proficiency {
+  return (proficiencies as readonly string[]).includes(level);
+}
+
 /** An id for a new record or resume: unique enough for one device, and short. */
 export function uid(): string {
   return Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 8);
@@ -165,7 +174,7 @@ export function emptyEntry(module: "projects"): Entry<Project>;
 export function emptyEntry(module: "skills"): Entry<Skill>;
 export function emptyEntry(module: "certificates"): Entry<Certificate>;
 export function emptyEntry(module: "languages"): Entry<Language>;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the overloads above give each module its own record type
+// The overloads above give each module its own record type.
 export function emptyEntry(module: ListModule): Entry<any> {
   switch (module) {
     case "work":

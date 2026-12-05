@@ -1,6 +1,6 @@
 // A resume as a file: the JSON backup a user keeps and restores, and the
 // reading-back of what was saved, which may be older or damaged.
-import { createResume, styleLimits, templateIds, uid } from "./resume";
+import { createResume, fonts, styleLimits, templateIds, uid } from "./resume";
 import type { Entry, Resume, TemplateId } from "./resume";
 
 export const BACKUP_FORMAT = "merit-resume";
@@ -33,10 +33,19 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
 const lines = (value: unknown): string[] => (Array.isArray(value) ? value.filter((line): line is string => typeof line === "string") : []);
 const flag = (value: unknown): boolean => value === true;
 
-/** A module's records: each with its id, or a new one where the file lost it. */
+/**
+ * A module's records: each with its id, or a new one where the file lost it
+ * or gives one twice (two records that share an id would be edited as one).
+ */
 function records<T>(value: unknown, read: (fields: Record<string, unknown>) => T): Entry<T>[] {
   if (!Array.isArray(value)) return [];
-  return value.filter(isObject).map((fields) => ({ ...read(fields), id: text(fields.id) || uid() }));
+  const ids = new Set<string>();
+  return value.filter(isObject).map((fields) => {
+    const written = text(fields.id);
+    const id = written && !ids.has(written) ? written : uid();
+    ids.add(id);
+    return { ...read(fields), id };
+  });
 }
 
 /** Whether a style value is of its kind, clamped to the range the app lets a user set. */
@@ -57,6 +66,8 @@ export function coerceResume(value: unknown): Resume | null {
   const basics = isObject(value.basics) ? value.basics : {};
   const style = isObject(value.style) ? value.style : {};
   const avatar = typeof basics.avatar === "string" && /^data:image\//.test(basics.avatar) ? basics.avatar : null;
+  // A font the app does not have gives way to the template's own, as an unknown template gives way to `classic`.
+  const font = fonts.find((candidate) => candidate.id === style.font);
   return {
     id: text(value.id) || resume.id,
     name: text(value.name) || "Untitled",
@@ -64,7 +75,7 @@ export function coerceResume(value: unknown): Resume | null {
     updatedAt: number(value.updatedAt, Date.now(), 0, Number.MAX_SAFE_INTEGER),
     template,
     style: {
-      font: text(style.font) || resume.style.font,
+      font: font?.id ?? resume.style.font,
       fontSize: number(style.fontSize, resume.style.fontSize, styleLimits.fontSize.min, styleLimits.fontSize.max),
       accent: /^#[0-9a-f]{6}$/i.test(text(style.accent)) ? text(style.accent) : resume.style.accent,
       lineHeight: number(style.lineHeight, resume.style.lineHeight, styleLimits.lineHeight.min, styleLimits.lineHeight.max),
