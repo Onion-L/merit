@@ -353,6 +353,49 @@ test("a record pressed on the page brings its fields into view, opening a sectio
   expect(app.value(`id:input-${id}-company`)).toBe("Northwind Studio");
 });
 
+test("undo and redo say what the resume in front can step through, not the one changed last", async () => {
+  const first = { ...createSampleResume(), id: "first", name: "First — Resume" };
+  const second = { ...createSampleResume(), id: "second", name: "Second — Resume", basics: { ...createSampleResume().basics, name: "Second Person" } };
+  const app = await start({
+    "merit.library.v1": JSON.stringify({ version: 1, resumes: [first, second] }),
+    "merit.session.v1": JSON.stringify({ open: ["first", "second"], active: "first" }),
+  });
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  await write(app, "id:input-basics-name", "Sam Taylor II");
+  await leaveField(app);
+  await app.press("id:undo");
+  await app.waitUntil(() => app.value("id:input-basics-name") === "Sam Taylor", { timeout: 3000 });
+  expect(app.enabled("id:redo")).toBe(true);
+  // The other resume in front has nothing to step either way, whatever was done to the first.
+  await app.press("id:tab-second");
+  await app.waitUntil(() => app.value("id:input-basics-name") === "Second Person", { timeout: 3000 });
+  expect(app.enabled("id:redo")).toBe(false);
+  expect(app.enabled("id:undo")).toBe(false);
+  await write(app, "id:input-basics-name", "Second Person II");
+  await app.waitUntil(() => app.enabled("id:undo"), { timeout: 3000 });
+  // Back in front of the first, its way forward is offered again, and takes it.
+  await leaveField(app);
+  await app.press("id:tab-first");
+  await app.waitUntil(() => app.value("id:input-basics-name") === "Sam Taylor", { timeout: 3000 });
+  expect(app.enabled("id:redo")).toBe(true);
+  await app.press("id:redo");
+  await app.waitUntil(() => app.value("id:input-basics-name") === "Sam Taylor II", { timeout: 3000 });
+});
+
+test("the new, import and settings keys work on every screen, as their menus say they do", async () => {
+  const app = await start();
+  await app.keyboard.press("mod+n");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  await settled(app, () => saved(app).length === 2);
+  // From the editor too, with a field of its form holding the focus: an edit in progress holds none of these keys back.
+  await app.type("id:input-basics-name", "Ada");
+  await app.keyboard.press("mod+,");
+  await app.waitUntil(() => app.shows("id:settings-dialog"), { timeout: 3000 });
+  await escapeCloses(app, "id:settings-dialog");
+  await app.keyboard.press("mod+i");
+  await app.waitUntil(() => app.shows("id:import-dialog"), { timeout: 3000 });
+});
+
 test("what was written is there again when the app opens next", async () => {
   const first = await start();
   await first.press("text:Sam Taylor — Resume");

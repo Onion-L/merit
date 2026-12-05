@@ -2,39 +2,21 @@
 // throw it away. Each tells the user what it did, and what can be undone
 // offers the way back from the message that says so.
 import { tx } from "../i18n";
-import { createResume, templateDefaults } from "../domain/resume";
+import { createResume } from "../domain/resume";
 import type { Resume, TemplateId } from "../domain/resume";
-import {
-  addResume,
-  duplicateResume,
-  forgetHistory,
-  library,
-  removeResume,
-  renameResume,
-  restoreResume,
-} from "../store/library";
+import { addResume, duplicateResume, forgetHistory, library, removeResume, renameResume, restoreResume, uniqueName } from "../store/library";
 import { closeResume, openResume } from "../store/session";
 import { confirm } from "../ui/dialog";
 import { toast } from "../ui/toast";
 
-/** A name no other resume has: `base`, then `base 2`, `base 3`, ... */
-export function uniqueName(base: string): string {
-  const names = new Set(library().map((resume) => resume.name));
-  if (!names.has(base)) return base;
-  for (let n = 2; ; n++) {
-    if (!names.has(`${base} ${n}`)) return `${base} ${n}`;
-  }
-}
-
 /** Starts an empty resume and shows it. */
 export function newBlankResume(): Resume {
-  return start(createResume({ name: uniqueName(tx("common.untitled")), template: "classic" }));
+  return newFromTemplate("classic");
 }
 
-/** Starts an empty resume in a template's own style and shows it. */
+/** Starts an empty resume in a template's own style (its font and accent) and shows it. */
 export function newFromTemplate(template: TemplateId): Resume {
-  const resume = createResume({ name: uniqueName(tx("common.untitled")), template });
-  return start({ ...resume, style: { ...resume.style, ...templateDefaults[template] } });
+  return start(createResume({ name: uniqueName(tx("common.untitled")), template }));
 }
 
 function start(resume: Resume): Resume {
@@ -64,6 +46,8 @@ export async function remove(id: string): Promise<void> {
   const name = findName(id);
   const yes = await confirm({ title: tx("library.deleteTitle", { name }), body: tx("library.deleteBody"), confirmLabel: tx("common.delete"), destructive: true });
   if (!yes) return;
+  // Where it stood in the list, to put it back there should the user take the deletion back.
+  const place = library().findIndex((resume) => resume.id === id);
   const removed = removeResume(id);
   if (!removed) return;
   closeResume(id);
@@ -72,7 +56,7 @@ export async function remove(id: string): Promise<void> {
     tone: "success",
     actionLabel: tx("common.undo"),
     onAction: () => {
-      restoreResume(removed);
+      restoreResume(removed, place);
       forgetHistory(id);
     },
   });

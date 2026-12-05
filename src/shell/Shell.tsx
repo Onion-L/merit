@@ -1,9 +1,8 @@
 // What the window holds: the header, the screen in front (the library, or
 // one of the resumes that are open), and what either asks for over it.
 import { Application, currentWindow, isAvailable } from "nsh/desktop";
-import { View, effect } from "nsh";
-import { librarySaveState, saveNow } from "../store/library";
-import { findResume } from "../store/library";
+import { View, effect, keymap } from "nsh";
+import { findResume, librarySaveState, saveNow } from "../store/library";
 import { autoSaveChoice } from "../store/settings";
 import { activeResumeId, openTabs } from "../store/session";
 import { ConfirmHost, ToastHost } from "../ui";
@@ -14,6 +13,8 @@ import { ExportDialog } from "../platform/exporter";
 import { ImportDialog } from "../platform/importer";
 import { AppHeader } from "./AppHeader";
 import { SettingsDialog } from "./SettingsDialog";
+import { newBlankResume } from "./actions";
+import { requestImport, showSettings } from "./overlays";
 
 /** The library, and each resume that is open: the one in front shows; the others keep their place. */
 function Screens() {
@@ -66,9 +67,19 @@ function saveOnAutoSave() {
   });
 }
 
+/**
+ * The keys of the whole app, on every screen and wherever the focus is:
+ * starting a resume, bringing one in, and the settings. Each resume's own
+ * keys (undo, save, export, the panels, the zoom) are bound by its editor.
+ */
+function appKeys() {
+  effect(() => keymap.bind({ "mod+n": newBlankResume, "mod+i": requestImport, "mod+,": () => showSettings(true) }, { when: "always" }));
+}
+
 export function Shell() {
   saveBeforeLeaving();
   saveOnAutoSave();
+  appKeys();
   return (
     <View class="min-h-0 flex-1 flex-col" testID="shell">
       <AppHeader />

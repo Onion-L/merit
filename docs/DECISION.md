@@ -19,6 +19,8 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - D11 · The working documents stay out of git; the agent documents go in
 - D12 · The agent's documentation is layered
 - D13 · The header's rows are one surface, and the tab strip has room
+- D14 · The header is one row
+- D15 · The keys a menu shows are bound: the shell's for the app, the editor's for a résumé
 - D16 · A Markdown export is written in the résumé's own language
 
 ## When to add
@@ -177,6 +179,16 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Why**: one row gives the content 20 more points than D13's two, and the tabs the room the narrower window needs. The tab already says what is shown; the centered title said it twice.
 - **Alternatives**: keeping the two rows and only restyling them — set aside, the height was the point. Making the tabs narrower only — the room went to the controls, not the tabs. Moving the actions under the tabs — two rows again.
 - **Consequences**: `nsh.json`'s `titleBar.height` is 48 and its controls are offset to the row's middle. At the smallest window (1024) with seven résumés open, the tabs sit at their 88-point floor beside the room the controls take; the floor is what keeps the seven from pushing the actions off the window. A tab pressed on its middle still moves the window only in the empty stretch between the tabs and the actions, where the `TitleBar` layer is the topmost view.
+
+### D15 · The keys a menu shows are bound: the shell's for the app, the editor's for a résumé
+
+- **Status**: active.
+- **When**: 2026-12-05, found while the app was gone over. Recorded the same day.
+- **Context**: the header's menu and its settings button showed ⌘N, ⌘I and ⌘, as shortcuts. Nothing was bound to them. `screens.md` said the editor held the only key bindings in the app, and the editor binds undo, save, export, the panels and the zoom. A user who pressed ⌘N got nothing, which `ui.md` lists as a fault.
+- **Decision**: the shell binds the app's keys (`appKeys` in `Shell.tsx`): new, import and settings, on every screen and wherever the focus is. The editor goes on binding each résumé's. A `shortcut` shown anywhere is bound in one of the two.
+- **Why**: the labels were right. On a desktop ⌘N and ⌘, are what a user tries first, and binding them was less code than taking them off the menus.
+- **Alternatives**: removing the three labels (set aside: the app would be less than it appeared to be). Binding them in each editor (set aside: the editor is not mounted on the library, and a key of the app is not a key of one résumé).
+- **Consequences**: `screens.md` says keys are bound in two places. `src/app.test.tsx` presses the three, on the library and in the editor.
 
 ### D16 · A Markdown export is written in the résumé's own language
 

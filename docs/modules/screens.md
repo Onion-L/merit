@@ -12,7 +12,7 @@ The screens and what holds them: the shell (the header, the tabs, the overlays),
 - **What one open résumé keeps to itself is in `src/editor/state.ts`** (`editorState(resume)`): the view, the zoom, what is lit, what is folded, which record's form is open, the width the fields panel was dragged to, the open sheets, the page in front. It lives as long as the tab and is not saved.
 - **The editor's two halves point at each other through that state.** The field with the focus is lit on the page; a record pressed on the page brings its fields into view (`reveal`).
 - **State that must survive does not live in a component.** The panels are unmounted and mounted again when the window changes width, so what a component keeps is lost.
-- **The editor holds the only key bindings in the app** (`keymap.bind` in `Editor.tsx`): undo, redo, save, export, the two panels and the zoom. They act only on the résumé in front, and only while no input is being typed (`when: "notEditing"`) — but save, which works wherever the focus is (`when: "always"`).
+- **Keys are bound in two places.** The shell binds the app's (`appKeys` in `Shell.tsx`): new (⌘N), import (⌘I) and settings (⌘,), on every screen and wherever the focus is (D15). `Editor.tsx` binds each résumé's: undo, redo, save, export, the two panels and the zoom. Those act only on the résumé in front, and only while no input is being typed (`when: "notEditing"`) — but save, which works wherever the focus is (`when: "always"`). Every key a menu or a tooltip shows is bound in one of the two.
 
 ## The frame (`src/shell/`)
 
@@ -111,7 +111,7 @@ The sections as cards of rows, the outline; and the controls: a checked line, a 
 
 ## When to update
 
-- An overlay, a tab's behavior or a row of the header changes.
+- An overlay, a tab's behavior, a row of the header or one of the app's keys changes.
 - An action on résumés is added, or the undo of one changes.
 - The card, the search, the sort or the view changes.
 - A template is added, or its default style changes.

@@ -9,6 +9,8 @@ import { View } from "nsh";
 import { tx } from "../i18n";
 import { findResume, historyOf, redo, undo, unsavedResumes } from "../store/library";
 import { activeResumeId, closeResume, goToLibrary, openResume, openTabs } from "../store/session";
+import type { ButtonVariant } from "../ui";
+import type { MenuEntry } from "../ui";
 import { Button, DocTab, DropdownMenu, Icon, IconButton } from "../ui";
 import { requestExport, requestImport, requestTemplate, showSettings } from "./overlays";
 import { newBlankResume } from "./actions";
@@ -29,27 +31,23 @@ interface TabDef {
   closable?: boolean;
 }
 
-/** The way to start a resume: empty, from a template, or from a file. */
-export function NewResumeMenu(props: { testID: string }) {
-  return (
-    <DropdownMenu
-      testID={props.testID}
-      label={tx("library.newResume")}
-      icon="plus"
-      iconOnly
-      variant="ghost"
-      items={[
-        { id: "blank", label: tx("library.blankResume"), icon: "file-plus", shortcut: "mod+n" },
-        { id: "template", label: tx("library.fromTemplate"), icon: "layout-template" },
-        { id: "import", label: tx("library.importFile"), icon: "file-up", shortcut: "mod+i" },
-      ]}
-      onSelect={(id) => {
-        if (id === "blank") newBlankResume();
-        else if (id === "template") requestTemplate();
-        else requestImport();
-      }}
-    />
-  );
+/** The ways to start a resume, as the header's menu and the library's both offer them. */
+const startItems = (): MenuEntry[] => [
+  { id: "blank", label: tx("library.blankResume"), icon: "file-plus", shortcut: "mod+n" },
+  { id: "template", label: tx("library.fromTemplate"), icon: "layout-template" },
+  { id: "import", label: tx("library.importFile"), icon: "file-up", shortcut: "mod+i" },
+];
+
+/** Starts a resume the way its menu's item says: empty, from a template, or from a file. */
+export function startWith(id: string): void {
+  if (id === "blank") newBlankResume();
+  else if (id === "template") requestTemplate();
+  else requestImport();
+}
+
+/** The way to start a resume. The header shows it as a plus; the library, as its own button. */
+export function NewResumeMenu(props: { testID: string; variant?: ButtonVariant; iconOnly?: boolean }) {
+  return <DropdownMenu testID={props.testID} label={tx("library.newResume")} icon="plus" iconOnly={props.iconOnly ?? true} variant={props.variant} items={startItems()} onSelect={startWith} />;
 }
 
 export function AppHeader() {
