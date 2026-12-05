@@ -4,7 +4,7 @@
 // keyboard, focus and accessibility; this layer only gives them the app's look.
 import { Button as BaseButton } from "nsh/base";
 import type { ButtonProps as BaseButtonProps } from "nsh/base";
-import { Text } from "nsh";
+import { Text, keymap } from "nsh";
 import type { JSX } from "nsh";
 import { feedback } from "./motion";
 import { Icon } from "./icon";
@@ -115,7 +115,8 @@ const iconButtonIcons = {
 /** An action shown by its icon alone. */
 export function IconButton(props: IconButtonProps) {
   const variant = props.variant ?? "quiet";
-  const tip = props.tooltip ? (props.shortcut ? `${props.tooltip} (${props.shortcut})` : props.tooltip) : undefined;
+  // A key is shown as the keyboard writes it (`⌘Z`), as a menu shows it.
+  const tip = props.tooltip ? (props.shortcut ? `${props.tooltip} (${keymap.label(props.shortcut)})` : props.tooltip) : undefined;
   return (
     <BaseButton
       class={`group flex-row items-center justify-center rounded-lg ${iconButtonBoxes[variant]} ${feedback} active:scale-95 ${props.class ?? ""}`}

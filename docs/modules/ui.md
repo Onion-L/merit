@@ -17,7 +17,7 @@ The interface: the component kit screens are built with, the design it is styled
 - **A labeled action is a `Button`; an icon-only one is an `IconButton`.** Both wrap `nsh/base`'s press target, which owns press, keyboard, focus and accessibility. A screen has one filled `primary` action; the others are `secondary`, `outline` or `ghost`.
 - **A press target of your own wraps `nsh/base`'s `Button` and dresses it with `buttonLook(variant, size)`**: a menu's trigger, a tab that acts, the portrait in the editor's basics.
 - **A menu's trigger that is an icon alone shows the icon it was given** (`icon`, or an ellipsis when it names none) and says its label to the pointer that rests on it. Every tooltip of the app has `TextTooltip`'s look, in `button.tsx`.
-- **A `shortcut` is a label, not a binding.** On a menu item and on an `IconButton` it only shows the keys. The app binds keys itself, with `keymap.bind`; the only binding in the app is in `src/editor/Editor.tsx`.
+- **A `shortcut` is a label, and what it names is bound.** On a menu item and on an `IconButton` it shows the keys as `keymap.label` writes them (`⌘N`, not `mod+n`). The app binds keys itself, with `keymap.bind`: the shell binds the app's (new, import, settings; D15) and `src/editor/Editor.tsx` each résumé's. A key shown and not bound is a promise the app does not keep.
 - **Icons are Lucide, one family.** An icon is an SVG in `assets/icons/` and a line in the table in `icon.tsx`; the two change together. An icon takes its color from its context through `tint-*` classes.
 - **Text is a preset from `typography.tsx`** (`Heading`, `Label`, `Caption`, and so on), so a caption is the same on every screen. The caller's `class` comes after the preset's and may override a token color.
 - **`Dialog` and `confirm()`** wrap `nsh/base`'s dialog, which owns the modal state, the focus and Escape. A question with two answers is `confirm()`; its answer is a promise.
@@ -61,6 +61,7 @@ The interface: the component kit screens are built with, the design it is styled
 - An icon-only trigger names no icon where its menu differs from its neighbors': it shows the ellipsis, and a way to start something reads as "more".
 - A second filled `primary` action shares a screen with the first.
 - A key is shown on a control and never bound: the user presses it and nothing happens.
+- A tooltip shows a key as `keymap` writes it (`mod+n`) instead of as the keyboard does (`⌘N`).
 - A control a test looks for has no `testID`.
 - A component is styled from outside: a caller's `class` that restyles it makes two screens disagree.
 - A `md:` or `lg:` class decides a layout: right in a browser, stuck at one width on the Mac.
