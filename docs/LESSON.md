@@ -32,6 +32,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 - L24 · A call into JS was interrupted after two seconds
 - L25 · Text typed by a test went in at the start of a field on a real host
 - L26 · On the macOS host in the background, a press on the header did nothing while a field had the focus
+- L27 · A photo drawn on a canvas came out twice the size it was drawn at
 - L28 · `硕士` matched alone and never with a `\b` after it
 - L29 · Parts of one line of a PDF came back apart, or in the size of the run after them
 - L30 · A page's reference was read as a number, and the page was not found
@@ -260,6 +261,14 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Cause**: not the app. The host runs its windows in the background by default, and sends a test's input to a window that is not key; while one of its text fields has the focus, that window drops a press on the header. The same steps with `--foreground`, as a user has the app, work. Which views lose their presses, and why, was not found: a small app with the same header and one input took the press.
 - **Fix**: the tests let the field go first (`leaveField` in `src/app.test.tsx`: Escape) before a press on the header, and close a dialog with as many Escapes as it takes (`escapeCloses`).
 - **Recognize it by**: a press that resolves and changes nothing, on the macOS host only, and works once Escape was pressed. Run the test with `--foreground` before looking for the cause in the app.
+
+### L27 · A photo drawn on a canvas came out twice the size it was drawn at
+
+- **Where**: `redrawn` in `src/platform/portrait.ts`, found 2026-12-05 by a probe on the macOS host; the headless suite had passed.
+- **Symptom**: a picture drawn small onto an `OffscreenCanvas` came back from `convertToBlob` with twice the width and the height it was drawn at. Nothing failed, and no test said so: the size was seen only when the image came back from a real host.
+- **Cause**: `convertToBlob` draws at the screen's pixels per point unless `scale` says otherwise, and a Retina display has two. `pdf.ts` passes a `scale` of its own and never met it. A headless test run draws no canvas (L11), so a test cannot see what a host makes of one.
+- **Fix**: `scale: 1`, with a comment saying why. What a host does with it was checked by a probe, since no test could: the app, running under `nsh test --target macos`, drew the picture and put the result in the test's `Storage`, which the test read. The probe was removed afterwards.
+- **Recognize it by**: an image exactly twice the size it was drawn at, on a Retina display only, and a size no test asserts.
 
 ### L28 · `硕士` matched alone and never with a `\b` after it
 

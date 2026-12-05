@@ -129,8 +129,8 @@ export function decodePng(bytes: Uint8Array, upTo?: number): Pixels {
   return { width, height, rgba };
 }
 
-/** A row as it was written, with its filter taken off: each byte in terms of the ones before it and above it. */
-function unfilter(data: AnyBytes, filter: number, previous: AnyBytes, back: number): AnyBytes {
+/** A row as it was written, with its filter taken off: each byte in terms of the ones before it and above it. A PDF's image rows are predicted the same way. */
+export function unfilter(data: AnyBytes, filter: number, previous: AnyBytes, back: number): AnyBytes {
   const out = new Uint8Array(data.length);
   for (let n = 0; n < data.length; n++) {
     const a = n >= back ? out[n - back] : 0;

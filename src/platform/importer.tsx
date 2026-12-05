@@ -1,7 +1,8 @@
 // How a resume comes in from other tools: a text PDF, a Word file, a
 // Markdown or plain text file, or a backup this app wrote. What is read
 // becomes a new resume, opened in the editor to be looked over; nothing
-// already there changes.
+// already there changes. A PDF's or a Word file's portrait comes with it,
+// as the resume's photo.
 import { Picker, Text, View, effect, signal } from "nsh";
 import type { PickedFile } from "nsh";
 import { DataError, coerceResume, parseBackup } from "../domain/backup";
@@ -19,6 +20,7 @@ import { tx } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { assertReadable, parseMarkdown } from "./markdown";
 import { docxToMarkdown, pdfToMarkdown } from "./office";
+import { portraitIn } from "./portrait";
 
 /** The largest file read: twenty megabytes, many times any resume. */
 const LIMIT = 20 * 1024 * 1024;
@@ -35,16 +37,21 @@ const problems: Record<DataError["problem"], { title: MessageKey; body: MessageK
 /** The kinds of file that are read, as the picker offers them. */
 const kinds = ["PDF", "DOCX", "MD / TXT", "JSON"];
 
-/** Reads a picked file into a new resume. */
+/** Reads a picked file into a new resume, its portrait with it where the file shows one. */
 export async function importDocument(file: PickedFile): Promise<Resume> {
   if (file.status !== "read" || !file.file) throw new DataError("tooLarge", file.name);
-  return importBytes(file.name, new Uint8Array(await file.file.arrayBuffer()));
+  const bytes = new Uint8Array(await file.file.arrayBuffer());
+  const resume = importBytes(file.name, bytes);
+  // A photo is drawn and read back to be kept small, which takes a moment: it comes after what the file says.
+  resume.basics.avatar = (await portraitIn(file.name, bytes)) ?? resume.basics.avatar;
+  return resume;
 }
 
 /**
  * The resume in a file's bytes, as its name says the file is written.
  * Throws a `DataError` saying what is wrong with the file when it is not
- * one a resume can be read from.
+ * one a resume can be read from. The words only: a portrait needs a canvas,
+ * so `importDocument` brings it in.
  */
 export function importBytes(name: string, bytes: Uint8Array): Resume {
   const extension = name.toLowerCase().split(".").pop() ?? "";

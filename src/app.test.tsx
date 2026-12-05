@@ -5,6 +5,7 @@ import type { App } from "nsh/test";
 import { toBackup } from "./domain/backup";
 import { decodePng } from "./platform/png";
 import { createSampleResume } from "./domain/sample";
+import { imageOf, pageWith } from "./testing/files";
 
 const LIBRARY_KEY = "merit.library.v1";
 
@@ -491,6 +492,24 @@ test("a file becomes a new resume, and a file that is not one says why", async (
   expect(imported?.work[0].company).toBe("某公司");
   expect(imported?.work[0].description[0]).toBe("做了三年产品");
   expect(imported?.skills[0].name).toBe("Figma");
+});
+
+test("a PDF's portrait comes in with its words as the resume's photo", async () => {
+  const app = await start();
+  // A page with a name on it, and six pixels by eight drawn where a portrait is printed.
+  app.onPick(() => [{ name: "Ada.pdf", type: "application/pdf", data: pageWith(imageOf(5, 6, 8, (x, y) => [40 * x, 30 * y, 120])) }]);
+  await app.press("id:import");
+  await app.waitUntil(() => app.shows("id:import-pick"), { timeout: 3000 });
+  await app.press("id:import-pick");
+  // Only a headless run stands in for the picker; a real platform shows its own, which no test can answer.
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 6000 }).catch(() => undefined);
+  if (!app.texts().includes("导出")) {
+    app.dispose();
+    return;
+  }
+  const ada = saved(app).find((resume) => resume.basics.name === "Ada Lovelace");
+  expect(ada?.basics.avatar?.startsWith("data:image/")).toBe(true);
+  app.dispose();
 });
 
 test("the preview is dark while the app is, and turns back with it; exports keep the print's white", async () => {

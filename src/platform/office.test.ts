@@ -6,9 +6,9 @@ import { createSampleResume } from "../domain/sample";
 import { installTranslations } from "../i18n";
 import { layoutResume } from "../layout/compose";
 import { Measurer } from "../layout/measure";
-import { bytesOf, deflated, pdfOf } from "../testing/files";
+import { bytesOf, deflated, imageOf, pageWith, pdfOf } from "../testing/files";
 import { parseMarkdown } from "./markdown";
-import { docxToMarkdown, pdfToMarkdown } from "./office";
+import { docxToMarkdown, pdfToMarkdown, pictureInDocx, pictureInPdf } from "./office";
 import { exportPdf } from "./pdf";
 import { zipFiles } from "./zip";
 
@@ -185,6 +185,87 @@ test("the PDF the app writes reads back as the resume it was written from", asyn
   }
 });
 
+test("the portrait of a PDF is the largest nearly square picture at the head of its first page", () => {
+  // A page with a picture for its whole background, an icon, a band, a code of two colours and a turned picture — and the portrait,
+  // drawn through a form that has a matrix and resources of its own. A second page shows a picture bigger than any of them.
+  const face = (x: number, y: number) => [40 * x, 30 * y, 120];
+  const code = (x: number, y: number) => ((x + y) % 2 ? [0, 0, 0] : [255, 255, 255]);
+  const content = deflated("q 595 0 0 842 0 0 cm /Back Do Q q 12 0 0 12 500 800 cm /Icon Do Q q 300 0 0 30 48 780 cm /Band Do Q q 90 0 0 90 460 720 cm /Code Do Q q 0 60 -80 0 480 640 cm /Side Do Q q 1 0 0 1 0 20 cm /Card Do Q");
+  const form = deflated("q 60 0 0 80 0 0 cm /Face Do Q");
+  const later = deflated("q 200 0 0 240 48 560 cm /Huge Do Q");
+  const picture = pictureInPdf(
+    pdfOf([
+      { number: 1, dict: "<< /Type /Catalog /Pages 2 0 R >>" },
+      // The first page is the first in the tree, whatever number its object has.
+      { number: 2, dict: "<< /Type /Pages /Count 2 /Kids [20 0 R 13 0 R] >>" },
+      { number: 4, dict: `<< /Length ${content.length} /Filter /FlateDecode >>`, stream: content },
+      imageOf(5, 8, 10, face),
+      imageOf(6, 2, 2, () => [200, 0, 0]),
+      imageOf(7, 4, 1, () => [0, 200, 0]),
+      imageOf(8, 3, 3, code),
+      {
+        number: 9,
+        dict: `<< /Type /XObject /Subtype /Form /BBox [0 0 60 80] /Matrix [1 0 0 1 48 700] /Resources << /XObject << /Face 12 0 R >> >> /Length ${form.length} /Filter /FlateDecode >>`,
+        stream: form,
+      },
+      { number: 10, dict: "<< /XObject << /Back 5 0 R /Icon 6 0 R /Band 7 0 R /Code 8 0 R /Card 9 0 R /Side 11 0 R >> >>" },
+      imageOf(11, 2, 2, () => [0, 0, 200]),
+      imageOf(12, 6, 8, face),
+      { number: 13, dict: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 14 0 R /Resources << /XObject << /Huge 15 0 R >> >> >>" },
+      { number: 14, dict: `<< /Length ${later.length} /Filter /FlateDecode >>`, stream: later },
+      imageOf(15, 20, 24, () => [250, 250, 250]),
+      { number: 20, dict: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources 10 0 R >>" },
+    ]),
+  );
+  // The portrait's own pixels.
+  expect(picture?.kind).toBe("pixels");
+  if (picture?.kind !== "pixels") return;
+  expect([picture.width, picture.height]).toEqual([6, 8]);
+  expect(Array.from(picture.rgba.slice(0, 4))).toEqual([0, 0, 120, 255]);
+  expect(Array.from(picture.rgba.slice((7 * 6 + 5) * 4, (7 * 6 + 5) * 4 + 4))).toEqual([200, 210, 120, 255]);
+  // A file that is no PDF, and one with nothing shown as a portrait, give none.
+  expect(pictureInPdf(bytesOf("not a PDF"))).toBeNull();
+  expect(pictureInPdf(pageWith({ number: 5, dict: "<< /Type /XObject /Subtype /Image /Width 4 /Height 3 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /JPXDecode /Length 3 >>", stream: Uint8Array.of(1, 2, 3) }))).toBeNull();
+});
+
+test("a picture's rows are read back from the ways a PDF predicts them, with its colours and its transparency", () => {
+  /** What the portrait of a page comes back as: its pixels, four bytes each; null where nothing could be read. */
+  const read = (picture: { number: number; dict: string; stream?: Uint8Array }, others: { number: number; dict: string; stream?: Uint8Array }[] = []) => {
+    const found = pictureInPdf(pageWith(picture, others));
+    return found?.kind === "pixels" ? Array.from(found.rgba) : null;
+  };
+  /** A row of a picture's pixels, three bytes each, as it comes back: four bytes each, opaque. */
+  const opaque = (row: number[]) => row.flatMap((value, at) => (at % 3 === 2 ? [value, 255] : [value]));
+  // Four pixels a row and three rows — red, gold, green, blue — each row behind PNG's "up" filter: the row's difference from the one above.
+  const row = [255, 0, 0, 255, 215, 0, 0, 128, 0, 0, 0, 255];
+  const up = new Uint8Array(39);
+  up[0] = 2;
+  up.set(row, 1);
+  for (let line = 1; line < 3; line++) up[line * 13] = 2;
+  const upData = new Uint8Array(deflateSync(up));
+  expect(read({ number: 5, dict: `<< /Type /XObject /Subtype /Image /Width 4 /Height 3 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 12 /Colors 3 /Columns 4 >> /Length ${upData.length} >>`, stream: upData })).toEqual([...opaque(row), ...opaque(row), ...opaque(row)]);
+  // Two pixels a row, two rows, three components of four bits, each sample behind the TIFF way: its difference from the one before it.
+  const tiff = deflated(Uint8Array.of(0x11, 0x11, 0x01, 0x12, 0x21, 0x01));
+  expect(
+    read({ number: 5, dict: `<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 4 /Length ${tiff.length} /Filter /FlateDecode /DecodeParms << /Predictor 2 /Colors 3 /BitsPerComponent 4 /Columns 2 >> >>`, stream: tiff }),
+  ).toEqual([17, 17, 17, 255, 34, 17, 34, 255, 17, 34, 34, 255, 34, 34, 51, 255]);
+  // Shades of gray turned around by `/Decode`.
+  expect(read({ number: 5, dict: "<< /Type /XObject /Subtype /Image /Width 3 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Decode [1 0] /Length 3 >>", stream: Uint8Array.of(0, 128, 255) })).toEqual([255, 255, 255, 255, 127, 127, 127, 255, 0, 0, 0, 255]);
+  // An index into a table of colours.
+  expect(
+    read({ number: 5, dict: "<< /Type /XObject /Subtype /Image /Width 6 /Height 1 /ColorSpace [/Indexed /DeviceRGB 2 <FF000000FF000000FF>] /BitsPerComponent 8 /Length 6 >>", stream: Uint8Array.of(0, 1, 2, 2, 1, 0) }),
+  ).toEqual([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255]);
+  // Transparency: a mask of its own, two pixels wide for a picture four wide, is stretched to it.
+  const mask = { number: 7, dict: "<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 2 >>", stream: Uint8Array.of(255, 0) };
+  const colours = imageOf(5, 4, 1, (x) => [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]][x], "/SMask 7 0 R ");
+  expect(read(colours, [mask])).toEqual([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 0, 255, 255, 0, 0]);
+  // A JPEG the file keeps whole is kept whole.
+  const jpeg = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xd9);
+  const kept = pictureInPdf(pageWith({ number: 5, dict: `<< /Type /XObject /Subtype /Image /Width 4 /Height 3 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>`, stream: jpeg }));
+  expect(kept?.kind).toBe("jpeg");
+  if (kept?.kind === "jpeg") expect(Array.from(kept.bytes)).toEqual(Array.from(jpeg));
+});
+
 test("a Word file's paragraphs come out as the Markdown a resume is read from", () => {
   // A document as Word writes it: a title, headings, a bulleted list, a table, and plain paragraphs.
   const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -226,6 +307,27 @@ test("a Word file's paragraphs come out as the Markdown a resume is read from", 
 test("a file that is not a Word file says so", () => {
   expect(() => docxToMarkdown(new TextEncoder().encode("plain text"))).toThrow();
   expect(() => docxToMarkdown(new TextEncoder().encode("PK\u0003\u0004 not a zip"))).toThrow();
+});
+
+test("the portrait of a Word file is the first picture in its document that is the size a portrait is printed in", () => {
+  // A document with an icon and a banner before its portrait, and one more picture after; each is found through the document's relationships.
+  const drawing = (id: string, across: number, down: number) => `<w:drawing><wp:inline><wp:extent cx="${across}" cy="${down}"/><a:graphic><a:blip r:embed="${id}"/></a:graphic></wp:inline></w:drawing>`;
+  // Sizes in the document's units, 12,700 to a point: 12 points, 432 by 36, 120 by 150, and 120 by 150 again.
+  const document = `<w:document xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r"><w:body><w:p><w:r>${drawing("rId9", 152400, 152400)}${drawing("rId10", 5486400, 457200)}</w:r></w:p><w:p><w:r><w:t>Grace Hopper</w:t></w:r></w:p><w:p><w:r>${drawing("rId11", 1524000, 1905000)}${drawing("rId12", 1524000, 1905000)}</w:r></w:p></w:body></w:document>`;
+  const relationships =
+    '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId9" Type="image" Target="media/icon.png"/><Relationship Id="rId10" Type="image" Target="media/banner.png"/><Relationship Id="rId11" Type="image" Target="media/grace.jpg"/><Relationship Id="rId12" Type="image" Target="/word/media/late.png"/></Relationships>';
+  const part = (name: string, type: string, text: string) => ({ name, type, bytes: bytesOf(text) });
+  const photo = "the photo's bytes, as the file holds them";
+  const file = zipFiles(
+    [part("word/document.xml", "application/xml", document), part("word/_rels/document.xml.rels", "application/xml", relationships), part("word/media/grace.jpg", "image/jpeg", photo)],
+    "grace.docx",
+  );
+  const picture = pictureInDocx(file.bytes);
+  expect(picture?.kind).toBe("jpeg");
+  if (picture?.kind === "jpeg") expect(new TextDecoder().decode(picture.bytes)).toBe(photo);
+  // A document with no picture has none to give, and a file that is no Word file neither.
+  expect(pictureInDocx(zipFiles([part("word/document.xml", "application/xml", document.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, ""))], "x.docx").bytes)).toBeNull();
+  expect(pictureInDocx(bytesOf("not a zip"))).toBeNull();
 });
 
 /** A stream far larger than any a resume holds, in a few dozen kilobytes: made to exhaust a reader's memory. */

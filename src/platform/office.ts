@@ -1,10 +1,14 @@
 // What other tools write a resume in: a Word file and a text PDF, read into
 // the Markdown the importer understands. Only the content is taken, as the
-// requirements say: not the fonts, the layout or the pages.
+// requirements say: not the fonts, the layout or the pages. The portrait is
+// content too: the picture a file shows of the person is found here, as a
+// `Picture` for `portrait.ts` to keep.
 import { inflateRawSync, inflateSync } from "zlib";
 import { DataError } from "../domain/backup";
 import { isUrl } from "../domain/resume";
 import { periodIn, sectionOfHeading } from "./markdown";
+import { unfilter } from "./png";
+import type { Pixels } from "./png";
 
 /**
  * The most a compressed stream is allowed to open out to. What a resume needs
@@ -172,6 +176,24 @@ const reference = (dict: string, key: string): number | null => {
   return found ? Number(found[1]) : null;
 };
 
+/** The object a reference names, where a list of them is written: `12 0 R` is the twelfth. */
+const firstNumber = (text: string): number => Number(/\d+/.exec(text)?.[0] ?? NaN);
+
+/** The dictionary a dictionary's `key` holds inside it: from `/Key <<` to the `>>` that closes that one, nested dictionaries and all. */
+function dictionaryIn(dict: string, key: string): string {
+  const open = new RegExp(`/${key}\\s*<<`).exec(dict);
+  if (!open) return "";
+  let depth = 1;
+  let at = open.index + open[0].length;
+  for (; at < dict.length - 1 && depth > 0; at++) {
+    if (dict.startsWith("<<", at)) {
+      depth += 1;
+      at += 1;
+    } else if (dict.startsWith(">>", at)) depth -= 1;
+  }
+  return depth === 0 ? dict.slice(open.index + open[0].length, at - 2) : "";
+}
+
 /** The objects of a PDF by the number of their object: its dictionary, and the bytes of its stream, inflated where it is compressed. */
 function pdfObjects(bytes: Uint8Array): Map<number, { dict: string; data: Uint8Array }> {
   const text = latin1(bytes);
@@ -192,7 +214,8 @@ function pdfObjects(bytes: Uint8Array): Map<number, { dict: string; data: Uint8A
     const end = body.lastIndexOf("endstream");
     const data = declared ? bytes.subarray(start, start + Number(declared[1])) : bytes.subarray(start, bodyAt + end);
     let content = data;
-    if (/\/FlateDecode/.test(dict) && !/\/ASCII85Decode|\/LZWDecode|\/DCTDecode|\/JPXDecode|\/CCITTFaxDecode|\/JBIG2Decode/.test(dict)) {
+    // A picture stays as it was written until the portrait asks for it: a page's images are more bytes than its text, and most are never looked at.
+    if (/\/FlateDecode/.test(dict) && !/\/Subtype\s*\/Image\b/.test(dict) && !/\/ASCII85Decode|\/LZWDecode|\/DCTDecode|\/JPXDecode|\/CCITTFaxDecode|\/JBIG2Decode/.test(dict)) {
       try {
         content = view(inflateSync(data, { maxOutputLength: OPENED_LIMIT }));
       } catch {
@@ -686,4 +709,474 @@ function mode(values: number[]): number | null {
   for (const value of values) counts.set(Math.round(value * 2), (counts.get(Math.round(value * 2)) ?? 0) + 1);
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
   return top ? top[0] / 2 : null;
+}
+
+/** A picture a file holds: as the bytes a decoder reads back — a JPEG or a PNG — or as its pixels, where a PDF writes it unencoded. */
+export type Picture = { kind: "jpeg" | "png"; bytes: Uint8Array } | ({ kind: "pixels" } & Pixels);
+
+type PdfObject = { dict: string; data: Uint8Array };
+type PdfObjects = Map<number, PdfObject>;
+
+/** An image a page draws, and where: its place in the page's points, from its lower corner. */
+interface Placement {
+  object: PdfObject;
+  left: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+/** The portrait a PDF shows, as a picture: the one its first page prints for the person. Null where there is none, or none that can be read. */
+export function pictureInPdf(bytes: Uint8Array): Picture | null {
+  let objects: PdfObjects;
+  try {
+    objects = pdfObjects(bytes);
+  } catch {
+    return null;
+  }
+  const page = firstPage(objects);
+  if (!page) return null;
+  const box = pageBox(page, objects);
+  const images: Placement[] = [];
+  try {
+    imagesIn(contentOf(page, objects), resourcesOf(page.dict, objects), objects, images);
+  } catch {
+    return null;
+  }
+  // The size a portrait is printed in — an icon is smaller, a background or a band is wider — nearly square, and at the head of the page.
+  const printed = images
+    .filter((image) => {
+      const ratio = image.width / image.height;
+      return (
+        Math.min(image.width, image.height) >= 40 &&
+        image.width <= box.width * 0.4 &&
+        image.height <= box.height * 0.5 &&
+        ratio >= 0.5 &&
+        ratio <= 1.6 &&
+        box.y + box.height - (image.bottom + image.height) <= box.height * 0.45 &&
+        image.left >= box.x - 1 &&
+        image.left + image.width <= box.x + box.width + 1
+      );
+    })
+    .sort((a, b) => b.width * b.height - a.width * a.height);
+  for (const image of printed) {
+    // A JPEG the file keeps whole is kept as it is: whatever shows the resume's page decodes it there.
+    if (/\/Filter\s*\/DCTDecode\b/.test(image.object.dict)) return { kind: "jpeg", bytes: image.object.data };
+    const pixels = pixelsOf(image.object, objects);
+    // One colour or two make a code, a mark or a monogram, not a face; a portrait may be a flat drawing, so no more is asked of it.
+    if (pixels && coloursIn(pixels) >= 3) return { kind: "pixels", ...pixels };
+  }
+  return null;
+}
+
+/** The first page of a PDF, as its pages tree orders them; the first page object by number where the tree cannot be walked. */
+function firstPage(objects: PdfObjects): PdfObject | undefined {
+  const seen = new Set<number>();
+  const walk = (dict: string): PdfObject | undefined => {
+    for (const kid of bracketed(dict, "Kids").match(/\d+\s+\d+\s+R/g) ?? []) {
+      const number = firstNumber(kid);
+      if (seen.has(number)) continue;
+      seen.add(number);
+      const object = objects.get(number);
+      // `Page`, not `Pages`: the latter is a branch.
+      if (!object) continue;
+      if (/\/Type\s*\/Page\b/.test(object.dict)) return object;
+      if (/\/Type\s*\/Pages\b/.test(object.dict)) {
+        const found = walk(object.dict);
+        if (found) return found;
+      }
+    }
+    return undefined;
+  };
+  for (const root of objects.values()) {
+    if (!/\/Type\s*\/Pages\b/.test(root.dict) || /\/Parent\b/.test(root.dict)) continue;
+    const found = walk(root.dict);
+    if (found) return found;
+  }
+  return [...objects.entries()].sort((a, b) => a[0] - b[0]).find(([, object]) => /\/Type\s*\/Page\b/.test(object.dict))?.[1];
+}
+
+/** A page's box: its width and height, and where its lower corner sits, as the page or its ancestors say. */
+function pageBox(page: PdfObject, objects: PdfObjects): { x: number; y: number; width: number; height: number } {
+  let dict = page.dict;
+  for (let depth = 0; depth < 16; depth++) {
+    const box = bracketed(dict, "MediaBox").match(/-?[\d.]+/g)?.map(Number);
+    if (box && box.length === 4 && box.every(Number.isFinite)) return { x: box[0], y: box[1], width: Math.abs(box[2] - box[0]), height: Math.abs(box[3] - box[1]) };
+    const parent = reference(dict, "Parent");
+    const up = parent !== null ? objects.get(parent) : undefined;
+    if (!up) break;
+    dict = up.dict;
+  }
+  // An A4 page, where nothing says.
+  return { x: 0, y: 0, width: 595.28, height: 841.89 };
+}
+
+/** A page's content streams as text, in the order the page draws them. */
+function contentOf(page: PdfObject, objects: PdfObjects): string[] {
+  const list = bracketed(page.dict, "Contents").match(/\d+\s+\d+\s+R/g) ?? [];
+  const numbers = list.length > 0 ? list.map(firstNumber) : [reference(page.dict, "Contents") ?? -1];
+  return numbers.map((number) => latin1(objects.get(number)?.data ?? new Uint8Array()));
+}
+
+/** The resources a page or a form draws with: the dictionary inside its own, or the one it names. */
+function resourcesOf(dict: string, objects: PdfObjects): string {
+  const inner = dictionaryIn(dict, "Resources");
+  if (inner) return inner;
+  const named = reference(dict, "Resources");
+  return named !== null ? (objects.get(named)?.dict ?? "") : "";
+}
+
+/** The XObject a resource dictionary names as `name`, by the number of its object. */
+function xobject(resources: string, name: string, objects: PdfObjects): [number, PdfObject] | undefined {
+  const named = reference(resources, "XObject");
+  const dict = dictionaryIn(resources, "XObject") || (named !== null ? (objects.get(named)?.dict ?? "") : "");
+  const number = new RegExp(`/${name}\\s+(\\d+)\\s+\\d+\\s+R`).exec(dict)?.[1];
+  const object = number !== undefined ? objects.get(Number(number)) : undefined;
+  return object ? [Number(number), object] : undefined;
+}
+
+/** The words of a content stream: strings, names and numbers whole; operators as words; what only opens or closes. */
+const CONTENT_TOKEN = /\((?:[^()\\]|\\.)*\)|<[\dA-Fa-f\s]*>|<<|>>|\/[^\s<>\[\]()\/]+|[-+]?(?:\d+\.?\d*|\.\d+)|[A-Za-z'"*][\w'"*]*|\[|\]|\{|\}/g;
+
+/** Two matrices as one, the first applied before the second, as a form's matrix and the one in force at `Do` are. */
+function composed(first: number[], second: number[]): number[] {
+  const [a, b, c, d, e, f] = first;
+  const [g, h, i, j, k, l] = second;
+  return [a * g + b * i, a * h + b * j, c * g + d * i, c * h + d * j, e * g + f * i + k, e * h + f * j + l];
+}
+
+/** Where a matrix puts the unit square an image is drawn in: its lower corner and its sides, or nothing where the image is turned or sheared, as a portrait is not printed. */
+function placed(matrix: number[]): Pick<Placement, "left" | "bottom" | "width" | "height"> | null {
+  const [a, b, c, d, e, f] = matrix;
+  // Upright: its sides run along the page's, forward or mirrored.
+  const size = Math.max(1, Math.abs(a), Math.abs(d));
+  if (Math.abs(b) > 1e-6 * size || Math.abs(c) > 1e-6 * size) return null;
+  return { left: Math.min(e, a + e), bottom: Math.min(f, d + f), width: Math.abs(a), height: Math.abs(d) };
+}
+
+/** Every image a page's content draws — directly, or through the forms it draws — and where, following the stream's transforms. */
+function imagesIn(streams: string[], resources: string, objects: PdfObjects, into: Placement[], matrix = [1, 0, 0, 1, 0, 0], depth = 0, seen = new Set<number>()): void {
+  if (depth > 8) return;
+  const stack: number[][] = [];
+  let current = matrix;
+  /** An XObject by name: an image is placed; a form is walked in its own matrix and with its own resources. */
+  const drawn = (name: string) => {
+    const found = xobject(resources, name, objects);
+    if (!found || seen.has(found[0])) return;
+    seen.add(found[0]);
+    const [, object] = found;
+    if (/\/Subtype\s*\/Image\b/.test(object.dict)) {
+      const place = placed(current);
+      if (place) into.push({ object, ...place });
+    } else if (/\/Subtype\s*\/Form\b/.test(object.dict)) {
+      const numbers = bracketed(object.dict, "Matrix").match(/-?[\d.]+/g)?.map(Number) ?? [];
+      imagesIn([latin1(object.data)], resourcesOf(object.dict, objects) || resources, objects, into, composed(numbers.length === 6 ? numbers : [1, 0, 0, 1, 0, 0], current), depth + 1, seen);
+    }
+  };
+  for (const stream of streams) {
+    // An inline image carries whatever bytes: it is passed over whole.
+    const operands: string[] = [];
+    for (const token of stream.replace(/\bBI\b[\s\S]*?\bEI\b/g, " ").match(CONTENT_TOKEN) ?? []) {
+      if (/^[A-Za-z'"*]/.test(token)) {
+        if (token === "q") stack.push(current);
+        else if (token === "Q") current = stack.pop() ?? current;
+        else if (token === "cm" && operands.length >= 6) current = composed(operands.slice(-6).map(Number), current);
+        else if (token === "Do" && operands[operands.length - 1]?.startsWith("/")) drawn(operands[operands.length - 1].slice(1));
+        operands.length = 0;
+      } else if (/^[-+.]?\d/.test(token) || token.startsWith("/")) operands.push(token);
+      else operands.length = 0;
+    }
+  }
+}
+
+/** The pixels of an image XObject, four bytes each; null where it is written in a way that is not read here, or is too large to be a portrait. */
+function pixelsOf(object: PdfObject, objects: PdfObjects): Pixels | null {
+  const dict = object.dict;
+  const width = Number(/\/Width\s+(\d+)/.exec(dict)?.[1] ?? 0);
+  const height = Number(/\/Height\s+(\d+)/.exec(dict)?.[1] ?? 0);
+  const bits = Number(/\/BitsPerComponent\s+(\d+)/.exec(dict)?.[1] ?? 8);
+  if (!width || !height || width * height > 4_000_000 || ![1, 2, 4, 8, 16].includes(bits) || /\/ImageMask\s+true/.test(dict)) return null;
+  const colour = colourOf(dict, objects);
+  const data = decoded(object, objects);
+  if (!colour || !data) return null;
+  const components = colour.palette ? 1 : colour.components;
+  const stride = Math.ceil((width * components * bits) / 8);
+  if (data.length < stride * height) return null;
+  const mask = 1 << bits;
+  /** The `component`th sample of a pixel of a row, in its row's bits. */
+  const sample = (row: Uint8Array, column: number, component: number): number => {
+    if (bits === 8) return row[column * components + component];
+    if (bits === 16) return row[(column * components + component) * 2];
+    const offset = column * components * bits + component * bits;
+    return (row[offset >> 3] >> (8 - bits - (offset & 7))) & (mask - 1);
+  };
+  // `/Decode` that runs each component from 1 to 0 turns every sample around.
+  const decode = bracketed(dict, "Decode").match(/-?[\d.]+/g)?.map(Number) ?? [];
+  const flipped = !colour.palette && decode.length === components * 2 && decode.every((value, at) => value === (at % 2 === 0 ? 1 : 0));
+  const full = bits === 16 ? 255 : mask - 1;
+  const toByte = (value: number) => (bits === 16 || bits === 8 ? value : Math.round((value * 255) / full));
+  const rgba = new Uint8Array(width * height * 4);
+  const values = new Array<number>(components);
+  for (let line = 0; line < height; line++) {
+    const row = data.subarray(line * stride, (line + 1) * stride);
+    for (let column = 0; column < width; column++) {
+      const at = (line * width + column) * 4;
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      if (colour.palette) {
+        const index = Math.min(sample(row, column, 0), colour.palette.length / 3 - 1);
+        red = colour.palette[index * 3];
+        green = colour.palette[index * 3 + 1];
+        blue = colour.palette[index * 3 + 2];
+      } else {
+        for (let component = 0; component < components; component++) {
+          const value = sample(row, column, component);
+          values[component] = toByte(flipped ? full - value : value);
+        }
+        if (components === 1) red = green = blue = values[0];
+        else if (components === 3) {
+          red = values[0];
+          green = values[1];
+          blue = values[2];
+        } else {
+          // Four inks, said the plain way: what they leave uncovered.
+          red = 255 - Math.min(255, values[0] + values[3]);
+          green = 255 - Math.min(255, values[1] + values[3]);
+          blue = 255 - Math.min(255, values[2] + values[3]);
+        }
+      }
+      rgba[at] = red;
+      rgba[at + 1] = green;
+      rgba[at + 2] = blue;
+      rgba[at + 3] = 255;
+    }
+  }
+  // Transparency: a gray image of its own, read beside this one and stretched or shrunk to it.
+  const soft = reference(dict, "SMask");
+  const shade = soft !== null ? objects.get(soft) : undefined;
+  const cover = shade ? pixelsOf(shade, objects) : null;
+  if (cover) {
+    for (let line = 0; line < height; line++) {
+      for (let column = 0; column < width; column++) {
+        const over = (Math.min(cover.height - 1, Math.floor((line * cover.height) / height)) * cover.width + Math.min(cover.width - 1, Math.floor((column * cover.width) / width))) * 4;
+        rgba[(line * width + column) * 4 + 3] = cover.rgba[over];
+      }
+    }
+  }
+  return { width, height, rgba };
+}
+
+/** A colour space as a picture's reader needs it: how many components a pixel has, and — where they are an index — the colours they stand for. */
+function colourOf(dict: string, objects: PdfObjects): { components: number; palette: Uint8Array | null } | null {
+  const inner = bracketed(dict, "ColorSpace");
+  const tokens = (inner || /\/ColorSpace\s*(\/[\w+-]+)/.exec(dict)?.[1] || "").match(/\/[\w+.-]+|\[[^\]]*\]|\d+\s+\d+\s+R|-?\d+(?:\.\d+)?|<[^>]*>|\((?:[^()\\]|\\.)*\)/g) ?? [];
+  /** How many components a colour space of a pixel has; null for one that is not read here. */
+  const base = (space: string): number | null =>
+    /^\/(?:DeviceRGB|CalRGB)$/.test(space) ? 3 : /^\/(?:DeviceGray|CalGray)$/.test(space) ? 1 : /^\/DeviceCMYK$/.test(space) ? 4 : null;
+  if (tokens[0] === "/Indexed") {
+    // An index into a table of colours: `hival` is the last one the table holds.
+    const of = base(tokens[1] ?? "");
+    const lookup = tokens[3];
+    if (!of || !lookup) return null;
+    const number = /^\d+\s+\d+\s+R$/.test(lookup) ? Number(lookup) : null;
+    const stream = number !== null ? objects.get(number) : undefined;
+    const table = lookup.startsWith("<") ? hex(lookup.slice(1, -1)) : lookup.startsWith("(") ? literal(lookup.slice(1, -1)) : stream ? Array.from(decoded(stream, objects) ?? new Uint8Array()) : [];
+    const entries = Math.min(Number(tokens[2]), table.length / of - 1);
+    if (!(entries >= 0)) return null;
+    const palette = new Uint8Array((entries + 1) * 3);
+    for (let at = 0; at <= entries; at++) {
+      if (of === 1) palette.set([table[at * of], table[at * of], table[at * of]], at * 3);
+      else if (of === 3) palette.set(table.slice(at * of, at * of + 3), at * 3);
+      else palette.set([255 - Math.min(255, table[at * 4] + table[at * 4 + 3]), 255 - Math.min(255, table[at * 4 + 1] + table[at * 4 + 3]), 255 - Math.min(255, table[at * 4 + 2] + table[at * 4 + 3])], at * 3);
+    }
+    return { components: 1, palette };
+  }
+  if (tokens[0] === "/ICCBased" || /^\[\/ICCBased\s+\d+\s+\d+\s+R\]$/.test(tokens[0] ?? "")) {
+    // A profile says only how many components it has, as far as a picture is read here.
+    const profile = objects.get(reference(tokens[0] ?? "", "") ?? -1);
+    const count = Number(/\/N\s+(\d+)/.exec(profile?.dict ?? "")?.[1] ?? 0);
+    return count === 1 || count === 3 || count === 4 ? { components: count, palette: null } : null;
+  }
+  const count = base(tokens[0] ?? "");
+  return count ? { components: count, palette: null } : null;
+}
+
+/** An image's stream with its filters taken off, each as the dictionary lists it; null for a filter that is not read here. */
+function decoded(object: PdfObject, objects: PdfObjects): Uint8Array | null {
+  const dict = object.dict;
+  const list = bracketed(dict, "Filter");
+  const one = /\/Filter\s*\/(\w+)/.exec(dict)?.[1];
+  const names = list ? (list.match(/\/\w+/g) ?? []).map((name) => name.slice(1)) : one ? [one] : [];
+  if (names.length === 0) return object.data;
+  const array = bracketed(dict, "DecodeParms") || bracketed(dict, "DP");
+  const single = dictionaryIn(dict, "DecodeParms") || dictionaryIn(dict, "DP");
+  const params = array ? (array.match(/<<[^<>]*>>/g) ?? []) : single ? [`<<${single}>>`] : [];
+  let data: Uint8Array | null = object.data;
+  for (const [at, name] of names.entries()) if (data) data = unfilters(data, name, params[at] ?? "", objects);
+  return data;
+}
+
+/** One filter taken off: a compressed stream opened, a code read back. The others keep a picture whole in a way only its own decoder opens. */
+function unfilters(data: Uint8Array, name: string, params: string, objects: PdfObjects): Uint8Array | null {
+  if (name === "FlateDecode") {
+    let plain: Uint8Array;
+    try {
+      plain = view(inflateSync(data, { maxOutputLength: OPENED_LIMIT }));
+    } catch {
+      // A line break or two the length did not count.
+      let trimmed = data;
+      while (trimmed.length > 0 && (trimmed[trimmed.length - 1] === 10 || trimmed[trimmed.length - 1] === 13)) trimmed = trimmed.subarray(0, trimmed.length - 1);
+      try {
+        plain = view(inflateSync(trimmed, { maxOutputLength: OPENED_LIMIT }));
+      } catch {
+        return null;
+      }
+    }
+    return unpredict(plain, params);
+  }
+  if (name === "ASCII85Decode") return ascii85(data);
+  if (name === "RunLengthDecode") return runLength(data);
+  // JPEG, JPEG 2000, a fax, JBIG2 — and LZW, which is not read here.
+  return null;
+}
+
+/** A stream's rows as they were before its encoder predicted each byte from the ones before it: the PNG filters, or the simpler TIFF one. */
+function unpredict(data: Uint8Array, params: string): Uint8Array | null {
+  const predictor = Number(/\/Predictor\s+(\d+)/.exec(params)?.[1] ?? 1);
+  if (predictor <= 1) return data;
+  const colours = Number(/\/Colors\s+(\d+)/.exec(params)?.[1] ?? 1);
+  const bits = Number(/\/BitsPerComponent\s+(\d+)/.exec(params)?.[1] ?? 8);
+  const columns = Number(/\/Columns\s+(\d+)/.exec(params)?.[1] ?? 1);
+  const stride = Math.ceil((columns * colours * bits) / 8);
+  if (stride <= 0) return null;
+  if (predictor >= 10) {
+    // A PNG's rows, each behind its filter byte.
+    const back = Math.max(1, (colours * bits) >> 3);
+    const rows = Math.floor(data.length / (stride + 1));
+    const out = new Uint8Array(rows * stride);
+    let previous: Uint8Array<ArrayBufferLike> = new Uint8Array(stride);
+    for (let row = 0; row < rows; row++) {
+      const line = unfilter(data.subarray(row * (stride + 1) + 1, row * (stride + 1) + 1 + stride), data[row * (stride + 1)], previous, back);
+      out.set(line, row * stride);
+      previous = line;
+    }
+    return out;
+  }
+  // The TIFF way: each sample is the sum of the sample of its component before it in the row.
+  const out = new Uint8Array(data.length);
+  const slots = 8 / bits;
+  const top = (1 << bits) - 1;
+  for (let base = 0; base < data.length; base += stride) {
+    const sums = new Array<number>(colours).fill(0);
+    let written = 0;
+    for (let at = 0; at < stride && written < columns * colours; at++) {
+      let byte = data[base + at];
+      for (let slot = 0; slot < slots && written < columns * colours; slot++) {
+        const shift = 8 - bits * (slot + 1);
+        sums[written % colours] = (sums[written % colours] + ((byte >> shift) & top)) & top;
+        byte = (byte & ~(top << shift)) | (sums[written % colours] << shift);
+        written += 1;
+      }
+      out[base + at] = byte;
+    }
+  }
+  return out;
+}
+
+/** ASCII85 as bytes: five characters make four, `z` an empty four, from `<~` to `~>`. */
+function ascii85(data: Uint8Array): Uint8Array {
+  const out: number[] = [];
+  const take = (group: number[]) => {
+    let value = 0;
+    for (const digit of [...group, 84, 84, 84, 84].slice(0, 5)) value = value * 85 + digit;
+    for (let at = 3; at >= 5 - group.length; at--) out.push(Math.floor(value / 2 ** (at * 8)) & 255);
+  };
+  let group: number[] = [];
+  for (const char of data) {
+    if (char === 126) break;
+    if (char === 122 && group.length === 0) {
+      out.push(0, 0, 0, 0);
+      continue;
+    }
+    if (char < 33 || char > 117) continue;
+    group.push(char - 33);
+    if (group.length === 5) {
+      take(group);
+      group = [];
+    }
+  }
+  if (group.length > 1) take(group);
+  return Uint8Array.from(out);
+}
+
+/** A stream of runs as bytes: a length, then as many bytes once or one byte again. */
+function runLength(data: Uint8Array): Uint8Array | null {
+  const out: number[] = [];
+  for (let at = 0; at < data.length && out.length <= OPENED_LIMIT; ) {
+    const length = data[at++];
+    if (length === 128) break;
+    if (length < 128) {
+      out.push(...data.subarray(at, at + length + 1));
+      at += length + 1;
+    } else {
+      const byte = data[at++];
+      for (let time = 0; time < 257 - length; time++) out.push(byte);
+    }
+  }
+  return out.length <= OPENED_LIMIT ? Uint8Array.from(out) : null;
+}
+
+/** How many colours a picture holds, counted roughly and capped: a code or a monogram has one or two, and most faces many more. */
+function coloursIn(pixels: Pixels): number {
+  const seen = new Set<number>();
+  const step = Math.max(1, Math.round(Math.sqrt((pixels.width * pixels.height) / 4096)));
+  for (let line = 0; line < pixels.height; line += step) {
+    for (let column = 0; column < pixels.width; column += step) {
+      const at = (line * pixels.width + column) * 4;
+      seen.add(((pixels.rgba[at] & 0xe0) << 16) | ((pixels.rgba[at + 1] & 0xe0) << 8) | (pixels.rgba[at + 2] & 0xe0));
+      if (seen.size >= 3) return seen.size;
+    }
+  }
+  return seen.size;
+}
+
+/** Where a relationship of a Word document leads: the target of the one a picture names by its id. */
+function relationship(links: string, id: string): string | null {
+  for (const tag of links.match(/<Relationship\b[^>]*>/g) ?? []) {
+    if (!new RegExp(`\\bId="${id}"`).test(tag)) continue;
+    const target = unescapeXml(/\bTarget="([^"]*)"/.exec(tag)?.[1] ?? "");
+    return target || null;
+  }
+  return null;
+}
+
+/** The portrait a Word file shows: the first picture in its document that is the size a portrait is printed in, as the file holds it. Null where there is none. */
+export function pictureInDocx(bytes: Uint8Array): Picture | null {
+  let entries: Map<string, Uint8Array>;
+  try {
+    entries = readZip(bytes);
+  } catch {
+    return null;
+  }
+  const document = entries.get("word/document.xml");
+  const relations = entries.get("word/_rels/document.xml.rels");
+  if (!document || !relations) return null;
+  const links = new TextDecoder().decode(relations);
+  for (const drawing of new TextDecoder().decode(document).match(/<w:drawing>[\s\S]*?<\/w:drawing>/g) ?? []) {
+    // A picture's size comes in the document's units, 12,700 to a point.
+    const extent = /<(?:\w+:)?extent\b[^>]*>/.exec(drawing)?.[0] ?? "";
+    const across = Number(/\bcx="(\d+)"/.exec(extent)?.[1] ?? 0) / 12700;
+    const down = Number(/\bcy="(\d+)"/.exec(extent)?.[1] ?? 0) / 12700;
+    const ratio = across / down;
+    const id = /\bembed="([^"]+)"/.exec(drawing)?.[1];
+    const target = id ? relationship(links, id) : null;
+    // A part is named from the document's own folder, or from the file's root with a slash, or a folder up.
+    const part = target ? (target.startsWith("/") ? target.slice(1) : target.startsWith("../") ? target.slice(3) : `word/${target}`) : "";
+    const kind = /^\.?jpe?g$/.test(part.slice(part.lastIndexOf("."))) ? "jpeg" : part.endsWith(".png") ? "png" : null;
+    const held = kind ? entries.get(part) : undefined;
+    if (!kind || !held || Math.min(across, down) < 40 || Math.max(across, down) > 400 || ratio < 0.5 || ratio > 1.6) continue;
+    return { kind, bytes: held };
+  }
+  return null;
 }

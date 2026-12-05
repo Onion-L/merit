@@ -22,6 +22,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - D14 · The header is one row
 - D15 · The keys a menu shows are bound: the shell's for the app, the editor's for a résumé
 - D16 · A Markdown export is written in the résumé's own language
+- D17 · A file's portrait becomes the résumé's photo
 
 ## When to add
 
@@ -199,3 +200,13 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Why**: REQ-01, the interface's language does not touch the résumé's text. A Markdown export is the résumé's content for other tools (REQ-16), and what goes out is what was on screen.
 - **Alternatives**: the app's language (set aside: the file then depends on who exports it rather than on what it holds). No language, the titles left to the importer to guess (set aside: the app knows, and should say).
 - **Consequences**: two exports of one résumé are the same file, whoever makes them. The importer reads the titles in both languages, so the way back in is unchanged.
+
+### D17 · A file's portrait becomes the résumé's photo
+
+- **Status**: active.
+- **When**: 2026-12-05. Recorded the same day.
+- **Context**: The import took the words of a file and nothing else, as REQ-13 asks ("only the content"). The photo is a field of the résumé, so every résumé printed with a portrait came in without one; the user saw it as a bug — a PDF's picture was not shown after the import — and had to pick the photo again. The picture is in the file: a PDF holds it as an image XObject on the first page, a Word file as a part of its archive.
+- **Decision**: an import from a PDF or a Word file brings the portrait in as the résumé's photo. It is the picture the first page prints the size a portrait is printed in — in a Word file, the first such picture in the document — and it is kept as the picker keeps a photo (`Picker.pickImages({ maxDimension: 320, quality: 0.85 })` in `src/editor/FieldsPanel.tsx`): its longest side at 320 px, as a data URL. A portrait that is not there, or that cannot be read, is left out, and the words are imported as before.
+- **Why**: The portrait is content as the name is. REQ-13 keeps out the fonts, the layout and the pages, and a photo is none of them: a résumé that came in without its photo was not the résumé that was sent. It is kept small because the library holds every photo it imports, in its storage and in every backup, and a page shows a portrait at a few dozen points.
+- **Alternatives**: The words only, as before (set aside: the loss the user reported). The file's picture whole, whatever its size (set aside: a photo from a phone is megabytes, held for every imported résumé). The first picture in the file, whatever its size (set aside: a logo, an icon or a company's mark comes first in many a résumé; the size a portrait is printed in tells them apart). Asking whether to bring it in (set aside: D8 already makes an import a new résumé that changes no other, and a wrong photo is replaced in the editor as any photo is).
+- **Consequences**: A résumé imported from a PDF or a Word file has a photo where the file has a portrait; Markdown and JSON import as before. A portrait printed wider than 40 % of the page or below the upper 45 % of it, a picture of one or two colours, a JPEG 2000, a fax or an LZW stream is not brought in, and nothing says so: the photo is empty, to be picked by hand. How a file's own JPEG or PNG is kept depends on the host (`portrait.ts`): where a canvas draws, it is drawn small and the smaller of that and the file's bytes is kept; where none draws, as in a headless test run, the file's bytes are kept when small enough and nothing otherwise.
