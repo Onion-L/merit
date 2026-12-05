@@ -4,6 +4,7 @@
 // language is shown besides the messages themselves.
 import { addTranslations, setLocale, t } from "nsh/i18n";
 import { localeSettings } from "nsh";
+import type { ModuleKey, TemplateId } from "../domain/resume";
 import { en } from "./en";
 import { zh } from "./zh-CN";
 import type { MessageKey } from "./zh-CN";
@@ -13,7 +14,6 @@ export type { MessageKey } from "./zh-CN";
 
 /** The languages the app is written in. Chinese in any of its variants reads the Simplified Chinese messages. */
 export type UiLanguage = "zh" | "en";
-export const languages: readonly UiLanguage[] = ["zh", "en"];
 
 /** Gives NSH the app's messages. Call once, before the first frame. */
 export function installTranslations() {
@@ -35,55 +35,44 @@ export function txIn(language: UiLanguage, key: MessageKey, values?: Record<stri
   return t(key, { ...values, locale: language });
 }
 
-/** The name of a section of the resume. */
-export function moduleTitle(module: string): string {
-  const keys = {
-    basics: "module.basics",
-    summary: "module.summary",
-    work: "module.work",
-    education: "module.education",
-    projects: "module.projects",
-    skills: "module.skills",
-    certificates: "module.certificates",
-    languages: "module.languages",
-  } as const;
-  return module in keys ? tx(keys[module as keyof typeof keys]) : module;
-}
+/** The message that names each section of the resume. */
+const moduleKeys = {
+  basics: "module.basics",
+  summary: "module.summary",
+  work: "module.work",
+  education: "module.education",
+  projects: "module.projects",
+  skills: "module.skills",
+  certificates: "module.certificates",
+  languages: "module.languages",
+} as const satisfies Record<ModuleKey, MessageKey>;
 
-/** The name of a section of the resume, in the resume's own language. */
+/** The name of a section of the resume, in the resume's own language. A name that is no section comes back as it went in. */
 export function moduleTitleIn(language: UiLanguage, module: string): string {
-  const keys = {
-    basics: "module.basics",
-    summary: "module.summary",
-    work: "module.work",
-    education: "module.education",
-    projects: "module.projects",
-    skills: "module.skills",
-    certificates: "module.certificates",
-    languages: "module.languages",
-  } as const;
-  return module in keys ? txIn(language, keys[module as keyof typeof keys]) : module;
+  const key = moduleKeys[module as ModuleKey];
+  return key ? txIn(language, key) : module;
 }
 
-const templateMessages = {
+/** The messages that name each template and say what makes it its own. A template is not done until it has both. */
+const templateMessages: Record<TemplateId, { name: MessageKey; description: MessageKey }> = {
   classic: { name: "template.classic.name", description: "template.classic.description" },
   serif: { name: "template.serif.name", description: "template.serif.description" },
   twocolumn: { name: "template.twocolumn.name", description: "template.twocolumn.description" },
   swiss: { name: "template.swiss.name", description: "template.swiss.description" },
   minimal: { name: "template.minimal.name", description: "template.minimal.description" },
   timeline: { name: "template.timeline.name", description: "template.timeline.description" },
-} as const;
+};
 
 /** A template's name in the language the app shows. */
 export function templateName(template: string): string {
-  const key = templateMessages[template as keyof typeof templateMessages];
-  return key ? tx(key.name) : template;
+  const messages = templateMessages[template as TemplateId];
+  return messages ? tx(messages.name) : template;
 }
 
-/** What makes the template its own. */
+/** What makes the template its own, in the language the app shows. */
 export function templateDescription(template: string): string {
-  const key = templateMessages[template as keyof typeof templateMessages];
-  return key ? tx(key.description) : "";
+  const messages = templateMessages[template as TemplateId];
+  return messages ? tx(messages.description) : "";
 }
 
 /** The language of the user's device: Chinese for any Chinese variant, else English. */
@@ -94,7 +83,7 @@ export function deviceLanguage(): UiLanguage {
 
 const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** A day as the list shows it: without the year when it is this year's. */
+/** A day as the list shows it, in `language`: without the year when it is this year's. */
 export function formatDay(timestamp: number, language: UiLanguage, now = Date.now()): string {
   const date = new Date(timestamp);
   const day = date.getDate();
@@ -106,16 +95,16 @@ export function formatDay(timestamp: number, language: UiLanguage, now = Date.no
   return year === new Date(now).getFullYear() ? `${monthNames[month - 1]} ${day}` : `${monthNames[month - 1]} ${day}, ${year}`;
 }
 
-/** When `timestamp` was, as a person would say it: just now, minutes, hours, a day, a date. */
+/** When `timestamp` was, as a person would say it in `language`: just now, minutes, hours, a day, a date. */
 export function relativeTime(timestamp: number, language: UiLanguage, now = Date.now()): string {
   const elapsed = Math.max(0, now - timestamp);
   const minutes = Math.floor(elapsed / 60_000);
-  if (minutes < 1) return tx("time.justNow");
-  if (minutes < 60) return tx("time.minutesAgo", { count: minutes });
+  if (minutes < 1) return txIn(language, "time.justNow");
+  if (minutes < 60) return txIn(language, "time.minutesAgo", { count: minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return tx("time.hoursAgo", { count: hours });
+  if (hours < 24) return txIn(language, "time.hoursAgo", { count: hours });
   const days = Math.floor(hours / 24);
-  if (days === 1) return tx("time.yesterday");
-  if (days < 7) return tx("time.daysAgo", { count: days });
+  if (days === 1) return txIn(language, "time.yesterday");
+  if (days < 7) return txIn(language, "time.daysAgo", { count: days });
   return formatDay(timestamp, language, now);
 }

@@ -1,18 +1,11 @@
 // Controls of the app's panels, and the rows that name them. Each wraps the
-// `nsh/base` element that owns its behavior (press, keyboard, focus, the
-// popup of a select); the look is the app's, from tokens.
-import { Button as BaseButton, Input, Select, Switch } from "nsh/base";
-import type { InputProps } from "nsh/base";
+// `nsh/base` element that owns its behavior (press, keyboard, focus); the
+// look is the app's, from tokens.
+import { Button as BaseButton, Input, Switch } from "nsh/base";
 import { Text, View } from "nsh";
 import type { JSX } from "nsh";
 import { isMonth } from "../domain/resume";
-import { Icon } from "./icon";
 import { feedback } from "./motion";
-import { TextField } from "./misc";
-import type { TextFieldProps } from "./misc";
-
-export type { TextFieldProps };
-export { TextField };
 
 /** The box a control in a panel sits in. */
 const control = "flex-1 flex-row items-center rounded-[7px] border bg-surface";
@@ -52,85 +45,6 @@ export function FieldControl(props: {
 export interface Option {
   value: string;
   label: string;
-  disabled?: boolean;
-}
-
-const popup = "rounded-lg border border-border bg-surface p-1 shadow-menu transition-all duration-150";
-const popupStart = "scale-95 opacity-0";
-const item = "h-7 flex-row items-center rounded-md px-2 text-xs text-foreground focus:bg-accent active:bg-accent/70 disabled:opacity-40";
-
-/** A field that holds one of a few values. Its list opens under it, as wide as it. */
-export function SelectField(props: {
-  value: string;
-  items: readonly Option[];
-  onChange: (value: string) => void;
-  /** What screen readers call the choice. */
-  accessibilityLabel: string;
-  /** Something before the label in the field, such as the font's own name set in itself. */
-  leading?: JSX.Element;
-  invalid?: boolean;
-  class?: string;
-  testID?: string;
-}) {
-  const title = props.items.find((item) => item.value === props.value)?.label ?? props.value;
-  return (
-    <Select
-      items={props.items.map((item) => ({ value: item.value, title: item.label, disabled: item.disabled ?? false }))}
-      value={props.value}
-      onChange={(e) => props.onChange(e.value ?? "")}
-      accessibilityLabel={props.accessibilityLabel}
-      placement="bottom"
-      align="start"
-      offset={4}
-      cover={false}
-      popupClass={popup}
-      popupStartingClass={popupStart}
-      popupEndingClass={popupStart}
-      itemClass={item}
-      testID={props.testID}
-      trigger={
-        <View class={`h-7 flex-1 flex-row items-center gap-2 rounded-[7px] border bg-surface pl-2 pr-1.5 transition-colors duration-150 ${controlBorder(props.invalid)}`} testID={props.testID ? `${props.testID}-trigger` : undefined}>
-          {props.leading}
-          <Text class="flex-1 truncate text-xs text-foreground">{title}</Text>
-          <Icon name="chevrons-up-down" size={11} class="tint-muted-foreground" />
-        </View>
-      }
-    />
-  );
-}
-
-/** A number the user steps through, between `min` and `max`. */
-export function NumberField(props: {
-  value: number;
-  onChange: (value: number) => void;
-  min: number;
-  max: number;
-  step: number;
-  /** How many decimals the number shows (0). */
-  digits?: number;
-  /** A unit after the number, such as `pt`. */
-  suffix?: string;
-  accessibilityLabel: string;
-  testID?: string;
-}) {
-  const atMin = props.value <= props.min + 1e-9;
-  const atMax = props.value >= props.max - 1e-9;
-  const step = (direction: -1 | 1) => () => props.onChange(Math.min(props.max, Math.max(props.min, Math.round((props.value + direction * props.step) * 100) / 100)));
-  const arrow = "flex-row items-center justify-center rounded-md p-1.5 transition duration-100 hover:bg-accent active:scale-90 disabled:opacity-30";
-  return (
-    <View class="h-7 flex-1 flex-row items-center justify-between rounded-[7px] border border-input bg-surface pl-0.5 pr-0.5" accessibilityLabel={props.accessibilityLabel} testID={props.testID}>
-      <BaseButton class={arrow} onPress={step(-1)} disabled={atMin} accessibilityLabel={`${props.accessibilityLabel} −`} testID={props.testID ? `${props.testID}-down` : undefined}>
-        <Icon name="minus" size={13} class="tint-muted-foreground" />
-      </BaseButton>
-      <Text class="text-xs tabular-nums text-foreground" testID={props.testID ? `${props.testID}-value` : undefined}>
-        {props.value.toFixed(props.digits ?? 0)}
-        {props.suffix ?? ""}
-      </Text>
-      <BaseButton class={arrow} onPress={step(1)} disabled={atMax} accessibilityLabel={`${props.accessibilityLabel} +`} testID={props.testID ? `${props.testID}-up` : undefined}>
-        <Icon name="plus" size={13} class="tint-muted-foreground" />
-      </BaseButton>
-    </View>
-  );
 }
 
 /** Several lines of text, as typed. */
@@ -162,22 +76,6 @@ export function TextArea(props: {
       autoFocus={props.autoFocus}
       accessibilityLabel={props.accessibilityLabel}
       testID={props.testID}
-    />
-  );
-}
-
-/** A month as the fields take it, `2024-06`: typed digits fall into place around the dash. */
-export function MonthField(props: Omit<TextFieldProps, "value" | "onChange" | "class"> & { value: string; onChange: (value: string) => void; invalid?: boolean; disabled?: boolean; class?: string }) {
-  return (
-    <TextField
-      {...props}
-      class={`placeholder:text-faint-foreground ${props.invalid ? "text-destructive" : ""} ${props.class ?? ""}`}
-      value={props.value}
-      onChange={(e) => {
-        // Only digits and the one dash, in the order the format has them.
-        const digits = e.value.replace(/[^\d]/g, "").slice(0, 6);
-        props.onChange(digits.length > 4 ? `${digits.slice(0, 4)}-${digits.slice(4)}` : digits);
-      }}
     />
   );
 }

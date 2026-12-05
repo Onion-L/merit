@@ -3,7 +3,6 @@
 // action that follows from it, such as undoing what was just done.
 import { Button as BaseButton } from "nsh/base";
 import { Overlay, Text, View, createMotion, signal } from "nsh";
-import type { JSX } from "nsh";
 import { tx } from "../i18n";
 import { Icon } from "./icon";
 import type { IconName } from "./icon";
@@ -40,9 +39,6 @@ export function toast(options: ToastOptions): () => void {
   shown.set([...shown(), item].slice(-LIMIT));
   return () => dismiss(item.id);
 }
-
-/** Whether a toast with this title is showing; for tests and for not saying the same thing twice. */
-export const toasts = () => shown();
 
 function dismiss(id: number) {
   shown.set(shown().filter((item) => item.id !== id));
@@ -114,6 +110,3 @@ export function ToastHost() {
     </Overlay>
   );
 }
-
-/** Type of what `ToastHost` returns, for the root. */
-export type ToastHostElement = JSX.Element;

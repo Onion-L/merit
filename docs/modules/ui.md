@@ -18,8 +18,9 @@ The interface: the component kit screens are built with, the design it is styled
 - **A press target of your own wraps `nsh/base`'s `Button` and dresses it with `buttonLook(variant, size)`**: a menu's trigger, a tab that acts, the portrait in the editor's basics.
 - **A menu's trigger that is an icon alone shows the icon it was given** (`icon`, or an ellipsis when it names none) and says its label to the pointer that rests on it. Every tooltip of the app has `TextTooltip`'s look, in `button.tsx`.
 - **A `shortcut` is a label, and what it names is bound.** On a menu item and on an `IconButton` it shows the keys as `keymap.label` writes them (`⌘N`, not `mod+n`). The app binds keys itself, with `keymap.bind`: the shell binds the app's (new, import, settings; D15) and `src/editor/Editor.tsx` each résumé's. A key shown and not bound is a promise the app does not keep.
-- **Icons are Lucide, one family.** An icon is an SVG in `assets/icons/` and a line in the table in `icon.tsx`; the two change together. An icon takes its color from its context through `tint-*` classes.
-- **Text is a preset from `typography.tsx`** (`Heading`, `Label`, `Caption`, and so on), so a caption is the same on every screen. The caller's `class` comes after the preset's and may override a token color.
+- **Icons are Lucide, one family, and each is shown somewhere.** An icon is an SVG in `assets/icons/` and a line in the table in `icon.tsx`; the two change together, and an icon nothing shows is not kept. An icon takes its color from its context through `tint-*` classes.
+- **A screen's heading is `Heading`**, the one text preset in `typography.tsx`. The rest of a screen's text is set where it is, in the design's sizes (15 for a heading, 13 for a row, 12 for a control, 11 for a caption); a preset is added when more than one screen shares a role.
+- **The kit exports what screens use.** A component, a type or a message nothing calls is removed with what called it, not left in `src/ui/index.ts`: a kit half of which is unused is two kits, one of them wrong.
 - **`Dialog` and `confirm()`** wrap `nsh/base`'s dialog, which owns the modal state, the focus and Escape. A question with two answers is `confirm()`; its answer is a promise.
 - **A toast says how something went**, briefly, at the bottom of the window, and can carry the one action that follows from it: undoing what was just done.
 - **The events are `onPress`, `onOpenChange`, `onSelect` and `onChange`**; the attributes are `class` and `testID`.
@@ -37,9 +38,9 @@ The interface: the component kit screens are built with, the design it is styled
 
 ## Messages (`src/i18n/`)
 
-`zh-CN.ts` and `en.ts` are the dictionaries. `installTranslations`, `tx`, `txIn`, `moduleTitle` and `templateName` are at the top of `src/i18n/index.ts`.
+`zh-CN.ts` and `en.ts` are the dictionaries. `installTranslations`, `tx`, `txIn`, `moduleTitleIn`, `templateName` and `templateDescription` are at the top of `src/i18n/index.ts`.
 
-- **Simplified Chinese is the source of the keys** (D6). `MessageKey` is derived from `zh`, and `en` is typed `Record<MessageKey, string>`, so a key missing on either side fails `nsh check`. A key is added to both files, in the same change.
+- **Simplified Chinese is the source of the keys** (D6). `MessageKey` is derived from `zh`, and `en` is typed `Record<MessageKey, string>`, so a key missing on either side fails `nsh check`. A key is added to both files, in the same change, and leaves them both with what said it: `nsh check` cannot see a key nobody asks for. `moduleKeys` and `templateMessages` are typed against `ModuleKey` and `TemplateId`, so a section or a template without its messages fails the check too.
 - **Keys are named by where they are used**: `common.*`, `library.*`, `editor.*`, `field.*`, `module.*`, `import.*`, `status.*`, `time.*`.
 - **A placeholder is `%{name}`**, and its value is passed as `{ name }`.
 - **A message is looked up when it is drawn, never while a module loads.** The language can change while the app runs, and a string read at module scope keeps the language the app started in. So a list of labels is a function (`const items = () => [...]`), and `tx` is called inside JSX expressions.
@@ -64,6 +65,7 @@ The interface: the component kit screens are built with, the design it is styled
 - A tooltip shows a key as `keymap` writes it (`mod+n`) instead of as the keyboard does (`⌘N`).
 - A control a test looks for has no `testID`.
 - A component is styled from outside: a caller's `class` that restyles it makes two screens disagree.
+- A message key is kept after what said it is gone: it is translated ever after, for nothing.
 - A `md:` or `lg:` class decides a layout: right in a browser, stuck at one width on the Mac.
 - A color is typed into a screen, or a token is added to `light` and not to `dark`.
 - An animation picks its own duration, and the app stops feeling like one hand.
@@ -75,7 +77,7 @@ The interface: the component kit screens are built with, the design it is styled
 
 ## When to update
 
-- A family of components is added; a variant, the one-primary rule or the icon family changes.
+- A family of components is added or removed; a variant, the one-primary rule or the icon family changes.
 - A token, a text preset, a motion preset or a breakpoint is added, removed or renamed.
 - The placeholder syntax, the key naming or the number of languages changes.
 - A format, a step of `relativeTime`, or the way the device's language is decided changes.

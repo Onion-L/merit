@@ -1,6 +1,6 @@
 // The small pieces every screen uses: what to say when there is nothing
-// yet, that something is on its way, a key cap, a count, and a field to
-// search by.
+// yet, that something is on its way, a count, a field to search by, and the
+// one-line text field the panels are written in.
 import { Button as BaseButton, Input } from "nsh/base";
 import type { InputProps } from "nsh/base";
 import { Text, View } from "nsh";
@@ -31,15 +31,6 @@ export function Spinner(props: { size?: number; label?: string; class?: string }
       <Icon name="loader-circle" size={props.size ?? 14} class="tint-muted-foreground motion-reduce:animate-none animate-spin" />
       {props.label ? <Text class="text-xs text-muted-foreground">{props.label}</Text> : null}
     </View>
-  );
-}
-
-/** A key the user presses, as the keyboard writes it. */
-export function Kbd(props: { children?: JSX.Element }) {
-  return (
-    <Text class="rounded border border-border bg-well px-1.5 py-0.5 font-sans text-[10.5px] font-medium leading-3.5 text-muted-foreground">
-      {props.children}
-    </Text>
   );
 }
 

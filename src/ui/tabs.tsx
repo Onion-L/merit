@@ -1,10 +1,9 @@
 // Ways to choose one of a few things: `DocTab` in the window's tab strip,
-// `PillTabs` as a filter, `SegmentedControl` inside a panel. Each tab is
+// `SegmentedControl` inside a panel. Each tab is
 // `nsh/base`'s `Tab`, which owns press, keyboard and the selected state; the
 // list is its `Tabs`, so the arrow keys move between them.
 import { Tab, Tabs } from "nsh/base";
 import { Text, View } from "nsh";
-import type { JSX } from "nsh";
 import { tx } from "../i18n";
 import { IconButton } from "./button";
 import { Icon } from "./icon";
@@ -62,39 +61,6 @@ export function DocTab(props: {
         />
       ) : null}
     </Tab>
-  );
-}
-
-/** The tabs of a list, as pills; the current one is filled. */
-export function PillTabs(props: {
-  items: readonly Choice[];
-  value: string;
-  onChange?: (id: string) => void;
-  /** What screen readers call the list ("筛选"). */
-  accessibilityLabel: string;
-  class?: string;
-  testID?: string;
-}) {
-  return (
-    <Tabs
-      orientation="horizontal"
-      accessibilityLabel={props.accessibilityLabel}
-      class={`flex-row items-center gap-[22px] ${props.class ?? ""}`}
-      testID={props.testID}
-    >
-      <Each of={props.items} key={(item) => item.id}>
-        {(item) => (
-          <Tab
-            selected={props.value === item().id}
-            onPress={() => props.onChange?.(item().id)}
-            class={`group rounded-full px-3 py-1.5 text-[13px] hover:text-foreground selected:bg-muted ${quietText}`}
-            testID={`${props.testID}-${item().id}`}
-          >
-            <Text>{item().label}</Text>
-          </Tab>
-        )}
-      </Each>
-    </Tabs>
   );
 }
 
