@@ -2,13 +2,9 @@
 // the library's one way (which saves it, and keeps what it was for undo);
 // what names an edit — the field being typed in — decides which edits undo
 // together.
-import type { Basics, ListModule, Resume, ResumeStyle, TemplateId } from "../domain/resume";
-import type { Entry, Work } from "../domain/resume";
-import { updateResume } from "../store/library";
-
-export type { Entry, Resume, ResumeStyle, TemplateId };
-
 import { emptyEntry } from "../domain/resume";
+import type { Basics, Entry, ListModule, Resume, ResumeStyle, TemplateId, Work } from "../domain/resume";
+import { updateResume } from "../store/library";
 
 /** A field of a record, and what it holds. */
 type Field = string;

@@ -3,7 +3,7 @@
 // under everything. In a window too narrow for all three, the panels come
 // forward as sheets over the pages.
 import { Button as BaseButton, ResizablePanel, ResizablePanelGroup } from "nsh/base";
-import { Scroll, Text, View, createMotion, effect, keymap } from "nsh";
+import { Text, View, createMotion, effect, keymap } from "nsh";
 import type { JSX } from "nsh";
 import { createResume } from "../domain/resume";
 import type { Resume } from "../domain/resume";
@@ -13,13 +13,11 @@ import { activeResumeId } from "../store/session";
 import { inDark } from "../store/settings";
 import { motion, screenEnter } from "../ui/motion";
 import { responsive, viewport } from "../ui/window";
-import { IconButton, Spinner } from "../ui";
-import { Icon } from "../ui";
+import { Icon, IconButton, Spinner } from "../ui";
 import { requestExport } from "../shell/overlays";
 import { FieldsPanel } from "./FieldsPanel";
 import { Inspector } from "./Inspector";
 import { Preview } from "./Preview";
-import type { Zoom } from "./Preview";
 import { zoomSteps } from "./Preview";
 import editWith from "./edit";
 import { editorState, reveal } from "./state";
@@ -72,7 +70,6 @@ function ZoomPill(props: { state: EditorState; compact: () => boolean; onPanels:
     </View>
   );
 }
-
 
 /** The zoom's own label, pressed to go to the actual size or back to fitting. */
 function BaseButtonText(props: { label: string; onPress: () => void; accessibilityLabel: string; testID: string }) {

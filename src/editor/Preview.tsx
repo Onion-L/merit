@@ -6,26 +6,17 @@ import type { Accessor, ScrollRef } from "nsh";
 import type { Resume } from "../domain/resume";
 import { layoutResume } from "../layout/compose";
 import type { BlockRef } from "../layout/document";
-import { A4 } from "../layout/document";
+import { A4, sameBlock } from "../layout/document";
 import { fontVersion, measurer } from "../layout/measure";
 import { Sheet } from "../layout/render";
+import type { Reveal, Zoom } from "./state";
 
-/** The zoom: the width of the space there is, or a share of the page's points. */
-export type Zoom = "fit" | number;
+/** The shares of the page's points the zoom goes through, in order. */
 export const zoomSteps = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2] as const;
 
 /** The room around the pages, and between them. */
 export const PAGE_INSET = 28;
 export const PAGE_GAP = 28;
-
-/** A request to bring a part of the resume into view. */
-export interface Reveal {
-  ref: BlockRef;
-  /** Changes at each request, so that asking for the same part twice asks twice. */
-  nonce: number;
-}
-
-const sameBlock = (a: BlockRef, b: BlockRef) => a.module === b.module && a.entryId === b.entryId && (a.field === undefined || a.field === b.field);
 
 export interface PreviewProps {
   /** The resume as it is now: followed, so each change shows at once. */

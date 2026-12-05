@@ -7,8 +7,7 @@ import { Text, View, effect, signal } from "nsh";
 import type { Accessor, InputRef, JSX } from "nsh";
 import { isEmail, isUrl } from "../domain/resume";
 import { tx } from "../i18n";
-import { FieldControl, MonthField, TextField, Toggle } from "../ui";
-import { monthIsOff } from "../ui";
+import { FieldControl, TextField, Toggle, monthIsOff } from "../ui";
 
 /** A field's name over its control, and what is wrong with the value under it once the user has left it. */
 export function Field(props: {

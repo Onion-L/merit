@@ -65,7 +65,7 @@ The choice to make before starting a résumé from a template.
 
 The sections as cards of rows, the outline; and the controls: a checked line, a month, a period, a list of points.
 
-- **A section folds** (`nsh/base`'s `Collapsible`, with `motion.fold`), and its title shows its name and, for a list section, how many records it has at the row's right end.
+- **A section folds** (`nsh/base`'s `Collapsible`, with `motion.fold`), and its title shows its name and, for a list section, how many records it has at the row's right end. Which sections are folded is `state.folded`, by module (`foldSection`): it survives the panel's being mounted again, and a record pressed on the page opens its section.
 - **A section's rows sit in one card** (`Card`), with a line between the rows and the way to add a record as the card's last row.
 - **A record is a row that opens.** Folded it is its title and a line of what it was and when (`subtitleOf`, the page's own formats); pressed it opens into its fields. Which record's form is open is `state.expanded`, by module. Its menu on the grip moves it up or down or takes it away. An empty record is allowed in the form; it is the page that leaves it out.
 - **The basics are rows of its card**: the photo on the left with the way to change it on the right, then who the person is — its name on the left, the value on the right. A value that does not read as what its field asks for is tinted, not messaged.
@@ -74,6 +74,7 @@ The sections as cards of rows, the outline; and the controls: a checked line, a 
 - **A period is a start and an end.** A record marked as still current (`current`) shows no end on the page.
 - **The portrait is picked with `Picker.pickImages`**, brought down to 320 points, and kept on the résumé as a data URL. It is one of `nsh/base`'s press targets, which is what makes it tappable (`ui.md`).
 - **The record with the focus is lit on the page** (`state.lit`). The outline lists what is filled in, and each of its lines is a way to bring a record's fields into view.
+- **A record pressed on the page opens its section, its row and its form.** The effect that does this (`state.toFields`, in `FieldsPanel.tsx`) writes `state.folded` and `state.expanded`; it reads them untracked, or it would wait on its own writes (L21).
 
 ## The preview and the inspector (`src/editor/Preview.tsx`, `src/editor/Inspector.tsx`)
 
@@ -92,6 +93,8 @@ The sections as cards of rows, the outline; and the controls: a checked line, a 
 - A second host answers one overlay: two dialogs open for one request.
 - A tab's floor does not hold at the smallest window: seven résumés overlap the actions. `src/app.test.tsx` measures the row's order at 1024.
 - A control in the strip stands within four points of its edges, or a row of the header takes a color of its own: the header closes in again. `src/app.test.tsx` holds both.
+- An effect spreads a record signal into its own write (`state.folded.set({ ...state.folded(), ... })` in an effect that reads it): the runtime stops it with "an effect keeps changing what it reads", and what the effect was to do is left undone (L21).
+- A section's fold is kept in a signal of its own component: the page cannot open it, and it is lost when the panel is mounted again.
 - A toast has no action where one follows: a deletion that cannot be taken back.
 - A name is written directly instead of through `renameResume`: it is not saved, and two résumés can share a name.
 - A thumbnail is drawn by a second layout: it stops matching the editor's first page.

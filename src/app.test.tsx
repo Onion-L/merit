@@ -319,10 +319,15 @@ test("the library finds a resume by its name, and says when it finds none", asyn
 
 test("the language changes at once, and stays changed", async () => {
   const app = await start();
+  // With a resume's editor open behind the settings, its words change too.
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("添加教育经历"), { timeout: 5000 });
   await app.press("id:settings");
   await app.waitUntil(() => app.shows("id:settings-dialog"), { timeout: 3000 });
   await app.press("id:language-en");
-  await app.waitUntil(() => app.texts().includes("New resume"), { timeout: 3000 });
+  await app.waitUntil(() => app.texts().includes("Export"), { timeout: 3000 });
+  expect(app.texts()).toContain("Add education");
+  expect(app.texts()).not.toContain("添加教育经历");
   expect(app.storage()["merit.settings.v1"]).toBe(JSON.stringify({ language: "en", appearance: "system", autoSave: true }));
 });
 
@@ -332,6 +337,20 @@ test("a library emptied by the user does not start with the sample again", async
   expect(app.texts()).not.toContain("Sam Taylor — Resume");
   await app.wait(500);
   expect(saved(app)).toEqual([]);
+});
+
+test("a record pressed on the page brings its fields into view, opening a section the user folded", async () => {
+  const app = await start();
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  const id = saved(app)[0].work[0].id;
+  await app.press("id:section-work-toggle");
+  await app.waitUntil(() => !app.shows(`id:entry-${id}-toggle`), { timeout: 3000 });
+  await app.press(`id:block-work-${id}`);
+  // The section opens on that record, its form open on its fields.
+  await app.waitUntil(() => app.shows(`id:entry-${id}-toggle`), { timeout: 3000 });
+  await app.waitUntil(() => app.shows(`id:input-${id}-company`), { timeout: 3000 });
+  expect(app.value(`id:input-${id}-company`)).toBe("Northwind Studio");
 });
 
 test("what was written is there again when the app opens next", async () => {

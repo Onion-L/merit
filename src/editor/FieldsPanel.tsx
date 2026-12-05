@@ -4,19 +4,20 @@
 // is lit up on the page; a record pressed on the page is brought into view
 // here, its row opened.
 import { Button as BaseButton, Collapsible, Select } from "nsh/base";
-import { Image, LayoutAnimation, Picker, Scroll, Text, View, effect, signal } from "nsh";
-import type { Accessor, JSX, ScrollRef, Signal } from "nsh";
-import { formatMonth, isEntryEmpty, isModuleEmpty } from "../domain/resume";
+import { Image, LayoutAnimation, Picker, Scroll, Text, View, effect, untracked } from "nsh";
+import type { Accessor, JSX, ScrollRef } from "nsh";
+import { formatMonth, isEntryEmpty, isModuleEmpty, isProficiency, proficiencies } from "../domain/resume";
 import type { Entry, ListModule } from "../domain/resume";
 import { tx } from "../i18n";
-import type { UiLanguage } from "../i18n";
+import type { MessageKey, UiLanguage } from "../i18n";
 import { uiLanguage } from "../store/settings";
-import { blockOf, reveal, sameBlock } from "./state";
+import { sameBlock } from "../layout/document";
+import { base64 } from "../platform/files";
+import { blockOf, reveal } from "./state";
 import type { EditorState } from "./state";
 import { basicFields, fieldsOf, hasPeriod, modules } from "./schema";
 import type { FieldDef, FieldKind, ModuleDef } from "./schema";
 import type { Choice } from "../ui/tabs";
-import type { MessageKey } from "../i18n/zh-CN";
 import { BulletsInput, Field, LineInput, PeriodInput, problemOf } from "./inputs";
 import type editWith from "./edit";
 import { Count, DropdownMenu, Icon, SegmentedControl, TextArea, TextField } from "../ui";
@@ -57,19 +58,28 @@ function periodOf(entry: AnyRecord, language: UiLanguage): string {
   return from && to ? `${from} – ${to}` : from || to;
 }
 
+/** Whether a section of the resume is folded in the panel. */
+const isFolded = (state: EditorState, module: string): boolean => state.folded()[module] === true;
+
+/** Folds a section of the resume, or opens it, wherever it is shown from. */
+function foldSection(state: EditorState, module: string, folded: boolean): void {
+  // The record's own value is read untracked: the effect that opens a section for a record pressed on the page must not wait on what it changes.
+  untracked(() => state.folded.set({ ...state.folded(), [module]: folded }));
+}
+
 /** The raised card a section's rows sit in. */
 function Card(props: { children?: JSX.Element }) {
   return <View class="flex-col overflow-hidden rounded-xl bg-well">{props.children}</View>;
 }
 
 /** A section's title row: what folds it, and how many records it holds. */
-function Section(props: { id: string; icon: IconName; title: string; count: number; folded: Signal<boolean>; children?: JSX.Element }) {
+function Section(props: { id: string; icon: IconName; title: string; count: number; folded: Accessor<boolean>; onToggle: () => void; children?: JSX.Element }) {
   return (
     <Collapsible open={!props.folded()} reveal revealSpring={motion.fold} class="flex-col gap-1 pb-3" content={props.children}>
       <View class="h-9 flex-row items-center gap-1 rounded-md px-1" testID={`section-${props.id}`}>
         <BaseButton
           class="min-w-0 flex-1 flex-row items-center gap-1.5 self-stretch rounded-md px-1 transition duration-100 hover:bg-accent active:scale-[0.99]"
-          onPress={() => props.folded.set(!props.folded())}
+          onPress={props.onToggle}
           accessibilityLabel={props.title}
           testID={`section-${props.id}-toggle`}
         >
@@ -98,17 +108,14 @@ function AddRow(props: { label: string; onPress: () => void; testID?: string }) 
   );
 }
 
-/** The levels the app names. */
-const levels = ["native", "fluent", "professional", "conversational", "basic"] as const;
-
 /** A level as the app says it; any other as it was written. */
-const levelTitle = (value: string): string => (levels.includes(value as (typeof levels)[number]) ? tx(`proficiency.${value}` as "proficiency.native") : value);
+const levelTitle = (value: string): string => (isProficiency(value) ? tx(`proficiency.${value}`) : value);
 
 /** A language's level: one of the few the app names, shown as the page writes it. */
 function LevelInput(props: { value: string; onChange: (value: string) => void; accessibilityLabel: string; testID: string }) {
   return (
     <Select
-      items={[{ value: "", title: tx("field.optional"), disabled: false }, ...levels.map((level) => ({ value: level, title: tx(`proficiency.${level}`), disabled: false }))]}
+      items={[{ value: "", title: tx("field.optional"), disabled: false }, ...proficiencies.map((level) => ({ value: level, title: tx(`proficiency.${level}`), disabled: false }))]}
       value={props.value}
       onChange={(e) => props.onChange(e.value ?? "")}
       accessibilityLabel={props.accessibilityLabel}
@@ -253,23 +260,24 @@ function EntryRow(props: { def: ModuleDef; entry: RecordSignal; position: Access
 /** A section that holds any number of records. */
 function ListSection(props: { def: ModuleDef; state: EditorState; edit: Edit; onLayout: (id: string, y: number) => void }) {
   const { def, state, edit } = props;
-  const folded = signal(false);
-  const addLabel = tx("editor.addEntry", { module: tx(def.entryName) });
+  // Asked for when drawn, so that the words follow a change of language.
+  const addLabel = () => tx("editor.addEntry", { module: tx(def.entryName) });
   const add = () => {
-    folded.set(false);
+    foldSection(state, def.module, false);
     LayoutAnimation.configureNext({ duration: motion.base, create: motion.layoutSpring, update: motion.layoutSpring });
     state.expanded.set({ ...state.expanded(), [def.module]: edit.add(def.module) });
   };
   const list = () => records(state, def.module);
+  const folded = () => isFolded(state, def.module);
   return (
-    <Section icon={def.icon} title={tx(def.name)} count={list().length} folded={folded} id={def.module}>
+    <Section icon={def.icon} title={tx(def.name)} count={list().length} folded={folded} onToggle={() => foldSection(state, def.module, !folded())} id={def.module}>
       <Card>
         <Each of={list()} key={(entry) => entry.id}>
           {(entry, index) => (
             <EntryRow def={def} entry={entry as RecordSignal} position={index} total={() => list().length} state={state} edit={edit} onLayout={props.onLayout} divider />
           )}
         </Each>
-        <AddRow label={addLabel} onPress={add} testID={`add-${def.module}`} />
+        <AddRow label={addLabel()} onPress={add} testID={`add-${def.module}`} />
       </Card>
     </Section>
   );
@@ -277,16 +285,17 @@ function ListSection(props: { def: ModuleDef; state: EditorState; edit: Edit; on
 
 /** A photo as a resume keeps it: the file's bytes in a data URL. */
 async function toDataUrl(file: File): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let text = "";
-  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
-  return `data:${file.type || "image/jpeg"};base64,${btoa(text)}`;
+  return `data:${file.type || "image/jpeg"};base64,${await base64(new Uint8Array(await file.arrayBuffer()))}`;
 }
 
-/** Asks for a photo, kept small: a resume shows it at a few points. */
+/** Asks for a photo, kept small: a resume shows it at a few points. The resume keeps the photo it had when none is picked or none can be read. */
 async function pickPhoto(edit: Edit): Promise<void> {
-  const file = (await Picker.pickImages({ maxDimension: 320, quality: 0.85 }))[0]?.file;
-  if (file) edit.basics("avatar", await toDataUrl(file));
+  try {
+    const file = (await Picker.pickImages({ maxDimension: 320, quality: 0.85 }))[0]?.file;
+    if (file) edit.basics("avatar", await toDataUrl(file));
+  } catch {
+    // The picker was dismissed, or the photo could not be read: there is nothing to change.
+  }
 }
 
 /** A small, quiet action shown by its icon. */
@@ -304,12 +313,13 @@ function SmallAction(props: { icon: IconName; label: string; onPress: () => void
 }
 
 /** Who the person is: the photo, and how to reach them, a row each. */
-function Basics(props: { state: EditorState; edit: Edit; folded: Signal<boolean> }) {
+function Basics(props: { state: EditorState; edit: Edit }) {
   const { state, edit } = props;
   const basics = () => state.resume().basics;
   const focus = () => state.lit.set(blockOf("basics"));
+  const folded = () => isFolded(state, "basics");
   return (
-    <Section icon="user" title={tx("module.basics")} count={0} folded={props.folded} id="basics">
+    <Section icon="user" title={tx("module.basics")} count={0} folded={folded} onToggle={() => foldSection(state, "basics", !folded())} id="basics">
       <Card>
         <View class="h-11 flex-row items-center gap-2.5 border-b border-card-border pl-3 pr-2" testID="field-basics-avatar">
           <BaseButton
@@ -362,10 +372,11 @@ function Basics(props: { state: EditorState; edit: Edit; folded: Signal<boolean>
 }
 
 /** What the person says of themselves. */
-function Summary(props: { state: EditorState; edit: Edit; folded: Signal<boolean> }) {
+function Summary(props: { state: EditorState; edit: Edit }) {
   const { state, edit } = props;
+  const folded = () => isFolded(state, "summary");
   return (
-    <Section icon="align-left" title={tx("module.summary")} count={0} folded={props.folded} id="summary">
+    <Section icon="align-left" title={tx("module.summary")} count={0} folded={folded} onToggle={() => foldSection(state, "summary", !folded())} id="summary">
       <Card>
         <TextArea
           plain
@@ -396,8 +407,6 @@ const placeholderOf = (key: MessageKey | undefined): string | undefined => (key 
 
 export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
   const { state, edit } = props;
-  const basicsFolded = signal(false);
-  const summaryFolded = signal(false);
   // Where each record's row is in the scrolling content, as the rows report it.
   const places = new Map<string, number>();
   let scroll: ScrollRef | undefined;
@@ -406,13 +415,12 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
   effect(() => {
     const ask = state.toFields();
     if (!ask || !scroll) return;
-    if (ask.ref.module === "summary") summaryFolded.set(false);
-    else if (ask.ref.module === "basics") basicsFolded.set(false);
-    else {
-      state.folded.set({ ...state.folded(), [ask.ref.module]: false });
-      if (ask.ref.entryId !== undefined) state.expanded.set({ ...state.expanded(), [ask.ref.module]: ask.ref.entryId });
+    foldSection(state, ask.ref.module, false);
+    const entryId = ask.ref.entryId;
+    if (entryId !== undefined) {
+      untracked(() => state.expanded.set({ ...state.expanded(), [ask.ref.module]: entryId }));
+      state.bulletFocus.set({ entryId, index: 0, nonce: ask.nonce });
     }
-    if (ask.ref.entryId !== undefined) state.bulletFocus.set({ entryId: ask.ref.entryId, index: 0, nonce: ask.nonce });
     // The row is in its place once the section and the row have opened.
     setTimeout(() => {
       const y = places.get(ask.ref.entryId ?? ask.ref.module) ?? 0;
@@ -435,8 +443,8 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
       </View>
       <Scroll ref={(node) => (scroll = node)} class="flex-1" contentClass="px-3 pb-6" testID="fields-scroll">
         <If when={state.view() === "fields"}>
-          <Basics state={state} edit={edit} folded={basicsFolded} />
-          <Summary state={state} edit={edit} folded={summaryFolded} />
+          <Basics state={state} edit={edit} />
+          <Summary state={state} edit={edit} />
           <Each of={modules} key={(def) => def.module}>
             {(def) => <ListSection def={def()} state={state} edit={edit} onLayout={(id, y) => places.set(id, y)} />}
           </Each>
@@ -462,7 +470,7 @@ export function Outline(props: { state: EditorState }) {
     const out: { module: string; title: string; items: AnyRecord[] }[] = [];
     if (!isModuleEmpty(resume, "summary")) out.push({ module: "summary", title: tx("module.summary"), items: [] });
     for (const def of modules) {
-      const items = (resume[def.module] as unknown as AnyRecord[]).filter((entry) => !isEntryEmpty(def.module, entry as never));
+      const items = (resume[def.module] as unknown as AnyRecord[]).filter((entry) => !isEntryEmpty(def.module, entry));
       if (items.length > 0) out.push({ module: def.module, title: tx(def.name), items });
     }
     return out;

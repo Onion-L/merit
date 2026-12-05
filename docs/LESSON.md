@@ -26,6 +26,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 - L18 · React habits in NSH
 - L19 · The header's actions went off the window when many tabs were open
 - L20 · A list cut at a page's edge went on lower down the next page, and then off it
+- L21 · A press on the page threw "an effect keeps changing what it reads"
 - L22 · The sample came back after the last résumé was deleted
 - L24 · A call into JS was interrupted after two seconds
 - L25 · Text typed by a test went in at the start of a field on a real host
@@ -207,6 +208,14 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Cause**: `place(items, top, from)` took a `from` to measure the rest of a cut cluster from, and every call passed 0. The rest kept the coordinates of the whole cluster, and asked for the room of the lines left on the page before as well as its own.
 - **Fix**: the rest is measured from its own first line: `from` is the top of the first row left, and each further cut starts from the next one.
 - **Recognize it by**: a page after a cut that starts lower than its margin, or holds less than the page before it. A parameter that every caller fills with the same constant. The tests checked that nothing overlapped or overflowed; they now check where each page starts (`src/layout/compose.test.ts`).
+
+### L21 · A press on the page threw "an effect keeps changing what it reads"
+
+- **Where**: `src/editor/FieldsPanel.tsx` (fixed 2026-12-05).
+- **Symptom**: pressing a record on the résumé page did not bring its fields into view. The press threw `Error: potential infinite loop: an effect keeps changing what it reads`.
+- **Cause**: the effect that opens the record's section wrote `state.folded.set({ ...state.folded(), ... })`. It read the signal it wrote, so its own write ran it again, without end, until the runtime stopped it.
+- **Fix**: the writes go through `foldSection`, which reads untracked (`untracked`), and the effect is told only by `state.toFields`.
+- **Recognize it by**: an effect that spreads a signal into its own `set`. Nothing showed it for days, because no test pressed a block on the page; `src/app.test.tsx` does now.
 
 ### L22 · The sample came back after the last résumé was deleted
 

@@ -4,16 +4,15 @@
 import { Button as BaseButton, Collapsible, Select } from "nsh/base";
 import { Scroll, Text, View, effect, signal } from "nsh";
 import type { Accessor, JSX } from "nsh";
-import { fonts, styleLimits, templateIds, templateDefaults } from "../domain/resume";
+import { defaultStyle, fonts, styleLimits, templateIds, templateDefaults } from "../domain/resume";
 import type { TemplateId } from "../domain/resume";
 import { tx, templateName } from "../i18n";
-import { createSampleResume } from "../domain/sample";
+import { sampleIn } from "../domain/sample";
 import { A4 } from "../layout/document";
 import { Sheet } from "../layout/render";
 import { laidOut } from "../layout/use";
-import { ColorSwatches, TextField } from "../ui";
+import { ColorSwatches, Icon, TextField } from "../ui";
 import type { Option } from "../ui/field";
-import { Icon } from "../ui";
 import { motion } from "../ui/motion";
 import type editWith from "./edit";
 import type { EditorState } from "./state";
@@ -58,12 +57,6 @@ function Group(props: { title: string; children?: JSX.Element; testID?: string }
     </Collapsible>
   );
 }
-
-/** The sample resume in a template, as a new resume in it looks once written: its own font and accent. */
-const sampleIn = (template: TemplateId) => {
-  const sample = createSampleResume();
-  return { ...sample, template, style: { ...sample.style, ...templateDefaults[template] } };
-};
 
 /** The templates, each as a small page; the one in use is ringed. */
 function Templates(props: { current: Accessor<TemplateId>; onChoose: (template: TemplateId) => void }) {
@@ -166,11 +159,8 @@ function Style(props: { state: EditorState; edit: Edit }) {
   effect(() => {
     if (!hexTouched()) hex.set(style().accent);
   });
-  const reset = () =>
-    props.edit.style(
-      { font: templateDefaults[props.state.resume().template].font, fontSize: 10.5, lineHeight: 1.4, sectionGap: 14, margin: 48 },
-      "resetStyle",
-    );
+  // The template's own font, and the numbers every resume starts with; the accent is the accent card's.
+  const reset = () => props.edit.style({ ...defaultStyle, font: templateDefaults[props.state.resume().template].font }, "resetStyle");
   return (
     <View class="flex-col gap-3" testID="style-settings">
       <Card>

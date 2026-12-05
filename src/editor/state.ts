@@ -5,7 +5,6 @@ import { signal } from "nsh";
 import type { Accessor, Signal } from "nsh";
 import type { Resume } from "../domain/resume";
 import type { BlockRef } from "../layout/document";
-import type { Zoom } from "./Preview";
 
 /** A request to bring a part of the resume into view. */
 export interface Reveal {
@@ -18,6 +17,7 @@ export interface EditorState {
   resume: Accessor<Resume>;
   /** What the side panel shows: the fields, or the outline. */
   view: Signal<"fields" | "outline">;
+  /** The pages' scale: fitted to the room, or a share of the page's points. */
   zoom: Signal<Zoom>;
   /** The record whose field has the focus: lit up on the page. */
   lit: Signal<BlockRef | null>;
@@ -38,6 +38,9 @@ export interface EditorState {
   /** A record's list of points to bring the focus to, and to which point. */
   bulletFocus: Signal<{ entryId: string; index: number; nonce: number } | null>;
 }
+
+/** The zoom: the width of the space there is, or a share of the page's points. */
+export type Zoom = "fit" | number;
 
 export function editorState(resume: Accessor<Resume>): EditorState {
   return {
@@ -66,7 +69,3 @@ export function reveal(where: Signal<Reveal | null>, ref: BlockRef): void {
 
 /** The block of a record: a section, or one record of it. */
 export const blockOf = (module: string, entryId?: string): BlockRef => (entryId === undefined ? { module } : { module, entryId });
-
-/** Whether two blocks name the same record (a section is not its records). */
-export const sameBlock = (a: BlockRef | null | undefined, b: BlockRef): boolean =>
-  !!a && a.module === b.module && a.entryId === b.entryId && (a.field === undefined || a.field === b.field);
