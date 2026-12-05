@@ -21,6 +21,8 @@ import circleAlert from "../../assets/icons/circle-alert.svg";
 import circleCheck from "../../assets/icons/circle-check.svg";
 import copy from "../../assets/icons/copy.svg";
 import download from "../../assets/icons/download.svg";
+import eye from "../../assets/icons/eye.svg";
+import eyeOff from "../../assets/icons/eye-off.svg";
 import ellipsis from "../../assets/icons/ellipsis.svg";
 import filePlus from "../../assets/icons/file-plus.svg";
 import fileText from "../../assets/icons/file-text.svg";
@@ -73,6 +75,8 @@ const icons = {
   "circle-check": circleCheck,
   "copy": copy,
   "download": download,
+  "eye": eye,
+  "eye-off": eyeOff,
   "ellipsis": ellipsis,
   "file-plus": filePlus,
   "file-text": fileText,

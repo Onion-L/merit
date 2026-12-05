@@ -37,6 +37,13 @@ Search this file when something behaves strangely and the code looks right. Othe
 - L29 · Parts of one line of a PDF came back apart, or in the size of the run after them
 - L30 · A page's reference was read as a number, and the page was not found
 - L31 · A test looked for two words on a card that said them, and found nothing
+- L32 · A drag ended as soon as the pointer moved
+- L33 · The floating title was right once, and off by the last drag's travel ever after
+- L34 · A drag in a headless test moved nothing
+- L35 · A function called from a test file was not the app's
+- L36 · A picture asked for during a drag was taken after it
+- L37 · A drag in a test moved nothing, and the drag was right
+- L38 · In the two-column template the name came after the sections
 
 ## When to add
 
@@ -154,9 +161,9 @@ Search this file when something behaves strangely and the code looks right. Othe
 ### L13 · The second `nsh run` ended the first
 
 - **Where**: the `nsh` CLI (recorded in `docs/spike-verification.md`).
-- **Symptom**: starting the web target while the macOS target was running ended the macOS session ("replacing the NSH development session").
-- **Cause**: both default to the port the app had last, else the first free one from 8790, and a new session on a port replaces the one on it.
-- **Fix**: stop one before starting the other, or give the second its own `--port`.
+- **Symptom**: starting the web target while the macOS target was running ended the macOS session ("replacing the NSH development session"). On 2026-12-05 it ended the user's own running app: its changes not written were lost, and `storage.json` kept a write from four hours before.
+- **Cause**: both default to the port the app had last, else the first free one from 8790, and a new session on a port replaces the one on it. The one replaced is ended, not asked to save.
+- **Fix**: stop one before starting the other, or give the second its own `--port`. An agent that starts the app to look at it gives its own port every time (`nsh run --target web --port 8799`): the default port is where the user's session is. `nsh test` needs no care: it starts hosts and servers of its own.
 - **Recognize it by**: a dev session that disappears when another starts.
 
 ### L14 · Nothing worked outside the sandbox once `capabilities` was declared
@@ -302,3 +309,59 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Cause**: `app.texts()` holds each `Text` node whole, and `includes` compares a node with the string. A part of a longer line never matches.
 - **Fix**: a part of a line is found with `some((text) => text.includes(part))`, a whole node with `includes`. Where a test must find one word on its own, the word has a node of its own, as the library's 未保存 has (`src/library/Library.tsx`).
 - **Recognize it by**: an `includes` of words that sit inside a sentence, and a screen dump that shows the sentence.
+
+### L32 · A drag ended as soon as the pointer moved
+
+- **Where**: the section drag, `src/editor/reorder.ts`, found 2026-12-05 with a probe of the press, the pan and the mouse events on the headless engine and the macOS target.
+- **Symptom**: a drag that began on a press was over by its first move.
+- **Cause**: when a pan begins, the press under it is cancelled, and a button's `onPressUp` reports that: "released, moved away or cancelled". It fires at the start of the drag, not at its end. A `Button` of `nsh/base` takes no `pan` of its own either.
+- **Fix**: the drag is the pan of a view around the grip (`onPanStart`, `onPanEnd`), which fires with the button inside it. Where the pointer let go is the pan's `origin` and `translation`; the pointer on the way is the mouse (`onMouseMove` on the panel around it).
+- **Recognize it by**: a `dragAndHold` in a headless test that reaches `onPressUp` before `onPanEnd`, and a drop that runs at the first move.
+
+### L33 · The floating title was right once, and off by the last drag's travel ever after
+
+- **Where**: `src/editor/reorder.ts`, found 2026-12-05 in a browser on the web target, on the second drag.
+- **Symptom**: the first drag's floating title followed the pointer. On the second it drew 212 points below it: the first drag's travel.
+- **Cause**: the pan drives an animated value that carries on from where it let go. The next drag starts the value where the last ended, and a `set(0)` as the drag begins is overwritten by the pan's next frame.
+- **Fix**: the floating title is not bound to the pan's value. It is placed by the pointer's own moves, as the line that marks the place is (`travel`, a signal, in `src/editor/reorder.ts`), so each drag starts at nothing by construction.
+- **Recognize it by**: a preview bound to `pan` that is right in the first drag of a session, and a reset of an animated value that does nothing while a drag is on.
+
+### L34 · A drag in a headless test moved nothing
+
+- **Where**: `src/app.test.tsx`, 2026-12-05, the test that drags a section's title.
+- **Symptom**: the drag reordered on a target, and headless it put the section back before the one it was dragged away from.
+- **Cause**: headless, the panel's `onMouseMove` fires once, where the drag began, and never as it moves. The drop took that last mouse event for where the pointer let go.
+- **Fix**: the place is taken from where the pan let go (`origin` and `translation`), which every target reports; the mouse follows the pointer on the way only. So what a drag marks on the way is not to be seen in a headless run either: `src/editor/reorder.test.ts` drives the drag from places measured for it.
+- **Recognize it by**: a drag that works on a target and not headless, and a drop position equal to the grip's; a mark of a drag's way that a held headless drag never shows, though the target does.
+
+### L35 · A function called from a test file was not the app's
+
+- **Where**: `src/app.test.tsx`, 2026-12-05: `toMarkdown(resume)` called in a test of the app wrote `## en.module.summary`.
+- **Symptom**: called from a test of the app, a function of the app answered with its message keys, while the app on screen said the words.
+- **Cause**: the test and the app are bundled as two instances of a module. `installTranslations()`, run by the app's, installs into the app's `nsh/i18n`; the test's has none. The same holds for anything a module keeps: a signal read in the test is not the one the app set.
+- **Fix**: a test of the app asks the screen (`app.texts()`, `app.accessibility()`, `app.layout()`). What a function makes of its own is tested in its own file, which installs the translations, as `src/platform/markdown.test.ts` does.
+- **Recognize it by**: a message key where a word was expected, in a test file that imports from `src/`.
+
+### L36 · A picture asked for during a drag was taken after it
+
+- **Where**: `src/dev/tour.test.tsx`, found 2026-12-05 on the macOS and the web targets.
+- **Symptom**: a `screenshot` sent while `app.drag` was still moving showed the list as it was after the drop.
+- **Cause**: a target runs a test's steps one after another, and `drag` returns once the pointer has lifted. `dragAndHold` is refused by every native agent but Linux's and iOS's, and `drag` takes no `hold` on macOS. A drag that is not waited for is awaited all the same.
+- **Fix**: the tour keeps what a drag leads to. What it looks like on the way is looked at once by hand, with the drag's own signals set (`module`, `mark`, `travel` in `src/editor/reorder.ts`) by a timer in a throwaway copy of the file, and what it marks on the way is tested in `src/editor/reorder.test.ts`.
+- **Recognize it by**: a step left unawaited so that another can catch it half-way, and two pictures of one moment that are the same size.
+
+### L37 · A drag in a test moved nothing, and the drag was right
+
+- **Where**: `src/dev/tour.test.tsx`, 2026-12-05, a drag of 116 points down a section's grip.
+- **Symptom**: on a target, a drag of the work's title moved nothing, in every flow it was tried in, while the same drag by hand moved the section.
+- **Cause**: the distance was typed. With the sections open, the next title is not a row below: it is under the section's own records and its way to add one, 212 points down. At 116 the pointer let go over the work's own block, where nothing moves. A trace of the drag, written on screen by a throwaway copy of `reorder.ts`, showed every step right.
+- **Fix**: the distance comes from `app.layout`, from the grip's middle to past the middle of the title to be crossed (`id:section-<module>` is that title's row).
+- **Recognize it by**: a `drag` with a number typed for `y`, and an order the same before and after in every variant of a flow.
+
+### L38 · In the two-column template the name came after the sections
+
+- **Where**: `twoColumns` in `src/layout/compose.ts`, reported by the user 2026-12-05, after the sections were made reorderable.
+- **Symptom**: in 双栏现代 the name and the title stood under 个人简介 and 工作经历, and sank further as more was added to them. The other five templates were right.
+- **Cause**: the rewrite that draws the sections in the résumé's order put its loop above the two lines that write the name and the title into the main column. The test of the order met it and passed: its helper leaves out everything of `basics` (`sectionNames` in `src/layout/compose.test.ts`), so it compared the sections with each other and never with the head.
+- **Fix**: the name and the title are written before the loop. Each template has a test that nothing of a section is above the name, on a resume longer than a page (the name is at the top of the page).
+- **Recognize it by**: a rewrite that moves a loop and leaves what stood before it after it; a test helper that filters out the one part whose place was not to change.

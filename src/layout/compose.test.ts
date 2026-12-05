@@ -1,9 +1,10 @@
 import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
 import { listModules, templateIds } from "../domain/resume";
+import type { OrderedModule } from "../domain/resume";
 import type { Resume, TemplateId } from "../domain/resume";
 import { itemOverflows } from "./document";
-import type { Item } from "./document";
+import type { Document, Item, TextItem } from "./document";
 import { A4, paper, screenColor } from "./document";
 import { layoutResume, readableAccent } from "./compose";
 import { wrap } from "./flow";
@@ -46,6 +47,18 @@ function longResume(): Resume {
     description: Array.from({ length: 5 }, (__, line) => `Delivered the ${line + 1}th part of a long project with a result that can be measured, described here in a whole line of text.`),
   }));
   return { ...resume, work: jobs, summary: "A summary that is long enough to wrap onto several lines of the page, so that the paragraph is cut between its lines where a page ends and not in the middle of one.".repeat(3) };
+}
+
+/** The sections' names in the order a reader meets them: page by page, down each column, the main column of two before the side one. */
+function sectionNames(document: Document, names: string[], columns: boolean): string[] {
+  const side = (item: TextItem) => item.x + item.width / 2 < 228;
+  return document.pages
+    .flatMap((page) =>
+      page.items
+        .filter((item): item is TextItem => item.kind === "text" && item.ref.entryId === undefined && item.ref.module !== "basics" && names.includes(item.text))
+        .sort((a, b) => (columns ? Number(side(a)) - Number(side(b)) : 0) || a.y - b.y),
+    )
+    .map((item) => item.text);
 }
 
 /** Whether two items cover the same point of the page. */
@@ -101,6 +114,18 @@ for (const template of templates) {
     for (const module of listModules) for (const entry of resume[module]) expect(placed.has(entry.id)).toBe(true);
   });
 
+  test(`${template}: the name is at the top of the page, above every section and all they hold`, () => {
+    // A resume with more in it than one page holds, as one grows while it is written.
+    const resume: Resume = { ...longResume(), template };
+    const { document } = layoutResume(resume, measurer);
+    const first = document.pages[0].items.filter((item): item is TextItem => item.kind === "text");
+    const name = first.find((item) => item.text === resume.basics.name);
+    expect(name !== undefined).toBe(true);
+    // Nothing of a section, in the name's column or beside it, is above it.
+    const above = first.filter((item) => item.ref.module !== "basics" && item.y < name!.y - 0.5).map((item) => item.text);
+    expect(above).toEqual([]);
+  });
+
   test(`${template}: nothing on a page lies over anything else`, () => {
     const { document } = layoutResume({ ...createSampleResume(), template }, measurer);
     for (const page of document.pages) {
@@ -113,6 +138,34 @@ for (const template of templates) {
         }
       }
     }
+  });
+}
+
+for (const template of templates) {
+  test(`${template}: the sections come in the resume's order, a hidden one stays off the page, and a section is named as its user named it`, () => {
+    const sectionOrder: OrderedModule[] = ["education", "skills", "summary", "languages", "work", "certificates", "projects"];
+    // The sample has no project: one is given, so that every section but the hidden one has a record to place.
+    const resume: Resume = {
+      ...createSampleResume(),
+      template,
+      projects: [{ id: "orbit", name: "Orbit Tracker", role: "Lead", link: "", start: "2022-01", end: "2022-06", description: ["Built a tracker."] }],
+      sectionOrder,
+      hidden: ["languages"],
+      sectionTitles: { work: "Building things" },
+    };
+    const { document } = layoutResume(resume, measurer);
+    const items = document.pages.flatMap((page) => page.items);
+    // Hidden: nothing on any page is the languages' section, not even a heading.
+    expect(items.some((item) => item.ref.module === "languages")).toBe(false);
+    // Nothing is empty or lost: every other section's records are still placed.
+    const placed = new Set(document.blocks.map((block) => block.ref.entryId));
+    for (const module of listModules) for (const entry of module === "languages" ? [] : resume[module]) expect(placed.has(entry.id)).toBe(true);
+    // The order is the resume's, in each column of a page on its own; the name printed is the user's.
+    const names = ["Education", "Skills", "Summary", "Building things", "Certificates", "Projects"];
+    expect(sectionNames(document, names, template === "twocolumn")).toEqual(template === "twocolumn" ? ["Education", "Summary", "Building things", "Projects", "Skills", "Certificates"] : names);
+    expect(items.some((item) => item.kind === "text" && item.text === "Experience")).toBe(false);
+    // A block is called what the page prints, for a press on it.
+    expect(document.blocks.find((block) => block.ref.module === "work" && block.ref.entryId === undefined)?.title).toBe("Building things");
   });
 }
 

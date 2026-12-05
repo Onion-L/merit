@@ -8,9 +8,9 @@ A résumé passes through four stages. This document follows that order: measuri
 
 - **One `Document` for everything.** `layoutResume(resume, measurer)` returns `{ document }`. Nothing downstream lays text out again; it draws `document.pages[i].items`.
 - **Everything is in points.** A4 is 595.276 × 841.89. A style's numbers are points, with no conversion.
-- **Empty modules and records never reach a page.** `compose` asks `isModuleEmpty` and `isEntryEmpty`.
+- **Hidden and empty sections, and empty records, never reach a page.** `section` asks `showsSection` before it draws a section; what it draws of a section that holds records is what `isEntryEmpty` keeps.
 - **The page's colors are the print's** (`paper` in `src/layout/document.ts`). A dark page is a screen's remapping, never a change to the items (D4).
-- **The résumé's own language decides its dates and its section titles** (`txIn`, `moduleTitleIn`), not the UI's.
+- **The résumé's own language decides its dates and its section titles** (`txIn`, `sectionTitleIn`), not the UI's; a title the user gave a section is printed as written, whatever the language.
 
 ## Measuring text (`measure.ts`)
 
@@ -38,10 +38,11 @@ The `Measurer` (one shared instance, `measurer`), `fontVersion`, `settleFonts` a
 ## Templates and pages (`compose.ts`)
 
 - **A template is a look and a way of filling columns.** `classic` is one column with ruled headings and a hairline under the head; `serif` is centered serif type with a rule at either side of a heading; `twocolumn` lays what the person knows beside what they did, on a tinted band; `swiss` sets bold headings under an accent rule; `minimal` is light type with quiet headings and a hairline between records; `timeline` runs a rail with an accent dot down the work, education and project records. Each one-column look is a `Look` in `looks`.
-- **Every template draws every module, in the order of `modules`**, through the same section functions (`workSection`, `educationSection`, and so on). A template changes the look, never what is on the page.
+- **Every template draws every section the résumé shows, in the résumé's order** (`sectionOrderOf`), each through `section`: the one place that leaves out what is hidden or has nothing in it, then draws the section after its heading (`recordSections`, `summary`). A template changes the look, never what is on the page.
+- **In the two-column template the order holds in each column on its own.** The sections in `beside` (skills, languages, certificates) keep to the side column wherever the user put them, and the others to the main one; each column lists its own sections in the résumé's order. The name and the title open the main column, written before the loop over the sections: the head is always first.
 - **Each section, record and field is a `BlockRef`** (`blockKey(ref)`), and the `PlacedBlock`s in `document.blocks` say which page each is on and where, and what each is called to assistive technology when it is pressed (`entryTitle`, else the section's title). The block lit on the page and press-to-edit read these.
 - **An accent too light to read on paper is darkened** until it stands from the paper (`readableAccent`, 4.5:1 or better). One that already reads is kept as the user wrote it. The dark preview lifts it back (`screenColor`).
-- **Section titles come from the résumé's language** (`moduleTitleIn`), and so do its dates.
+- **Section titles are what the résumé calls them** (`Kit.sectionName`): the user's name where there is one, else the section's own in the résumé's language; and its dates follow that language too.
 
 ### Adding a template
 
@@ -71,11 +72,13 @@ It touches, in one change: `TemplateId` and `templateIds` in `src/domain/resume.
 - Something positions a page's content with logic of its own instead of the items' coordinates: the preview and the exports drift apart.
 - A cut is measured from the cluster's top: the rest of a record goes on lower down the next page, and then off it.
 - A new mark is added to a breakable cluster without saying which line it belongs to: a dot that is not within a line's span, or a rule that runs past the lines under it, is cut from them.
+- A section is drawn from somewhere else than `section`: what the résumé hides is printed there, as the two-column side column once printed the languages.
+- The name stands under a column's sections: what writes it comes after the loop over them (L38).
 
 ## When to update
 
 - The probe text, the waiting timeout or what the `Measurer` remembers changes.
 - The token rules, the number of kept lines, what a title gathers under it, or what a cluster can declare changes.
 - A block type gains or loses the right to be cut.
-- A template is added, removed or restyled; the contrast rule or the block keys change.
+- A template is added, removed or restyled; the contrast rule or the block keys change; the order the sections come in changes, or which column of a template takes which, or what a page leaves out.
 - `Item` gains a kind or a field; the dark remap changes; a sheet gains a way to be interacted with.

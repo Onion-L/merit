@@ -2,9 +2,9 @@
 // way, into one column or two, and each column is cut into A4 pages. The page
 // the preview shows and the page the PNG export draws both come from here,
 // which is what keeps them the same.
-import { dateStyleOf, fontFamily, formatMonth, isEntryEmpty, isModuleEmpty, isProficiency, isUrl, listModules, toUrl } from "../domain/resume";
-import type { ListModule, ModuleKey, Resume } from "../domain/resume";
-import { moduleTitleIn, txIn } from "../i18n";
+import { dateStyleOf, fontFamily, formatMonth, isEntryEmpty, isProficiency, isUrl, listModules, sectionOrderOf, showsSection, toUrl } from "../domain/resume";
+import type { ListModule, OrderedModule, Resume } from "../domain/resume";
+import { sectionTitleIn, txIn } from "../i18n";
 import { A4, luminance, paper } from "./document";
 import type { BlockRef, Document, Item, Page, PlacedBlock } from "./document";
 import { Flow, Group } from "./flow";
@@ -263,9 +263,9 @@ class Kit {
     return isUrl(text.trim()) ? toUrl(text) : undefined;
   }
 
-  /** The name of a section, in the resume's language. */
-  sectionName(module: ModuleKey): string {
-    return moduleTitleIn(this.language, module);
+  /** The name of a section as the resume prints it: what its user calls it, else its own in the resume's language. */
+  sectionName(module: OrderedModule): string {
+    return sectionTitleIn(this.language, module, this.resume.sectionTitles);
   }
 }
 
@@ -363,10 +363,10 @@ function heading(flow: Flow, kit: Kit, title: string, ref: BlockRef, look: Look,
 }
 
 /** What the person says of themselves. */
-function summary(flow: Flow, kit: Kit, look: Look, top: number): void {
+function summary(flow: Flow, kit: Kit, look: Look, open: Open): void {
   const ref: BlockRef = { module: "summary" };
   const align = look.centered ? "center" : "left";
-  heading(flow, kit, kit.sectionName("summary"), ref, look, top);
+  open("summary", ref);
   const paragraphs = kit.resume.summary.split("\n").filter((paragraph) => paragraph.trim());
   flow.group({ ref, top: 6, breakable: true }, (group) => {
     paragraphs.forEach((paragraph, index) => group.para([kit.run(paragraph)], { ref, top: index === 0 ? 0 : 4, align }));
@@ -374,7 +374,7 @@ function summary(flow: Flow, kit: Kit, look: Look, top: number): void {
 }
 
 /** Writes a section's name at the top of the column; each template does it its own way. */
-type Open = (module: ListModule, ref: BlockRef) => void;
+type Open = (module: OrderedModule, ref: BlockRef) => void;
 
 /** A record's closing hairline, when the template draws one between records. */
 function entryEnd(group: Group, look: Look, ref: BlockRef, last: boolean): void {
@@ -397,7 +397,6 @@ function railed(group: Group, kit: Kit, flow: Flow, ref: BlockRef, gapAbove: num
 
 function workSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap: number): void {
   const entries = kit.resume.work.filter((entry) => !isEntryEmpty("work", entry));
-  if (entries.length === 0) return;
   open("work", { module: "work" });
   entries.forEach((entry, index) => {
     const own: BlockRef = { module: "work", entryId: entry.id };
@@ -417,7 +416,6 @@ function workSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap: num
 
 function educationSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap: number): void {
   const entries = kit.resume.education.filter((entry) => !isEntryEmpty("education", entry));
-  if (entries.length === 0) return;
   open("education", { module: "education" });
   entries.forEach((entry, index) => {
     const own: BlockRef = { module: "education", entryId: entry.id };
@@ -437,7 +435,6 @@ function educationSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap
 
 function projectSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap: number): void {
   const entries = kit.resume.projects.filter((entry) => !isEntryEmpty("projects", entry));
-  if (entries.length === 0) return;
   open("projects", { module: "projects" });
   entries.forEach((entry, index) => {
     const own: BlockRef = { module: "projects", entryId: entry.id };
@@ -457,7 +454,6 @@ function projectSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap: 
 
 /** A list of single lines (skills, languages): one group, so that a page's edge never leaves its heading with one line. */
 function listOfPoints(flow: Flow, kit: Kit, look: Look, open: Open, module: "skills" | "languages", line: (ref: BlockRef) => Run[] | null, refs: { ref: BlockRef }[]): void {
-  if (refs.length === 0) return;
   open(module, { module });
   flow.group({ ref: { module }, top: 7, breakable: true }, (group) => {
     let at = 0;
@@ -493,7 +489,6 @@ function languageSection(flow: Flow, kit: Kit, look: Look, open: Open): void {
 
 function certificateSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap: number): void {
   const entries = kit.resume.certificates.filter((entry) => !isEntryEmpty("certificates", entry));
-  if (entries.length === 0) return;
   open("certificates", { module: "certificates" });
   flow.group({ ref: { module: "certificates" }, top: 7, breakable: true }, (group) => {
     entries.forEach((entry, index) => {
@@ -505,14 +500,21 @@ function certificateSection(flow: Flow, kit: Kit, look: Look, open: Open, entryG
   });
 }
 
-/** Every section that holds records, in the order the resume shows them. */
-function sections(flow: Flow, kit: Kit, look: Look, open: Open): void {
-  workSection(flow, kit, look, open, look.entryGap);
-  educationSection(flow, kit, look, open, look.entryGap);
-  projectSection(flow, kit, look, open, look.entryGap);
-  skillSection(flow, kit, look, open);
-  certificateSection(flow, kit, look, open, look.entryGap);
-  languageSection(flow, kit, look, open);
+/** Every section that holds records, and what draws it on a page. `section` decides whether it is drawn at all. */
+const recordSections: Record<ListModule, (flow: Flow, kit: Kit, look: Look, open: Open, entryGap: number) => void> = {
+  work: workSection,
+  education: educationSection,
+  projects: projectSection,
+  skills: (flow, kit, look, open) => skillSection(flow, kit, look, open),
+  certificates: certificateSection,
+  languages: (flow, kit, look, open) => languageSection(flow, kit, look, open),
+};
+
+/** One section after the head, its heading before it: nothing at all while the resume hides it or has nothing of it to show. */
+function section(flow: Flow, kit: Kit, look: Look, open: Open, module: OrderedModule): void {
+  if (!showsSection(kit.resume, module)) return;
+  if (module === "summary") summary(flow, kit, look, open);
+  else recordSections[module](flow, kit, look, open, look.entryGap);
 }
 
 /** The resume in one column. */
@@ -521,19 +523,24 @@ function oneColumn(kit: Kit, width: number): Cluster[] {
   const look = looks[resume.template as Exclude<Resume["template"], "twocolumn">] ?? classic;
   const flow = kit.flow(width);
   head(flow, kit, look);
-  if (!isModuleEmpty(resume, "summary")) summary(flow, kit, look, resume.style.sectionGap);
-  sections(flow, kit, look, (module, ref) => heading(flow, kit, kit.sectionName(module), ref, look, resume.style.sectionGap));
+  // Each section's heading, the same for them all.
+  const open: Open = (module, ref) => heading(flow, kit, kit.sectionName(module), ref, look, resume.style.sectionGap);
+  for (const module of sectionOrderOf(resume)) section(flow, kit, look, open, module);
   return flow.clusters;
 }
 
 /** A section's name in the main column of the two-column template, behind the accent bar. */
-function barHeading(flow: Flow, kit: Kit, module: ModuleKey, top: number): void {
+function barHeading(flow: Flow, kit: Kit, module: OrderedModule, top: number): void {
   const ref: BlockRef = { module };
   flow.group({ ref, top, keepWithNext: true }, (group) => {
     group.add([{ kind: "fill", x: 0, y: 1, width: 3, height: kit.lineHeight * 1.1 - 2, radius: 1.5, color: kit.accent, ref }], 0, 0);
     group.para([kit.run(kit.sectionName(module), { scale: 1.1, weight: 700 })], { ref, indent: 9 });
   });
 }
+
+/** The sections the two-column template sets in its side column: what the person knows. The others go in the main column. */
+const beside = ["skills", "languages", "certificates"] as const satisfies readonly OrderedModule[];
+const isBeside = (module: OrderedModule): module is (typeof beside)[number] => (beside as readonly OrderedModule[]).includes(module);
 
 /** The two-column template: who the person is and what they know beside what they did. */
 function twoColumns(kit: Kit, margin: number, width: number): Item[][] {
@@ -544,6 +551,8 @@ function twoColumns(kit: Kit, margin: number, width: number): Item[][] {
   const main = kit.flow(width - sideWidth - gutter);
   const gap = resume.style.sectionGap;
   const basics: BlockRef = { module: "basics" };
+  // The resume's order holds in each column on its own: a section never changes columns.
+  const order = sectionOrderOf(resume);
 
   // The side column: the photo, how to reach the person, and what they know.
   if (resume.basics.avatar) side.image({ ref: basics, width: 64, height: 64, radius: 32, src: resume.basics.avatar, align: "center", keepWithNext: true });
@@ -558,7 +567,8 @@ function twoColumns(kit: Kit, margin: number, width: number): Item[][] {
     });
   };
   // In the side column a record is its name over its detail, not a point in a list.
-  const named = <T extends { id: string; name: string }>(module: ListModule, entries: T[], detail: (entry: T) => string) => {
+  const named = <M extends (typeof beside)[number]>(module: M, detail: (entry: Resume[M][number]) => string) => {
+    const entries = kit.resume[module].filter((entry) => !isEntryEmpty(module, entry));
     if (entries.length === 0) return;
     sideHeading(module, { module });
     entries.forEach((entry, index) => {
@@ -570,41 +580,19 @@ function twoColumns(kit: Kit, margin: number, width: number): Item[][] {
       });
     });
   };
-  named(
-    "skills",
-    resume.skills.filter((entry) => !isEntryEmpty("skills", entry)),
-    (entry) => entry.level,
-  );
-  named(
-    "languages",
-    resume.languages.filter((entry) => !isEntryEmpty("languages", entry)),
-    (entry) => kit.level(entry.proficiency),
-  );
-  named(
-    "certificates",
-    resume.certificates.filter((entry) => !isEntryEmpty("certificates", entry)),
-    (entry) => {
-      return [entry.issuer.trim(), kit.date(entry.date)].filter(Boolean).join(" · ");
-    },
-  );
-
-  // The main column: the name, what the person says of themselves, and what they did.
+  const known: Record<(typeof beside)[number], () => void> = {
+    skills: () => named("skills", (entry) => entry.level),
+    languages: () => named("languages", (entry) => kit.level(entry.proficiency)),
+    certificates: () => named("certificates", (entry) => [entry.issuer.trim(), kit.date(entry.date)].filter(Boolean).join(" · ")),
+  };
+  // The main column opens with the name and the title, before any section: the head is always first, however the sections are ordered.
   main.para([kit.run(resume.basics.name, { scale: 1.9, weight: 700, tracking: -0.2 })], { ref: basics, lineHeight: kit.lineHeight * 1.9 }, { keepWithNext: true });
   if (resume.basics.title.trim()) main.para([kit.run(resume.basics.title, { scale: 1.1, weight: 500, color: kit.accent })], { ref: basics, top: 2 }, { keepWithNext: true });
-  const look: Look = { ...classic, photo: null };
-  if (!isModuleEmpty(resume, "summary")) {
-    const ref: BlockRef = { module: "summary" };
-    barHeading(main, kit, "summary", gap);
-    main.group({ ref, top: 6, breakable: true }, (group) => {
-      resume.summary
-        .split("\n")
-        .filter((paragraph) => paragraph.trim())
-        .forEach((paragraph, index) => group.para([kit.run(paragraph)], { ref, top: index === 0 ? 0 : 4 }));
-    });
+  for (const module of order) {
+    // The main column's sections are drawn through `section`, which draws nothing the page is not to show; the side column's are asked that here.
+    if (!isBeside(module)) section(main, kit, { ...classic, photo: null, entryGap: 6 }, (named) => barHeading(main, kit, named, gap), module);
+    else if (showsSection(resume, module)) known[module]();
   }
-  workSection(main, kit, look, (module) => barHeading(main, kit, module, gap), 6);
-  educationSection(main, kit, look, (module) => barHeading(main, kit, module, gap), 6);
-  projectSection(main, kit, look, (module) => barHeading(main, kit, module, gap), 6);
 
   const height = A4.height - margin * 2;
   const sidePages = paginate(side.clusters, height);
@@ -653,7 +641,7 @@ export function layoutResume(resume: Resume, measurer: Measurer): LaidOut {
   }
   const blocks: PlacedBlock[] = [];
   for (const parts of boxes.values()) {
-    const title = entryTitle(resume, parts[0].ref) ?? moduleTitleIn(kit.language, parts[0].ref.module);
+    const title = entryTitle(resume, parts[0].ref) ?? kit.sectionName(parts[0].ref.module as OrderedModule);
     blocks.push(...parts.map((part) => ({ ...part, title })));
   }
   return { document: { width: A4.width, height: A4.height, pages, blocks } };

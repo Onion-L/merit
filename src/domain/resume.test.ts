@@ -1,6 +1,7 @@
 import { expect, test } from "nsh/test";
 import { DataError, coerceResume, parseBackup, toBackup } from "./backup";
-import { createResume, fileStem, formatMonth, isEmail, isModuleEmpty, isProficiency, isResumeEmpty, isUrl, toUrl, uid } from "./resume";
+import { createResume, fileStem, formatMonth, isEmail, isHidden, isModuleEmpty, isProficiency, isResumeEmpty, isUrl, orderedModules, sectionOrderOf, showsSection, toUrl, uid } from "./resume";
+import type { OrderedModule } from "./resume";
 import { createSampleResume } from "./sample";
 
 test("a new resume is empty, in its template's own style", () => {
@@ -99,4 +100,43 @@ test("fields are checked and written the way the resume shows them", () => {
   expect(formatMonth("now", "en")).toBe("now");
   expect(fileStem('My/CV: "final"?')).toBe("My CV final");
   expect(fileStem("   ")).toBe("resume");
+});
+
+test("the sections come in the resume's order, and what the order leaves out follows where a resume starts it", () => {
+  expect(sectionOrderOf(createSampleResume())).toEqual([...orderedModules]);
+  // A file from before the order was the user's.
+  expect(sectionOrderOf({ sectionOrder: [] })).toEqual([...orderedModules]);
+  // One that names a section twice, and one that names what is no section.
+  const rough = ["skills", "summary", "skills", "basics", "nope"] as OrderedModule[];
+  expect(sectionOrderOf({ sectionOrder: rough })).toEqual(["skills", "summary", "work", "education", "projects", "certificates", "languages"]);
+});
+
+test("a hidden section reaches neither the page nor an export, whatever it holds, and the head is never hidden", () => {
+  const sample = createSampleResume();
+  expect(showsSection(sample, "work")).toBe(true);
+  const hidden = { ...sample, hidden: ["work" as const] };
+  expect(showsSection(hidden, "work")).toBe(false);
+  expect(showsSection(hidden, "education")).toBe(true);
+  // What has nothing in it is off the page as before.
+  expect(showsSection({ ...sample, skills: [] }, "skills")).toBe(false);
+  expect(isHidden(hidden, "basics")).toBe(false);
+});
+
+test("a backup keeps the order, the hiding and the names a resume gives its sections, and one from before them has a resume's own", () => {
+  const sample = createSampleResume();
+  const own = { ...sample, sectionOrder: ["skills" as const, ...sample.sectionOrder.filter((section) => section !== "skills")], hidden: ["skills" as const], sectionTitles: { work: "实习经历" } };
+  expect(parseBackup(toBackup(own))).toEqual(own);
+  const { sectionOrder, hidden, sectionTitles, ...before } = sample;
+  void sectionOrder;
+  void hidden;
+  void sectionTitles;
+  const read = coerceResume(before);
+  expect(read?.sectionOrder).toEqual([...orderedModules]);
+  expect(read?.hidden).toEqual([]);
+  expect(read?.sectionTitles).toEqual({});
+  // What is no section, or named twice, is not kept, and a name that is nothing but space is none.
+  const rough = coerceResume({ sectionOrder: ["skills", "skills", "nope"], hidden: ["nope", "skills", "skills"], sectionTitles: { work: "  ", skills: "工具", nope: "x", basics: "x" } });
+  expect(rough?.sectionOrder).toEqual(["skills", "summary", "work", "education", "projects", "certificates", "languages"]);
+  expect(rough?.hidden).toEqual(["skills"]);
+  expect(rough?.sectionTitles).toEqual({ skills: "工具" });
 });

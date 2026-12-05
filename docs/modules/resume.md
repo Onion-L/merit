@@ -14,10 +14,11 @@ The résumé itself and the state the app keeps: what the user writes and how it
 
 The types, the constants derived from them, and the pure functions that check or format a value.
 
-- **Eight fixed modules, in a fixed order.** `modules` lists them; `listModules` the six that hold records. The order is the order every résumé shows them. A custom module is out of scope for V1.
+- **Eight fixed modules; the résumé says in what order they come.** `modules` lists them and `listModules` the six that hold records. The head (`basics`) is always first. The other seven (`orderedModules`) come in the résumé's `sectionOrder`, which a résumé starts with as `modules` has them; `sectionOrderOf` gives that order whole, a section it leaves out following where a résumé starts it. A custom module is out of scope for V1.
+- **A section is named as its user named it, where the user did** (`sectionTitles`, by module). The name is printed as written, in the one language it was written in; with none, the section names itself as its résumé's language does. `sectionTitleIn` says which; a name that is nothing but space is none.
 - **A record is `Entry<T>`: its fields and an `id` from `uid()`.** Lists keep each record's identity by that id: undo, reordering, and what is lit on the page.
 - **Style belongs to the résumé, not to its template** (D5). `templateDefaults` is only what a template starts a résumé in. `defaultStyle` and `styleLimits` are the range a setting may take; the inspector and the backup reader both go by them.
-- **Empty means absent.** `isEntryEmpty` and `isModuleEmpty` decide what stays off the page and out of every export. They decide; a consumer asks them instead of filtering by hand.
+- **Empty means absent, and so does hidden.** `isEntryEmpty` and `isModuleEmpty` say whether there is something to show, `isHidden` whether the user keeps a section off the page whatever it holds (`hidden`). `showsSection` asks both, and decides what reaches the page and every export. They decide; a consumer asks them instead of filtering by hand. A blank résumé's card asks `isResumeEmpty`, which is of content alone: a résumé with all its sections hidden is not blank, and its page shows the head alone.
 - **A date is `YYYY-MM` or `YYYY`** (`isMonth`) and is stored as written. `formatMonth` shows it in a language; `dateStyleOf` says which: the résumé's own, judged by whether its text has a Chinese character in it.
 - **A link or an address is checked by `isUrl` and `isEmail`, and opened through `toUrl`**, which adds the scheme the user left out.
 - **A file name comes from `fileStem`**, never from `resume.name` directly.
@@ -29,7 +30,7 @@ The types, the constants derived from them, and the pure functions that check or
 The JSON a résumé is kept in, the reading-back of what was saved, and `DataError`, the one way the app says why a file could not become a résumé.
 
 - **A backup is `{ format: "merit-resume", version, resume }`**, written by `toBackup`. `parseBackup` also takes a plain résumé saved as JSON, without the wrapper, and refuses any other `format`.
-- **Reading is forgiving; writing is exact.** `coerceResume` rebuilds a résumé from anything object-shaped: a missing or bad field becomes the empty value, a number is clamped to its range, an unknown template becomes `classic`, an unknown font gives way to the template's own, a record without an id gets a new one, and so does a record whose id another record of its list already has (edited by their ids, the two would be one). An older version or one bad field costs the user that field, not the résumé (REQ-17).
+- **Reading is forgiving; writing is exact.** `coerceResume` rebuilds a résumé from anything object-shaped: a missing or bad field becomes the empty value, a number is clamped to its range, an unknown template becomes `classic`, an unknown font gives way to the template's own, a record without an id gets a new one, and so does a record whose id another record of its list already has (edited by their ids, the two would be one). The order, the hiding and the names of the sections are read the same way: what names no section is dropped, a section named twice stands once, a name that is nothing but space is none, and a file from before them has a résumé's own. An older version or one bad field costs the user that field, not the résumé (REQ-17).
 - **`DataError(problem, detail)` has five kinds**: `unsupported`, `corrupt`, `scanned`, `tooLarge`, `docx`. Every reader in `src/platform/` throws one of these, and only `src/platform/importer.tsx` turns them into words (`platform.md`). A new way to fail gets a kind here and a message there, together.
 - **`coerceResume` is also how the saved library is read**, in the library store below. A change to it is a change to what every user's library looks like after an update.
 
@@ -76,6 +77,9 @@ What the user chose for the app itself, the language of its words and its appear
 ## Breaks when
 
 - A field is added to `Resume`, `Basics` or a record type without the other places that list fields by hand: `emptyEntry` and `coerceResume` in `src/domain/`, and `src/editor/schema.ts`. An older library then comes back without the field.
+- A section is drawn, written out or listed by its place in `modules` instead of through `sectionOrderOf`: the user's order is ignored.
+- Something leaves a hidden section out by a check of its own instead of asking `showsSection`: one way out, a template's side column or an export, prints it.
+- A section's name is asked of `moduleTitleIn` alone: the page or a file prints the default over the name the user gave it.
 - A template is added without following the list under "Adding a template" in `layout.md`.
 - Something real is put into `sample.ts` or a test fixture (L9).
 - The stored shape changes and the reader is not taught the old one: every résumé saved before the change comes back with empty fields.
@@ -96,7 +100,7 @@ What the user chose for the app itself, the language of its words and its appear
 ## When to update
 
 - A module, a field, a template, a style setting or a font option is added, removed or renamed.
-- A rule of shape changes: what counts as empty, how a date is written, what a link may look like.
+- A rule of shape changes: what counts as empty or hidden, in what order the sections come, how a section is named, how a date is written, what a link may look like.
 - `BACKUP_VERSION` is bumped, or `Resume` changes in a way an old file has to survive.
 - A `DataProblem` kind is added, removed or renamed.
 - `SAVE_DELAY`, `UNDO_GROUP_MS` or `UNDO_LIMIT` change, or stop meaning what their names say.

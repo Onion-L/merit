@@ -3,7 +3,7 @@
 // is being edited — with the two ways its halves point at that part.
 import { signal } from "nsh";
 import type { Accessor, Signal } from "nsh";
-import type { Resume } from "../domain/resume";
+import type { OrderedModule, Resume } from "../domain/resume";
 import type { BlockRef } from "../layout/document";
 
 /** A request to bring a part of the resume into view. */
@@ -25,6 +25,8 @@ export interface EditorState {
   folded: Signal<Record<string, boolean>>;
   /** The record of each list section whose form is open, by module. */
   expanded: Signal<Record<string, string>>;
+  /** The section whose name is being written, if any. */
+  renaming: Signal<OrderedModule | null>;
   /** The width the user gave the fields panel by dragging its handle; none until then. */
   leftWidth: Signal<number | null>;
   /** The panels as overlays (a window too narrow for all three): whether each is open. */
@@ -46,6 +48,7 @@ export function editorState(resume: Accessor<Resume>): EditorState {
     toFields: signal<Reveal | null>(null),
     folded: signal<Record<string, boolean>>({}),
     expanded: signal<Record<string, string>>({}),
+    renaming: signal<OrderedModule | null>(null),
     leftWidth: signal<number | null>(null),
     leftOpen: signal(false),
     rightOpen: signal(false),

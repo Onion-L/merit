@@ -9,7 +9,7 @@ The screens and what holds them: the shell (the header, the tabs, the overlays),
 - **The library shows; it does not change.** What the user does with a résumé is in `src/shell/actions.ts` (below), and a tab opens through `openResume`. Nothing in the library writes a résumé but `saveAll`, which is there too.
 - **A thumbnail is the résumé's real first page**, laid out by the engine (`laidOut` and `Sheet` from `src/layout/`), not a stored picture.
 - **The editor changes a résumé in one way**: `edit(resumeId)` (`src/editor/edit.ts`), which goes to the store's `updateResume` (`resume.md`). Nothing here builds a new résumé object by hand.
-- **What one open résumé keeps to itself is in `src/editor/state.ts`** (`editorState(resume)`): the zoom, what is lit, what is folded, which record's form is open, the width the fields panel was dragged to, the open sheets, the page in front. It lives as long as the tab and is not saved.
+- **What one open résumé keeps to itself is in `src/editor/state.ts`** (`editorState(resume)`): the zoom, what is lit, what is folded, which record's form is open, which section is being named again, the width the fields panel was dragged to, the open sheets, the page in front. It lives as long as the tab and is not saved.
 - **The editor's two halves point at each other through that state.** The field with the focus is lit on the page; a record pressed on the page brings its fields into view (`reveal`).
 - **State that must survive does not live in a component.** The panels are unmounted and mounted again when the window changes width, so what a component keeps is lost.
 - **Keys are bound in two places.** The shell binds the app's (`appKeys` in `Shell.tsx`): new (⌘N), import (⌘I) and settings (⌘,), on every screen and wherever the focus is (D15). `Editor.tsx` binds each résumé's: undo, redo, save, export, the two panels and the zoom. Those act only on the résumé in front, and only while no input is being typed (`when: "notEditing"`) — but save, which works wherever the focus is (`when: "always"`). Every key a menu or a tooltip shows is bound in one of the two.
@@ -56,12 +56,13 @@ The choice to make before starting a résumé from a template.
 ## Edits (`src/editor/edit.ts`, `src/editor/schema.ts`)
 
 - **Every edit is one call on `edit`**, and each carries the key the store groups by: typing in a field undoes as one step, and a button's action as its own.
-- **The edits are**: `basics(field, value)`, `summary(text)`, `field(module, id, field, value)`, `add(module)`, `insert(module, before)`, `remove(module, id)`, `move(module, id, ±1)`, `bullets(module, id, lines)`, `template(id)`, `style(partial, key)` and `name(name)`. A new one is added here and nowhere else.
+- **The edits are**: `basics(field, value)`, `summary(text)`, `field(module, id, field, value)`, `add(module)`, `insert(module, before)`, `remove(module, id)`, `move(module, id, ±1)`, `bullets(module, id, lines)`, `moveSection(module, before)`, `hideSection(module, hidden)`, `sectionTitle(module, title)`, `template(id)`, `style(partial, key)` and `name(name)`. A new one is added here and nowhere else.
 - **A résumé not yet named follows the person's name**, letter by letter, until it is named something of its own. "Not yet named" is `未命名` or `Untitled`, with or without a number, or exactly the person's name.
 - **Changing the template keeps the user's style** (D5): `template()` changes that one field.
 - **The form is drawn from `schema.ts`.** A field is a `FieldDef` (a key, a label key, a `kind`, and whether it is optional); a section is a `ModuleDef`. A field added to a record is one line here and its two message keys, along with the model, `emptyEntry` and `coerceResume` (`resume.md`).
 - **A field's `kind` is how it is written and checked**: `text`, `email`, `url`, `month`, `bullets` or `level`.
 - **Work, education and projects have a start and an end** beside their fields (`hasPeriod`), each written as a month.
+- **A section is moved, hidden or named as a whole, and each is one edit.** `moveSection` puts a section before another, or at the end; `hideSection` keeps it off the page and every export or shows it again, its records untouched; `sectionTitle` sets the name its user gave it, or with `null` or nothing but space takes that name away. The three change nothing a section holds.
 
 ## The fields panel (`src/editor/FieldsPanel.tsx`, `src/editor/inputs.tsx`)
 
@@ -70,6 +71,11 @@ The sections as cards of rows, and the controls: a checked line, a month, a peri
 - **A section folds** (`nsh/base`'s `Collapsible`, with `motion.fold`), and its title shows its name and, for a list section, how many records it has at the row's right end. Which sections are folded is `state.folded`, by module (`foldSection`): it survives the panel's being mounted again, and a record pressed on the page opens its section.
 - **A section's rows sit in one card** (`Card`), with a line between the rows and the way to add a record as the card's last row.
 - **A record is a row that opens.** Folded it is its title and a line of what it was and when (`subtitleOf`, the page's own formats); pressed it opens into its fields. Which record's form is open is `state.expanded`, by module. Its menu on the grip moves it up or down or takes it away. An empty record is allowed in the form; it is the page that leaves it out.
+- **The sections after the head come in the résumé's order** (`sectionOrderOf`), the head always first.
+- **A section's title row offers what can be done to the section, when the pointer is on it**: an eye, to hide it or show it; a pen, to name it again; and a grip, to drag it by. They come with the pointer and stay while the keyboard's focus is on them; a hidden section keeps its eye in view, with an eye that is crossed out. The head offers none of them: it is always first and always shown.
+- **A section is dragged by its grip** (`src/editor/reorder.ts`). The drag is a pan on the grip, which reports where it began and where it let go; meanwhile the panel hears the pointer as it moves. A floating copy of the title follows the pointer, the title left behind is dimmed, and where the section will land is marked twice: a line above the section it goes before, or below the last one at the end, and a ring around the block it comes after, which is the one the pointer is at. The line is where the section lands, at the end of that block: with the sections open, their records may put it a long way under the pointer and out of sight, and the ring is where the pointer is. Letting go moves the section there in one edit under a layout animation; letting go where it was moves nothing, and so does letting go before the titles are measured, there being no place to go to yet. While the pointer rests at the top or the bottom of the list, the list scrolls by itself. The place is taken from where the pan let go, never from the panel's last mouse event. What the drag marks on the way is tested in `src/editor/reorder.test.ts`, from places measured for it: a headless run does not follow a drag with the mouse, and no target that draws holds one (L34, L36).
+- **A hidden section is dimmed and marked 已隐藏** in place of its count, and stays in the panel with everything it holds.
+- **A section is named again in the place of its title.** The chevron and the icon stay; a field opens where the title was, empty, with the name the page gives the section as its placeholder. Return or leaving the field keeps what was written, Escape gives the old name back. Nothing written, or the page's own name, gives the section its own name back.
 - **The basics are rows of its card**: the photo on the left with the way to change it on the right, then who the person is — its name on the left, the value on the right. A value that does not read as what its field asks for is tinted, not messaged.
 - **An input is checked as what it claims to be** (its `kind`): an email, a web address, a month (`YYYY-MM` or `YYYY`). What is typed is kept as typed, and the page shows it formatted.
 - **A list of points is typed like a list.** Return adds a point and keeps the focus there, Backspace on an empty point takes it away, and Alt+↑ and Alt+↓ move it. The whole list is one edit, with one key.
@@ -107,6 +113,13 @@ The sections as cards of rows, and the controls: a checked line, a month, a peri
 - A style setting is offered without its limit in `styleLimits`: the inspector and the backup reader disagree on its range.
 - Return in a list does not keep the focus, or a single-line input submits and blurs: see `keepFocusOnReturn`.
 - A new kind of input checks nothing, and the page formats what it is given: a wrongly written date shows on the résumé.
+- The end of a drag is looked for on the press (`onPressUp`): the press is cancelled as the pan begins, and the drag ends before it has started (L32).
+- A preview is bound to the pan's own value: the pan carries on from where the last drag let go, and the preview is off by that on every drag after the first (L33).
+- The list is reordered as the pointer crosses each place: each crossing is an edit, and a step to undo. One drop, one edit.
+- What a drag shows on the way is looked for in a picture taken on a target while the drag runs: the step is over before the picture is (L36).
+- A drag in a test moves nothing though it works by hand: its distance was typed, not taken from `app.layout`, and with the sections open the next title is a long way down (L37).
+- A control is shown by hover alone: the keyboard reaches what it cannot see. It shows for the focus within too.
+- The sample has no project: a test of a section's order, hiding or name that needs every section on the page gives the résumé one.
 - The zoom lives anywhere but `state.zoom`, or something that must survive a change of width is kept in a component: it is lost with the component that kept it.
 - A style control clamps by numbers of its own: they drift from `styleLimits`.
 - A new template has no preview in the inspector: it cannot be switched to there.
@@ -117,6 +130,6 @@ The sections as cards of rows, and the controls: a checked line, a month, a peri
 - An action on résumés is added, or the undo of one changes.
 - The card, the search, the sort or the view changes.
 - A template is added, or its default style changes.
-- An edit, a field, a `FieldKind` or a style setting is added.
+- An edit, a field, a `FieldKind`, a style setting or something a section's title row offers is added.
 - The menu of a record, or the keys of the points list, change.
 - The zoom steps, the way the page in front is found, a style control, or what the state holds changes.

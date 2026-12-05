@@ -100,12 +100,16 @@ export interface Language {
 /** One record of a module that holds several: an id, so lists keep each record's identity, and its fields. */
 export type Entry<T> = T & { id: string };
 
-/** The modules that hold any number of records, in the order the resume shows them. */
+/** The modules that hold any number of records. */
 export const listModules = ["work", "education", "projects", "skills", "certificates", "languages"] as const;
 export type ListModule = (typeof listModules)[number];
 
-/** Every module of the resume, in the order the resume shows them. */
-export const modules = ["basics", "summary", ...listModules] as const;
+/** The sections whose place the user sets: every one but the head, which is always first. A resume starts with them in this order. */
+export const orderedModules = ["summary", ...listModules] as const;
+export type OrderedModule = (typeof orderedModules)[number];
+
+/** Every module of the resume, in the order a resume starts in. */
+export const modules = ["basics", ...orderedModules] as const;
 export type ModuleKey = (typeof modules)[number];
 
 export interface Resume {
@@ -123,6 +127,12 @@ export interface Resume {
   skills: Entry<Skill>[];
   certificates: Entry<Certificate>[];
   languages: Entry<Language>[];
+  /** The sections after the head, in the order the resume shows them. */
+  sectionOrder: OrderedModule[];
+  /** The sections kept off the page and out of every export, whatever they hold. */
+  hidden: OrderedModule[];
+  /** What the user calls a section in place of its own name. A section names itself as its resume's language does until it has an entry here. */
+  sectionTitles: Partial<Record<OrderedModule, string>>;
 }
 
 /** What each template starts a resume in. */
@@ -211,6 +221,9 @@ export function createResume(options: { name: string; template: TemplateId; styl
     skills: [],
     certificates: [],
     languages: [],
+    sectionOrder: [...orderedModules],
+    hidden: [],
+    sectionTitles: {},
   };
 }
 
@@ -240,6 +253,25 @@ export function isModuleEmpty(resume: Resume, module: ModuleKey): boolean {
 /** Whether the resume has nothing to show at all. */
 export function isResumeEmpty(resume: Resume): boolean {
   return modules.every((module) => isModuleEmpty(resume, module));
+}
+
+/**
+ * The sections after the head, in the order the resume shows them: as `sectionOrder` has them, then any it
+ * leaves out, where a resume starts them. One named twice stands where it was first named.
+ */
+export function sectionOrderOf(resume: Pick<Resume, "sectionOrder">): OrderedModule[] {
+  const placed = resume.sectionOrder.filter((module, at) => orderedModules.includes(module) && resume.sectionOrder.indexOf(module) === at);
+  return [...placed, ...orderedModules.filter((module) => !placed.includes(module))];
+}
+
+/** Whether a section is kept off the page and out of every export, whatever it holds. The head never is. */
+export function isHidden(resume: Pick<Resume, "hidden">, module: ModuleKey): boolean {
+  return resume.hidden.some((hidden) => hidden === module);
+}
+
+/** Whether a section reaches the page and the exports: it is not hidden, and it has something to show. */
+export function showsSection(resume: Resume, module: ModuleKey): boolean {
+  return !isHidden(resume, module) && !isModuleEmpty(resume, module);
 }
 
 /** The family list a resume's text is set in. */

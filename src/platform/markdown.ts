@@ -1,9 +1,9 @@
 // A resume as Markdown, and Markdown as a resume: the plain-text way to keep
 // a resume's content, and the common ground of most tools that make one.
 import { DataError } from "../domain/backup";
-import { dateStyleOf, defaultStyle, emptyBasics, formatMonth, isEntryEmpty, isModuleEmpty, isUrl, proficiencies, uid } from "../domain/resume";
-import type { Certificate, Entry, Language, ListModule, Resume, Skill } from "../domain/resume";
-import { moduleTitleIn, txIn } from "../i18n";
+import { dateStyleOf, defaultStyle, emptyBasics, formatMonth, isEntryEmpty, isUrl, proficiencies, sectionOrderOf, showsSection, uid } from "../domain/resume";
+import type { ListModule, OrderedModule, Resume } from "../domain/resume";
+import { sectionTitleIn, txIn } from "../i18n";
 
 /** What a section is called in Markdown, in both languages an importer meets. */
 const sectionTitles: Record<string, readonly string[]> = {
@@ -46,65 +46,71 @@ function period(start: string, end: string, current: boolean, language: "zh" | "
 const clean = (text: string) => text.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
 
 /**
- * The resume as Markdown: its sections in order, each record under its own
+ * The resume as Markdown: its sections in the order the resume shows them,
+ * each under the name the resume prints for it, each record under its own
  * heading, each point a bullet. Written in the resume's own language, as its
- * page is; what is empty is left out, as it is off the page.
+ * page is; what is hidden or empty is left out, as it is off the page.
  */
 export function toMarkdown(resume: Resume, language: "zh" | "en" = dateStyleOf(resume)): string {
   const basics = resume.basics;
   const out: string[] = [];
-  const title = (module: string, level: number) => `${"#".repeat(level)} ${moduleTitleIn(language, module)}`;
+  const title = (module: OrderedModule, level: number) => `${"#".repeat(level)} ${sectionTitleIn(language, module, resume.sectionTitles)}`;
   // A resume not yet named has no name here either: a word in its place would be read as the person's on the way back in.
   if (basics.name.trim()) out.push(`# ${clean(basics.name)}`);
   if (basics.title.trim()) out.push("", clean(basics.title));
   const ways = [basics.email, basics.phone, basics.location, basics.website].map(clean).filter(Boolean);
   if (ways.length > 0) out.push("", ways.join(" · "));
-  if (!isModuleEmpty(resume, "summary")) out.push("", title("summary", 2), "", resume.summary.trim());
   const bullets = (points: string[]) => points.map((point) => `- ${clean(point)}`).filter((point) => point !== "- ");
   const filled = <M extends ListModule>(module: M): Resume[M] => resume[module].filter((entry) => !isEntryEmpty(module, entry)) as Resume[M];
-
-  const work = filled("work");
-  if (work.length > 0) {
-    out.push("", title("work", 2));
-    for (const job of work) {
-      out.push("", `### ${[clean(job.company), clean(job.role)].filter(Boolean).join(" — ")}`);
-      const line = [clean(job.location), period(job.start, job.end, job.current, language)].filter(Boolean).join(" · ");
-      if (line) out.push(`*${line}*`);
-      out.push(...bullets(job.description));
-    }
-  }
-  const education = filled("education");
-  if (education.length > 0) {
-    out.push("", title("education", 2));
-    for (const school of education) {
-      out.push("", `### ${clean(school.school)}`);
-      const line = [[clean(school.degree), clean(school.field)].filter(Boolean).join(", "), period(school.start, school.end, false, language)].filter(Boolean).join(" · ");
-      if (line) out.push(line);
-      if (school.notes.trim()) out.push(`- ${clean(school.notes)}`);
-    }
-  }
-  const projects = filled("projects");
-  if (projects.length > 0) {
-    out.push("", title("projects", 2));
-    for (const project of projects) {
-      out.push("", `### ${[clean(project.name), clean(project.role)].filter(Boolean).join(" — ")}`);
-      const line = [clean(project.link), period(project.start, project.end, false, language)].filter(Boolean).join(" · ");
-      if (line) out.push(line);
-      out.push(...bullets(project.description));
-    }
-  }
-  const list = (module: "skills" | "certificates" | "languages", line: (entry: Entry<{ name: string }>) => string) => {
+  /** What each section writes of itself, under its own heading. */
+  const sections: Record<OrderedModule, () => void> = {
+    summary: () => out.push("", title("summary", 2), "", resume.summary.trim()),
+    work: () => {
+      const work = filled("work");
+      out.push("", title("work", 2));
+      for (const job of work) {
+        out.push("", `### ${[clean(job.company), clean(job.role)].filter(Boolean).join(" — ")}`);
+        const line = [clean(job.location), period(job.start, job.end, job.current, language)].filter(Boolean).join(" · ");
+        if (line) out.push(`*${line}*`);
+        out.push(...bullets(job.description));
+      }
+    },
+    education: () => {
+      const education = filled("education");
+      out.push("", title("education", 2));
+      for (const school of education) {
+        out.push("", `### ${clean(school.school)}`);
+        const line = [[clean(school.degree), clean(school.field)].filter(Boolean).join(", "), period(school.start, school.end, false, language)].filter(Boolean).join(" · ");
+        if (line) out.push(line);
+        if (school.notes.trim()) out.push(`- ${clean(school.notes)}`);
+      }
+    },
+    projects: () => {
+      const projects = filled("projects");
+      out.push("", title("projects", 2));
+      for (const project of projects) {
+        out.push("", `### ${[clean(project.name), clean(project.role)].filter(Boolean).join(" — ")}`);
+        const line = [clean(project.link), period(project.start, project.end, false, language)].filter(Boolean).join(" · ");
+        if (line) out.push(line);
+        out.push(...bullets(project.description));
+      }
+    },
+    skills: () => list("skills", (entry) => [clean(entry.name), clean(entry.level)].filter(Boolean).join(" — ")),
+    certificates: () =>
+      list("certificates", (entry) => {
+        const when = entry.date.trim() ? month(entry.date, language) : "";
+        return [clean(entry.name), [clean(entry.issuer), when].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+      }),
+    languages: () => list("languages", (entry) => [clean(entry.name), clean(entry.proficiency)].filter(Boolean).join(" — ")),
+  };
+  /** A list of single lines, one bullet a record. */
+  function list<M extends "skills" | "certificates" | "languages">(module: M, line: (entry: Resume[M][number]) => string) {
     const entries = filled(module);
     if (entries.length === 0) return;
-    out.push("", title(module, 2), ...entries.map((entry) => `- ${line(entry as Entry<{ name: string }>)}`).filter((text) => text !== "- "));
-  };
-  list("skills", (entry) => [clean(entry.name), clean((entry as Entry<Skill>).level)].filter(Boolean).join(" — "));
-  list("certificates", (entry) => {
-    const certificate = entry as Entry<Certificate>;
-    const when = certificate.date.trim() ? month(certificate.date, language) : "";
-    return [clean(certificate.name), [clean(certificate.issuer), when].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
-  });
-  list("languages", (entry) => [clean(entry.name), clean((entry as Entry<Language>).proficiency)].filter(Boolean).join(" — "));
+    out.push("", title(module, 2), ...entries.map((entry) => `- ${line(entry)}`).filter((text) => text !== "- "));
+  }
+  // In the order the resume shows its sections, and only those the page shows.
+  for (const module of sectionOrderOf(resume)) if (showsSection(resume, module)) sections[module]();
   return `${out.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "")}\n`;
 }
 

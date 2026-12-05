@@ -2,8 +2,8 @@
 // the library's one way (which saves it, and keeps what it was for undo);
 // what names an edit — the field being typed in — decides which edits undo
 // together.
-import { emptyEntry } from "../domain/resume";
-import type { Basics, Entry, ListModule, Resume, ResumeStyle, TemplateId, Work } from "../domain/resume";
+import { emptyEntry, sectionOrderOf } from "../domain/resume";
+import type { Basics, Entry, ListModule, OrderedModule, Resume, ResumeStyle, TemplateId, Work } from "../domain/resume";
 import { updateResume } from "../store/library";
 
 /** A field of a record, and what it holds. */
@@ -80,6 +80,24 @@ const edit = (resumeId: string) => {
     /** One point of a record's description: set, added, taken out, or moved. */
     bullets: (module: "work" | "projects", id: string, description: string[]) =>
       change((resume) => ({ ...resume, [module]: ((resume[module] as unknown) as Entry<Work>[]).map((entry) => (entry.id === id ? { ...entry, description } : entry)) }), `${module}.${id}.description`),
+    /** A section moved before the one at `before`, or to the end when given none: the order the resume shows its sections from then on. */
+    moveSection: (module: OrderedModule, before?: OrderedModule) =>
+      change((resume) => {
+        const rest = sectionOrderOf(resume).filter((other) => other !== module);
+        const at = before ? rest.indexOf(before) : -1;
+        return { ...resume, sectionOrder: at === -1 ? [...rest, module] : [...rest.slice(0, at), module, ...rest.slice(at)] };
+      }, undefined),
+    /** A section kept off the page and out of every export, or shown again. What it holds stays. */
+    hideSection: (module: OrderedModule, hidden: boolean) =>
+      change((resume) => ({ ...resume, hidden: hidden ? [...resume.hidden.filter((other) => other !== module), module] : resume.hidden.filter((other) => other !== module) }), undefined),
+    /** What the user calls a section in place of its own name, as the page prints it from then on. `null`, or nothing but space, gives the section its own name back. */
+    sectionTitle: (module: OrderedModule, title: string | null) =>
+      change((resume) => {
+        const sectionTitles = { ...resume.sectionTitles };
+        if (title === null || title.trim() === "") delete sectionTitles[module];
+        else sectionTitles[module] = title;
+        return { ...resume, sectionTitles };
+      }, `sectionTitle.${module}`),
     /** The template the resume is set in. Its style stays the user's. */
     template: (template: TemplateId) => change((resume) => ({ ...resume, template }), undefined),
     /** Part of the resume's style. */

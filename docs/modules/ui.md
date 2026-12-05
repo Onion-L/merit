@@ -23,7 +23,7 @@ The interface: the component kit screens are built with, the design it is styled
 - **The kit exports what screens use.** A component, a type or a message nothing calls is removed with what called it, not left in `src/ui/index.ts`: a kit half of which is unused is two kits, one of them wrong.
 - **`Dialog`, `confirm()` and `choose()`** wrap `nsh/base`'s dialog, which owns the modal state, the focus and Escape. A question with two answers is `confirm()`; with three it is `choose()`, whose third (`asideLabel`) stands apart at the left — the way out that neither confirms nor goes back, as 不保存 stands between 保存 and 取消. The answer is a promise.
 - **A toast says how something went**, briefly, at the bottom of the window, and can carry the one action that follows from it: undoing what was just done.
-- **The events are `onPress`, `onOpenChange`, `onSelect` and `onChange`**; the attributes are `class` and `testID`.
+- **The events are `onPress`, `onOpenChange`, `onSelect` and `onChange`**; the attributes are `class` and `testID`. A drag is the one other: a pan on a view (`onPanStart`, `onPanEnd`) and, around it, the pointer's moves (`onMouseMove`), as a section's title is dragged.
 
 ## Design: tokens, type, motion and width
 
@@ -38,13 +38,13 @@ The interface: the component kit screens are built with, the design it is styled
 
 ## Messages (`src/i18n/`)
 
-`zh-CN.ts` and `en.ts` are the dictionaries. `installTranslations`, `tx`, `txIn`, `moduleTitleIn`, `templateName` and `templateDescription` are at the top of `src/i18n/index.ts`.
+`zh-CN.ts` and `en.ts` are the dictionaries. `installTranslations`, `tx`, `txIn`, `moduleTitle`, `moduleTitleIn`, `sectionTitleIn`, `templateName` and `templateDescription` are at the top of `src/i18n/index.ts`.
 
 - **Simplified Chinese is the source of the keys** (D6). `MessageKey` is derived from `zh`, and `en` is typed `Record<MessageKey, string>`, so a key missing on either side fails `nsh check`. A key is added to both files, in the same change, and leaves them both with what said it: `nsh check` cannot see a key nobody asks for. `moduleKeys` and `templateMessages` are typed against `ModuleKey` and `TemplateId`, so a section or a template without its messages fails the check too.
 - **Keys are named by where they are used**: `common.*`, `library.*`, `editor.*`, `field.*`, `module.*`, `import.*`, `tab.*`, `status.*`, `time.*`.
 - **A placeholder is `%{name}`**, and its value is passed as `{ name }`.
 - **A message is looked up when it is drawn, never while a module loads.** The language can change while the app runs, and a string read at module scope keeps the language the app started in. So a list of labels is a function (`const items = () => [...]`), and `tx` is called inside JSX expressions.
-- **`txIn(language, key)`** asks in one language in particular: a résumé's own, for its section titles and its dates.
+- **`txIn(language, key)`** asks in one language in particular: a résumé's own, for its section titles and its dates. `moduleTitle` is a section's name in the language shown; `moduleTitleIn` in the résumé's; `sectionTitleIn` as the résumé prints it, the name its user gave it where there is one.
 
 ## Formats that follow a language
 
@@ -75,6 +75,7 @@ The interface: the component kit screens are built with, the design it is styled
 - A user-facing string is typed directly into a component. `nsh check` cannot see these; they are found by searching.
 - A date is formatted with `toLocaleDateString` or by hand: the two languages drift apart, and `src/i18n/index.test.ts` no longer covers it.
 - A format reads the UI language for something that goes on the résumé's page.
+- A control that comes with the pointer has no way to show for the keyboard's focus: the keyboard reaches what it cannot see.
 
 ## When to update
 

@@ -75,6 +75,39 @@ test("the editor and what opens over it", async () => {
   await snapshot(app, "tour-editor-dark");
 });
 
+test("a section's title under the pointer, hidden, named again and dragged", async () => {
+  const app = await launch({ width: 1440, height: 900, appearance: "light", language: "zh" });
+  await app.press("text:Sam Taylor — Resume");
+  await ready(app, "导出");
+  await settle(1000);
+  // What a title does comes out from under the pointer: to hide it, to name it again, to drag it.
+  await app.hover("id:section-work");
+  await settle(300);
+  await snapshot(app, "tour-section-pointer");
+  // A hidden section stays in the list, dimmed and saying so, and is off the page.
+  await app.press("id:section-skills-eye");
+  await app.waitUntil(() => app.texts().includes("已隐藏") && !app.shows("id:block-skills-section"), { timeout: 4000 });
+  await app.hover("id:section-skills");
+  await settle(700);
+  await snapshot(app, "tour-section-hidden");
+  // A name is written on the title, and the page takes it as it is written.
+  await app.press("id:section-work-rename");
+  await app.waitUntil(() => app.shows("id:section-work-name"), { timeout: 4000 });
+  await app.type("id:section-work-name", "实习经历");
+  await settle(600);
+  await snapshot(app, "tour-section-rename");
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => !app.shows("id:section-work-name"), { timeout: 4000 });
+  await settle(600);
+  // The grip is dragged past the middle of the education's title, which lies under the work's own records: the page and the list follow.
+  // No host that draws holds a drag half-way, so what the drag looks like as it moves is not in the tour.
+  const grip = app.layout("id:section-work-grip")!;
+  const education = app.layout("id:section-education-grip")!;
+  await app.drag("id:section-work-grip", { y: education.y + education.height / 2 + 24 - (grip.y + grip.height / 2) });
+  await settle(900);
+  await snapshot(app, "tour-section-dropped");
+});
+
 // Six pictures and the waits that let each motion finish before one is taken, which come to half a test's usual budget before anything is slow: this one has more.
 test("the library's menus, dialogs and list", async () => {
   const app = await launch({ width: 1440, height: 900, appearance: "light", language: "zh" });

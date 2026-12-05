@@ -53,6 +53,17 @@ export function moduleTitleIn(language: UiLanguage, module: string): string {
   return key ? txIn(language, key) : module;
 }
 
+/** The name of a section of the resume in the language the app shows. */
+export function moduleTitle(module: string): string {
+  const key = moduleKeys[module as ModuleKey];
+  return key ? tx(key) : module;
+}
+
+/** The name of a section as a resume prints it: the one its user gave it, else the section's own in `language`. */
+export function sectionTitleIn(language: UiLanguage, module: string, titles: Readonly<Partial<Record<string, string>>> = {}): string {
+  return titles[module]?.trim() || moduleTitleIn(language, module);
+}
+
 /** The messages that name each template and say what makes it its own. A template is not done until it has both. */
 const templateMessages: Record<TemplateId, { name: MessageKey; description: MessageKey }> = {
   classic: { name: "template.classic.name", description: "template.classic.description" },

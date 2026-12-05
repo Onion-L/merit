@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
-import type { Resume } from "../domain/resume";
+import type { OrderedModule, Resume } from "../domain/resume";
 import { coerceResume } from "../domain/backup";
 import { DataError } from "../domain/backup";
 import { parseMarkdown, periodIn, sectionOfHeading, toMarkdown, assertReadable } from "./markdown";
@@ -369,4 +369,21 @@ test("the Markdown is written in the resume's own language, whichever the app sh
   expect(toMarkdown(chinese)).toContain("2023年3月 – 至今");
   // Asked for in another language, it is written in that one.
   expect(toMarkdown(chinese, "en")).toContain("## Experience");
+});
+
+test("the Markdown follows the resume's order, leaves out what is hidden, and names a section as its user does", () => {
+  const sample = createSampleResume();
+  const sectionOrder: OrderedModule[] = ["skills", "work", "summary", "education", "projects", "certificates", "languages"];
+  const resume: Resume = { ...sample, projects: [{ id: "orbit", name: "Orbit Tracker", role: "Lead", link: "", start: "2022-01", end: "2022-06", description: ["Built a tracker."] }], sectionOrder, hidden: ["languages"], sectionTitles: { work: "Building things" } };
+  const text = toMarkdown(resume, "en");
+  expect(
+    text
+      .split("\n")
+      .filter((line) => line.startsWith("## "))
+      .map((line) => line.slice(3)),
+  ).toEqual(["Skills", "Building things", "Summary", "Education", "Projects", "Certificates"]);
+  // The hidden section's records are nowhere in the file, and a moved one's are.
+  expect(text).not.toContain("Spanish");
+  expect(text).toContain("Orbit Tracker");
+  expect(text).not.toContain("Experience");
 });

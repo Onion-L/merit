@@ -70,6 +70,11 @@ export const en: Record<MessageKey, string> = {
   "editor.addEntry": "Add %{module}",
   "editor.entryActions": "Actions for this %{module}",
   "editor.resizePanel": "Fields panel width",
+  "editor.dragSection": "Drag to reorder",
+  "editor.hideSection": "Hide %{module}",
+  "editor.showSection": "Show %{module}",
+  "editor.sectionHidden": "Hidden",
+  "editor.renameSection": "Rename %{module}",
 
   "module.basics": "Basics",
   "module.summary": "Summary",

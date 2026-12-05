@@ -646,6 +646,116 @@ test("exporting says what it made, or that it could not", async () => {
   expect(saved(app).length).toBe(1);
 });
 
+/** Opens the sample resume, the only one the tests start with, and waits for its editor. */
+async function openSample(app: App) {
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+}
+
+/** Whether what `first` names stands above what `second` names, on the screen as it is. */
+function above(app: App, first: string, second: string): boolean {
+  const a = app.layout(`id:${first}`);
+  const b = app.layout(`id:${second}`);
+  return a !== null && b !== null && a.y < b.y;
+}
+
+test("a section is dragged by its title to another place: the page, the panel and what is saved follow, and the move can be taken back", async () => {
+  const app = await start();
+  await openSample(app);
+  const order = () => saved(app)[0].sectionOrder;
+  expect(order()).toEqual(["summary", "work", "education", "projects", "skills", "certificates", "languages"]);
+  // The work comes before the education, on the page and in the panel.
+  expect(above(app, "block-work-section", "block-education-section")).toBe(true);
+  expect(above(app, "section-work", "section-education")).toBe(true);
+  // The work title's grip is dragged down past the middle of the education's title.
+  const grip = app.layout("id:section-work-grip")!;
+  const education = app.layout("id:section-education")!;
+  expect(app.shows("id:section-education")).toBe(true);
+  await app.drag("id:section-work-grip", { y: education.y + education.height / 2 + 6 - (grip.y + grip.height / 2) });
+  await settled(app, () => order()[2] === "work");
+  expect(order()).toEqual(["summary", "education", "work", "projects", "skills", "certificates", "languages"]);
+  await app.waitUntil(() => above(app, "block-education-section", "block-work-section") && above(app, "section-education", "section-work"), { timeout: 3000 });
+  // Nothing of the resume but its order changed.
+  const resume = saved(app)[0];
+  expect(resume.hidden).toEqual([]);
+  expect(resume.sectionTitles).toEqual({});
+  expect(resume.basics.name).toBe("Sam Taylor");
+  expect(resume.work.map((job) => job.company)).toEqual(["Northwind Studio", "Fabrikam Labs"]);
+  // One step back puts it where it was.
+  await app.press("id:undo");
+  await settled(app, () => order()[1] === "work");
+  await app.waitUntil(() => above(app, "block-work-section", "block-education-section"), { timeout: 3000 });
+});
+
+test("while a section is dragged its title floats off the list, and letting go where it was moves nothing", async () => {
+  const app = await start();
+  await openSample(app);
+  // Only a headless run can hold a drag half-way to look at it.
+  const held = await app.dragAndHold("id:section-work-grip", { y: 40 }).then(
+    () => true,
+    () => false,
+  );
+  if (!held) {
+    app.dispose();
+    return;
+  }
+  const title = app.layout("id:section-work")!;
+  const ghost = app.layout("id:section-ghost")!;
+  // The floating title is up, over the list and as wide as it.
+  expect(ghost.x).toBe(title.x);
+  expect(Math.round(ghost.width)).toBe(title.width);
+  expect(ghost.y).toBe(title.y);
+  // As the drag begins nothing is marked: the section is over its own place.
+  expect(app.layout("id:section-ring")).toBe(null);
+  expect(app.layout("id:section-line")).toBe(null);
+  await app.drop();
+  await app.waitUntil(() => !app.shows("id:section-ghost"), { timeout: 3000 });
+  // Forty points down is still over the section's own place: nothing moved.
+  await settled(app, () => saved(app)[0].sectionOrder[1] === "work");
+});
+
+test("a section is hidden from its title and shown again: the page leaves it out while its records stay", async () => {
+  const app = await start();
+  await openSample(app);
+  expect(app.shows("id:block-skills-section")).toBe(true);
+  await app.press("id:section-skills-eye");
+  await settled(app, () => saved(app)[0].hidden.includes("skills"));
+  // Off the page; the panel says so, and keeps what the section holds.
+  await app.waitUntil(() => !app.shows("id:block-skills-section"), { timeout: 3000 });
+  expect(app.texts()).toContain("已隐藏");
+  expect(saved(app)[0].skills.length).toBe(createSampleResume().skills.length);
+  // Its way back is still on the title.
+  await app.press("id:section-skills-eye");
+  await settled(app, () => saved(app)[0].hidden.length === 0);
+  await app.waitUntil(() => app.shows("id:block-skills-section"), { timeout: 3000 });
+  await app.waitUntil(() => !app.texts().includes("已隐藏"), { timeout: 3000 });
+});
+
+test("a section is named again on its title: the panel and the page print the new name, and an empty name gives the section its own back", async () => {
+  const app = await start();
+  await openSample(app);
+  await app.press("id:section-work-rename");
+  await app.waitUntil(() => app.shows("id:section-work-name"), { timeout: 3000 });
+  // The field opens empty, with the name the page gives the section: nothing of the user's is there yet.
+  expect(app.value("id:section-work-name")).toBe("");
+  await write(app, "id:section-work-name", "实习经历");
+  await app.keyboard.press("enter");
+  await settled(app, () => saved(app)[0].sectionTitles.work === "实习经历");
+  await app.waitUntil(() => !app.shows("id:section-work-name"), { timeout: 3000 });
+  // The panel's title and the page's heading both say it.
+  await app.waitUntil(() => app.texts().filter((text) => text === "实习经历").length >= 2, { timeout: 3000 });
+  // The page's heading says it too: a block of the work section is, and none is called what the section was.
+  expect(app.accessibility(`id:block-work-section`)?.label).toBe("实习经历");
+  // Named with nothing, the section names itself again.
+  await app.press("id:section-work-rename");
+  await app.waitUntil(() => app.shows("id:section-work-name"), { timeout: 3000 });
+  await write(app, "id:section-work-name", "");
+  await app.keyboard.press("enter");
+  await settled(app, () => saved(app)[0].sectionTitles.work === undefined);
+  await app.waitUntil(() => !app.shows("id:section-work-name"), { timeout: 3000 });
+  expect(app.accessibility(`id:block-work-section`)?.label).toBe("Experience");
+});
+
 test("the fields panel is as wide as the user drags its handle, within its limits", async () => {
   const app = await start();
   await app.press("text:Sam Taylor — Resume");

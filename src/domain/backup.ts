@@ -1,7 +1,7 @@
 // A resume as a file: the JSON backup a user keeps and restores, and the
 // reading-back of what was saved, which may be older or damaged.
-import { createResume, fonts, styleLimits, templateIds, uid } from "./resume";
-import type { Entry, Resume, TemplateId } from "./resume";
+import { createResume, fonts, orderedModules, sectionOrderOf, styleLimits, templateIds, uid } from "./resume";
+import type { Entry, OrderedModule, Resume, TemplateId } from "./resume";
 
 export const BACKUP_FORMAT = "merit-resume";
 export const BACKUP_VERSION = 1;
@@ -51,6 +51,24 @@ function records<T>(value: unknown, read: (fields: Record<string, unknown>) => T
 /** Whether a style value is of its kind, clamped to the range the app lets a user set. */
 function number(value: unknown, fallback: number, min: number, max: number): number {
   return typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+}
+
+/** The sections a file names among a list of them, each once, in its order: what it names that is no section is dropped. */
+function sections(value: unknown): OrderedModule[] {
+  const named = lines(value);
+  return named.filter((module, at) => (orderedModules as readonly string[]).includes(module) && named.indexOf(module) === at) as OrderedModule[];
+}
+
+/** What the file calls its sections in place of their own names. A name that is nothing but space is none. */
+function titles(value: unknown): Resume["sectionTitles"] {
+  const titles: Resume["sectionTitles"] = {};
+  if (isObject(value)) {
+    for (const module of orderedModules) {
+      const own = text(value[module]).trim();
+      if (own !== "") titles[module] = own;
+    }
+  }
+  return titles;
 }
 
 /**
@@ -120,6 +138,10 @@ export function coerceResume(value: unknown): Resume | null {
     skills: records(value.skills, (f) => ({ name: text(f.name), level: text(f.level) })),
     certificates: records(value.certificates, (f) => ({ name: text(f.name), issuer: text(f.issuer), date: text(f.date) })),
     languages: records(value.languages, (f) => ({ name: text(f.name), proficiency: text(f.proficiency) })),
+    // A file from before the sections had an order, a hiding or names of their own has none of them: its resume shows them as one starts.
+    sectionOrder: sectionOrderOf({ sectionOrder: sections(value.sectionOrder) }),
+    hidden: sections(value.hidden),
+    sectionTitles: titles(value.sectionTitles),
   };
 }
 

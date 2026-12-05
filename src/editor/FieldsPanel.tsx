@@ -2,24 +2,28 @@
 // section folds; a record is a row of its section's card — its title and a
 // line of what it was — that opens into its fields. What has the focus here
 // is lit up on the page; a record pressed on the page is brought into view
-// here, its row opened.
+// here, its row opened. The sections after the head are the user's to place:
+// on a title row the section is hidden or named again, and dragged by its
+// grip to another place.
 import { Button as BaseButton, Collapsible, Select } from "nsh/base";
 import { Image, LayoutAnimation, Picker, Scroll, Text, View, effect, untracked } from "nsh";
 import type { Accessor, JSX, ScrollRef } from "nsh";
-import { formatMonth, isProficiency, proficiencies } from "../domain/resume";
-import type { Entry, ListModule } from "../domain/resume";
-import { tx } from "../i18n";
+import { dateStyleOf, formatMonth, isHidden, isProficiency, proficiencies, sectionOrderOf } from "../domain/resume";
+import type { Entry, ListModule, OrderedModule } from "../domain/resume";
+import { moduleTitle, moduleTitleIn, tx } from "../i18n";
 import type { MessageKey, UiLanguage } from "../i18n";
 import { uiLanguage } from "../store/settings";
 import { sameBlock } from "../layout/document";
 import { base64 } from "../platform/files";
 import { blockOf } from "./state";
 import type { EditorState } from "./state";
-import { basicFields, fieldsOf, hasPeriod, modules } from "./schema";
+import { basicFields, fieldsOf, hasPeriod, moduleDef } from "./schema";
 import type { FieldDef, FieldKind, ModuleDef } from "./schema";
 import { BulletsInput, Field, LineInput, PeriodInput, problemOf } from "./inputs";
 import type editWith from "./edit";
-import { Count, DropdownMenu, Icon, TextArea, TextField } from "../ui";
+import { sectionDrag } from "./reorder";
+import type { SectionDrag } from "./reorder";
+import { Count, DropdownMenu, FieldControl, Icon, IconButton, TextArea, TextField } from "../ui";
 import type { IconName, MenuEntry } from "../ui";
 import { motion } from "../ui/motion";
 
@@ -27,11 +31,34 @@ type Edit = ReturnType<typeof editWith>;
 type AnyRecord = Entry<Record<string, unknown>>;
 type RecordSignal = Accessor<AnyRecord>;
 
-/** The record of a resume by id. */
+/** What a section after the head is asked for from its title row, and what drags it. */
+interface Tools {
+  state: EditorState;
+  edit: Edit;
+  drag: SectionDrag;
+}
+
+/** Where the line that marks a dragged section's place is drawn: above the section it goes before, or below the last one. */
+type Line = "above" | "below" | null;
+
+/** What a drag marks a section with: the line where the dragged one lands beside it, or the ring around the block it comes after. */
+interface Landing {
+  line: Line;
+  ringed: boolean;
+}
+
+/** The record of the resume by id. */
 const records = (state: EditorState, module: ListModule): AnyRecord[] => state.resume()[module] as unknown as AnyRecord[];
 
 /** What a record is called in its row: its company, school or name. */
 const titleOf = (entry: AnyRecord) => String(entry.company ?? entry.school ?? entry.name ?? "").trim();
+
+/** A section after the head as its title shows it. */
+const iconOf = (module: OrderedModule): IconName => (module === "summary" ? "align-left" : moduleDef(module).icon);
+/** What a section is called in the panel: the name its user gave it, else its own in the language shown. */
+const nameOf = (state: EditorState, module: OrderedModule): string => state.resume().sectionTitles[module] ?? moduleTitle(module);
+/** How many records a section holds. */
+const countOf = (state: EditorState, module: OrderedModule): number => (module === "summary" ? 0 : state.resume()[module].length);
 
 /** A record's second line: what it was, and when. */
 function subtitleOf(def: ModuleDef, entry: AnyRecord): string {
@@ -66,33 +93,142 @@ function foldSection(state: EditorState, module: string, folded: boolean): void 
   untracked(() => state.folded.set({ ...state.folded(), [module]: folded }));
 }
 
-/** The raised card a section's rows sit in. */
-function Card(props: { children?: JSX.Element }) {
-  return <View class="flex-col overflow-hidden rounded-xl bg-well">{props.children}</View>;
+/** The raised card a section's rows sit in. `dim` draws it as what is kept off the resume. */
+function Card(props: { dim?: boolean; children?: JSX.Element }) {
+  return <View class="flex-col overflow-hidden rounded-xl bg-well" classList={{ "opacity-50": props.dim === true }}>{props.children}</View>;
 }
 
-/** A section's title row: what folds it, and how many records it holds. */
-function Section(props: { id: string; icon: IconName; title: string; count: number; folded: Accessor<boolean>; onToggle: () => void; children?: JSX.Element }) {
+/** A section's title row: what folds it, how many records it holds, and, for a section the user has a hand in, what hides it, names it again and drags it. */
+function Section(props: { id: string; icon: IconName; title: string; count: number; folded: Accessor<boolean>; onToggle: () => void; children?: JSX.Element; section?: OrderedModule; tools?: Tools; landing?: Landing }) {
+  const { section, tools } = props;
+  // A section after the head comes with what works on it; the head comes with neither.
+  const mine = section !== undefined && tools !== undefined ? { section, tools } : null;
+  const hidden = () => mine !== null && isHidden(mine.tools.state.resume(), mine.section);
+  const naming = () => mine !== null && mine.tools.state.renaming() === mine.section;
+  const dragged = () => mine !== null && mine.tools.drag.module() === mine.section;
   return (
-    <Collapsible open={!props.folded()} reveal revealSpring={motion.fold} class="flex-col gap-1 pb-3" content={props.children}>
-      <View class="h-9 flex-row items-center gap-1 rounded-md px-1" testID={`section-${props.id}`}>
+    <Collapsible open={!props.folded()} reveal revealSpring={motion.fold} class="relative flex-col gap-1 pb-3" content={props.children}>
+      <If when={props.landing?.ringed === true}>
+        <View class="pointer-events-none absolute -left-1 -right-1 -top-1 bottom-2 rounded-2xl border-[1.5px] border-primary" testID="section-ring" />
+      </If>
+      <If when={props.landing?.line === "above"}>
+        <View class="pointer-events-none absolute left-0 right-0 -top-[5px] h-0.5 rounded-full bg-primary" testID="section-line" />
+      </If>
+      <If when={props.landing?.line === "below"}>
+        <View class="pointer-events-none absolute bottom-1 left-0 right-0 h-0.5 rounded-full bg-primary" testID="section-line" />
+      </If>
+      <View class="group h-9 flex-row items-center gap-1 rounded-md px-1 transition duration-100 hover:bg-accent" classList={{ "opacity-40": dragged() }} testID={`section-${props.id}`} ref={mine ? mine.tools.drag.title(mine.section) : undefined}>
         <BaseButton
-          class="min-w-0 flex-1 flex-row items-center gap-1.5 self-stretch rounded-md px-1 transition duration-100 hover:bg-accent active:scale-[0.99]"
+          class={`flex-row items-center gap-1.5 self-stretch rounded-md px-1 transition duration-100 active:scale-[0.99] ${naming() ? "" : "min-w-0 flex-1"}`}
           onPress={props.onToggle}
           accessibilityLabel={props.title}
           testID={`section-${props.id}-toggle`}
         >
           <Icon name="chevron-down" size={12} class={`tint-muted-foreground transition-transform duration-200 ${props.folded() ? "-rotate-90" : ""}`} />
           <Icon name={props.icon} size={14} class="tint-muted-foreground" />
-          <Text class="flex-1 truncate text-[13px] font-medium text-foreground">{props.title}</Text>
-          {props.count > 0 ? <Count n={props.count} /> : null}
+          {naming() ? null : (
+            <>
+              <Text class={`min-w-0 flex-1 truncate text-[13px] font-medium ${hidden() ? "text-muted-foreground" : "text-foreground"}`}>{props.title}</Text>
+              {hidden() ? <Text class="rounded-full bg-well px-1.5 text-center text-[10.5px] font-medium leading-4 text-muted-foreground">{tx("editor.sectionHidden")}</Text> : props.count > 0 ? <Count n={props.count} /> : null}
+            </>
+          )}
         </BaseButton>
+        {naming() && mine ? <SectionName mine={mine} /> : null}
+        {mine !== null && !naming() ? <SectionActions mine={mine} title={props.title} /> : null}
       </View>
     </Collapsible>
   );
 }
 
-/** The quiet row that adds a record: the last row of a section's card. */
+/** What the title row of a section offers besides folding: to hide it or show it, to name it again, and the grip that drags it. They come with the pointer; a hidden section keeps its way back in view. */
+function SectionActions(props: { mine: { section: OrderedModule; tools: Tools }; title: string }) {
+  const { section, tools } = props.mine;
+  const hidden = () => isHidden(tools.state.resume(), section);
+  const sight = () => tx(hidden() ? "editor.showSection" : "editor.hideSection", { module: props.title });
+  return (
+    <View class="flex-row items-center gap-0.5">
+      <View class="flex-row items-center gap-0.5 transition-opacity duration-100" classList={{ "opacity-100": hidden(), "opacity-0 group-hover:opacity-100 focus-within:opacity-100": !hidden() }}>
+        <IconButton icon={hidden() ? "eye-off" : "eye"} iconSize={14} box={24} onPress={() => tools.edit.hideSection(section, !hidden())} label={sight()} tooltip={sight()} testID={`section-${section}-eye`} />
+        <IconButton icon="pen" iconSize={14} box={24} onPress={() => tools.state.renaming.set(section)} label={tx("editor.renameSection", { module: props.title })} tooltip={tx("editor.renameSection", { module: props.title })} testID={`section-${section}-rename`} />
+      </View>
+      <View class="flex-row items-center opacity-0 transition-opacity duration-100 group-hover:opacity-100 focus-within:opacity-100" {...tools.drag.grip(section)}>
+        <IconButton icon="grip-vertical" iconSize={14} box={24} label={tx("editor.dragSection")} tooltip={tx("editor.dragSection")} testID={`section-${section}-grip`} />
+      </View>
+    </View>
+  );
+}
+
+/** A section's name written again in the place of its title. Return or leaving the field keeps what was written; Escape gives the name back. */
+function SectionName(props: { mine: { section: OrderedModule; tools: Tools } }) {
+  const { section, tools } = props.mine;
+  const resume = () => tools.state.resume();
+  const own = () => resume().sectionTitles[section] ?? null;
+  // What the name was when the field opened, for Escape.
+  const was = own();
+  /** The name the page gives the section while the user gave it none: an empty field asks for it. */
+  const fallback = () => moduleTitleIn(dateStyleOf(resume()), section);
+  const close = () => untracked(() => tools.state.renaming.set(null));
+  const keep = () => {
+    // The field is asked for until its name is kept: leaving it again after keeps nothing more.
+    if (tools.state.renaming() !== section) return;
+    const typed = own()?.trim() ?? "";
+    // The page's own name is no name of the user's: with nothing, or with that, the section names itself again.
+    const name = typed === "" || typed === fallback() ? null : typed;
+    if (name !== own()) tools.edit.sectionTitle(section, name);
+    close();
+  };
+  const giveBack = () => {
+    if (was !== own()) tools.edit.sectionTitle(section, was);
+    close();
+  };
+  return (
+    <FieldControl height={26} class="min-w-0 flex-1">
+      <TextField
+        class="text-[13px] font-medium"
+        value={own() ?? ""}
+        onChange={(e) => tools.edit.sectionTitle(section, e.value)}
+        onBlur={keep}
+        onSubmit={keep}
+        onKeyDown={(event) => (event.key === "Escape" ? giveBack() : undefined)}
+        placeholder={fallback()}
+        autoFocus
+        selectTextOnFocus
+        accessibilityLabel={tx("editor.renameSection", { module: moduleTitle(section) })}
+        testID={`section-${section}-name`}
+      />
+    </FieldControl>
+  );
+}
+
+/** The title of the section being dragged, lifted off the list and following the pointer. */
+function FloatingTitle(props: { tools: Tools }) {
+  const { state, drag } = props.tools;
+  const name = () => {
+    const section = drag.module();
+    return section === null ? "" : nameOf(state, section);
+  };
+  const count = () => {
+    const section = drag.module();
+    return section === null ? 0 : countOf(state, section);
+  };
+  return (
+    <If when={drag.module() !== null}>
+      <View class="pointer-events-none absolute left-3 right-3" style={{ top: drag.top() + drag.travel() }} testID="section-ghost">
+        <View class="h-9 flex-row items-center gap-1.5 rounded-lg border border-border bg-surface px-3 shadow-menu">
+          <If when={drag.module() !== null}>
+            <Icon name={iconOf(drag.module() ?? "summary")} size={14} class="tint-muted-foreground" />
+            <Text class="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">{name()}</Text>
+            <If when={count() > 0}>
+              <Count n={count()} />
+            </If>
+          </If>
+        </View>
+      </View>
+    </If>
+  );
+}
+
+/** A quiet row that adds a record: the last row of a section's card. */
 function AddRow(props: { label: string; onPress: () => void; testID?: string }) {
   return (
     <BaseButton
@@ -257,8 +393,9 @@ function EntryRow(props: { def: ModuleDef; entry: RecordSignal; position: Access
 }
 
 /** A section that holds any number of records. */
-function ListSection(props: { def: ModuleDef; state: EditorState; edit: Edit; onLayout: (id: string, y: number) => void }) {
-  const { def, state, edit } = props;
+function ListSection(props: { def: ModuleDef; tools: Tools; landing: Landing; onLayout: (id: string, y: number) => void }) {
+  const { def, tools } = props;
+  const { state, edit } = tools;
   // Asked for when drawn, so that the words follow a change of language.
   const addLabel = () => tx("editor.addEntry", { module: tx(def.entryName) });
   const add = () => {
@@ -269,8 +406,8 @@ function ListSection(props: { def: ModuleDef; state: EditorState; edit: Edit; on
   const list = () => records(state, def.module);
   const folded = () => isFolded(state, def.module);
   return (
-    <Section icon={def.icon} title={tx(def.name)} count={list().length} folded={folded} onToggle={() => foldSection(state, def.module, !folded())} id={def.module}>
-      <Card>
+    <Section icon={def.icon} title={nameOf(state, def.module)} count={list().length} folded={folded} onToggle={() => foldSection(state, def.module, !folded())} id={def.module} section={def.module} tools={tools} landing={props.landing}>
+      <Card dim={isHidden(state.resume(), def.module)}>
         <Each of={list()} key={(entry) => entry.id}>
           {(entry, index) => (
             <EntryRow def={def} entry={entry as RecordSignal} position={index} total={() => list().length} state={state} edit={edit} onLayout={props.onLayout} divider />
@@ -311,7 +448,7 @@ function SmallAction(props: { icon: IconName; label: string; onPress: () => void
   );
 }
 
-/** Who the person is: the photo, and how to reach them, a row each. */
+/** Who the person is: the photo, and how to reach them, a row each. The head is always first and always shown, so its title offers nothing but folding. */
 function Basics(props: { state: EditorState; edit: Edit }) {
   const { state, edit } = props;
   const basics = () => state.resume().basics;
@@ -371,12 +508,12 @@ function Basics(props: { state: EditorState; edit: Edit }) {
 }
 
 /** What the person says of themselves. */
-function Summary(props: { state: EditorState; edit: Edit }) {
-  const { state, edit } = props;
+function Summary(props: { tools: Tools; landing: Landing }) {
+  const { state, edit } = props.tools;
   const folded = () => isFolded(state, "summary");
   return (
-    <Section icon="align-left" title={tx("module.summary")} count={0} folded={folded} onToggle={() => foldSection(state, "summary", !folded())} id="summary">
-      <Card>
+    <Section icon="align-left" title={nameOf(state, "summary")} count={0} folded={folded} onToggle={() => foldSection(state, "summary", !folded())} id="summary" section="summary" tools={props.tools} landing={props.landing}>
+      <Card dim={isHidden(state.resume(), "summary")}>
         <TextArea
           plain
           value={state.resume().summary}
@@ -392,6 +529,20 @@ function Summary(props: { state: EditorState; edit: Edit }) {
   );
 }
 
+/** A section after the head, in the place the resume gives it. */
+function OrderedSection(props: { module: Accessor<OrderedModule>; tools: Tools; landing: Landing; onLayout: (id: string, y: number) => void }) {
+  const module = () => props.module();
+  const list = () => {
+    const section = module();
+    return section !== null && section !== "summary" ? section : "work";
+  };
+  return (
+    <If when={module() === "summary"} else={<ListSection def={moduleDef(list())} tools={props.tools} landing={props.landing} onLayout={props.onLayout} />}>
+      <Summary tools={props.tools} landing={props.landing} />
+    </If>
+  );
+}
+
 /** How a field's value is checked when it is a line; a list or a level is not a line. */
 const lineKind = (kind: FieldKind): "text" | "email" | "url" | "month" => (kind === "text" || kind === "email" || kind === "url" || kind === "month" ? kind : "text");
 
@@ -403,6 +554,31 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
   // Where each record's row is in the scrolling content, as the rows report it.
   const places = new Map<string, number>();
   let scroll: ScrollRef | undefined;
+  // Where the list is scrolled to now, so that a drag can scroll it further.
+  let scrolled = 0;
+  /** The sections after the head, in the order the resume shows them. */
+  const order = () => sectionOrderOf(state.resume());
+  const drag = sectionDrag({
+    order,
+    move: (module, before) => {
+      LayoutAnimation.configureNext({ duration: motion.base, create: motion.layoutSpring, update: motion.layoutSpring });
+      edit.moveSection(module, before ?? undefined);
+    },
+    scrollBy: (by) => scroll?.scrollTo({ y: scrolled + by, animated: false }),
+  });
+  const tools: Tools = { state, edit, drag };
+  /** Where the line that marks a dragged section's place is, for the section `module`: above the one it goes before, or, at the end, below the last one that is not the dragged one. */
+  const lineOf = (module: OrderedModule): Line => {
+    if (!drag.moves()) return null;
+    const list = order();
+    if (drag.before() === module) return "above";
+    return drag.before() === null && list[list.length - 1] === module && drag.module() !== module ? "below" : null;
+  };
+  /** What the drag marks the section `module` with: the line above the one the dragged section goes before, or below the last one at the end; or the ring around the block it comes after. */
+  const landingOf = (module: OrderedModule): Landing => ({
+    ringed: drag.landsAfter() === module,
+    line: lineOf(module),
+  });
 
   // A record pressed on the page: its section opens, its row opens, and its points take the focus.
   effect(() => {
@@ -422,14 +598,23 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
   });
 
   return (
-    <View class="min-h-0 flex-1 flex-col bg-sidebar" testID="fields-panel">
-      <Scroll ref={(node) => (scroll = node)} class="flex-1" contentClass="px-3 pt-2 pb-6" testID="fields-scroll">
+    <View class="relative min-h-0 flex-1 flex-col bg-sidebar" testID="fields-panel" onMouseMove={(e) => drag.move(e.pagePosition.y)} ref={drag.panel}>
+      <Scroll
+        ref={(node) => (scroll = node)}
+        class="flex-1"
+        contentClass="px-3 pt-2 pb-6"
+        onScroll={(e) => {
+          scrolled = e.offset.y;
+          drag.scrolled();
+        }}
+        testID="fields-scroll"
+      >
         <Basics state={state} edit={edit} />
-        <Summary state={state} edit={edit} />
-        <Each of={modules} key={(def) => def.module}>
-          {(def) => <ListSection def={def()} state={state} edit={edit} onLayout={(id, y) => places.set(id, y)} />}
+        <Each of={order()} key={(section) => section}>
+          {(section) => <OrderedSection module={section} tools={tools} landing={landingOf(section())} onLayout={(id, y) => places.set(id, y)} />}
         </Each>
       </Scroll>
+      <FloatingTitle tools={tools} />
     </View>
   );
 }
