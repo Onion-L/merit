@@ -25,6 +25,8 @@ Search this file when something behaves strangely and the code looks right. Othe
 - L17 · An import test waits forever on a real host
 - L18 · React habits in NSH
 - L19 · The header's actions went off the window when many tabs were open
+- L25 · Text typed by a test went in at the start of a field on a real host
+- L26 · On the macOS host in the background, a press on the header did nothing while a field had the focus
 
 ## When to add
 
@@ -194,3 +196,19 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Cause**: the list of tabs was sized to its content and gave up nothing. In NSH a flex item keeps its size unless its class says `shrink`: `min-w-0` alone does not make it give up anything, where a browser's items shrink by default. The container it replaced had `flex-1`, which shrinks. Measured headless: the same list was 1405 points wide with `min-w-0` alone and 1289 with `shrink`.
 - **Fix**: the list is `min-w-0 shrink` with `overflow-hidden`, so it gives up its width to the actions and cuts only past its tabs' narrowest. A tab that can close is `shrink` too, with a floor of 96 points. `src/app.test.tsx` lays seven tabs out at both widths of the window.
 - **Recognize it by**: a row whose content can outgrow the window. A container with neither `shrink` nor `flex-1` overflows beside its siblings, where the same classes in a browser would shrink. Open more of them than fit before calling a row done.
+
+### L25 · Text typed by a test went in at the start of a field on a real host
+
+- **Where**: the app's tests (`src/app.test.tsx`), found 2026-12-05 on `nsh test --target macos` and `--target web`; the same steps had passed headless.
+- **Symptom**: headless, `app.type("id:input-basics-name", " II")` left `Sam Taylor II`. On a real host it left ` IISam Taylor`, and every test that waited for the appended text timed out.
+- **Cause**: `type` is documented to type at the end of an input. The headless engine does. A real host focuses the field and types where the caret then is: the start of a field the test focused, as it is for a user who tabs into one. Into a field that already has the focus it does append.
+- **Fix**: the tests write a field's whole value (`write` in `src/app.test.tsx`: `clear`, then `type`), and `type` alone fills only an empty field.
+- **Recognize it by**: text in the wrong place, or a wait on text that never comes, on a real host and not headless. Nothing in a test may rest on where a caret is.
+
+### L26 · On the macOS host in the background, a press on the header did nothing while a field had the focus
+
+- **Where**: the app's tests on `nsh test --target macos`, found 2026-12-05: five of the twenty there failed, and had passed headless. The web host does not do it.
+- **Symptom**: after `app.type` into a field, `app.press` on the library tab, the settings button or the zoom pill resolved and changed nothing. A marker in the storage showed the handler never ran. A press in the fields panel or the inspector still worked, and after Escape the header answered again. In the same state a dialog opened over the field (⌘,) took two Escapes to close: the field behind took the first.
+- **Cause**: not the app. The host runs its windows in the background by default, and sends a test's input to a window that is not key; while one of its text fields has the focus, that window drops a press on the header. The same steps with `--foreground`, as a user has the app, work. Which views lose their presses, and why, was not found: a small app with the same header and one input took the press.
+- **Fix**: the tests let the field go first (`leaveField` in `src/app.test.tsx`: Escape) before a press on the header, and close a dialog with as many Escapes as it takes (`escapeCloses`).
+- **Recognize it by**: a press that resolves and changes nothing, on the macOS host only, and works once Escape was pressed. Run the test with `--foreground` before looking for the cause in the app.

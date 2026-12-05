@@ -33,6 +33,30 @@ const saved = (app: App): Saved => JSON.parse(app.storage()[LIBRARY_KEY] ?? "{}"
 
 const settled = (app: App, condition: () => boolean) => app.waitUntil(condition, { timeout: 6000 });
 
+/**
+ * Puts `text` in the input `selector` names, the whole of it. `type` alone
+ * writes where the caret is, and a real host leaves it at the start of a
+ * field the test focused, where the headless engine puts it at the end (L25).
+ */
+async function write(app: App, selector: string, text: string) {
+  await app.clear(selector);
+  await app.type(selector, text);
+}
+
+/** Lets the field go that has the focus, before a press on the header: the macOS host, run in the background, drops such a press while a field has it (L26). */
+async function leaveField(app: App) {
+  await app.keyboard.press("escape");
+}
+
+/** Closes what `selector` names with Escape. On the macOS host in the background the field behind a dialog takes the first Escape: a second one reaches the dialog (L26). */
+async function escapeCloses(app: App, selector: string) {
+  for (let press = 0; press < 2 && app.shows(selector); press++) {
+    await app.keyboard.press("escape");
+    await app.waitUntil(() => !app.shows(selector), { timeout: 1500 }).catch(() => undefined);
+  }
+  expect(app.shows(selector)).toBe(false);
+}
+
 test("the first screen is the library, with a sample resume to start from", async () => {
   const app = await start();
   expect(app.texts()).toContain("简历");
@@ -157,7 +181,7 @@ test("a change waits for the save key when auto-save is off, and its tab and the
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
   const id = saved(app)[0].id;
   const before = saved(app)[0].basics.name;
-  await app.type("id:input-basics-name", " II");
+  await write(app, "id:input-basics-name", `${before} II`);
   // The change is in the form, not on the device: the tab has a dot and the status line says it is not saved.
   expect(app.texts()).toContain("未保存");
   expect(app.shows(`id:tab-${id}-unsaved`)).toBe(true);
@@ -174,8 +198,9 @@ test("turning auto-save on in the settings writes what was waiting", async () =>
   await app.waitUntil(() => app.shows("id:app-header") && app.texts().length > 6, { timeout: 10000 });
   await app.press("text:Sam Taylor — Resume");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
-  await app.type("id:input-basics-name", " II");
+  await write(app, "id:input-basics-name", "Sam Taylor II");
   expect(app.texts()).toContain("未保存");
+  await leaveField(app);
   await app.press("id:settings");
   await app.waitUntil(() => app.shows("id:settings-dialog"), { timeout: 3000 });
   await app.press("id:autosave");
@@ -187,10 +212,11 @@ test("a change in the form shows on the page at once, can be taken back, and is 
   await app.press("text:Sam Taylor — Resume");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
   expect(app.value("id:input-basics-name")).toBe("Sam Taylor");
-  await app.type("id:input-basics-name", " II");
+  await write(app, "id:input-basics-name", "Sam Taylor II");
   expect(app.value("id:input-basics-name")).toBe("Sam Taylor II");
   // The page in the preview says what the form says.
   await app.waitUntil(() => app.texts().includes("Sam Taylor II"), { timeout: 3000 });
+  await leaveField(app);
   await app.press("id:undo");
   await app.waitUntil(() => app.value("id:input-basics-name") === "Sam Taylor", { timeout: 3000 });
   await app.press("id:redo");
@@ -254,6 +280,7 @@ test("a resume is started, named again, copied and deleted, and a deletion can b
   // A resume not yet named takes the person's name as the person is written.
   await app.type("id:input-basics-name", "Ada Lovelace");
   await settled(app, () => saved(app).some((resume) => resume.name === "Ada Lovelace"));
+  await leaveField(app);
   await app.press("id:tab-library");
   await app.waitUntil(() => app.shows("id:library-search"), { timeout: 5000 });
   await choose(app, `id:resume-${blank.id}-menu`, "rename");
@@ -303,7 +330,7 @@ test("what was written is there again when the app opens next", async () => {
   const first = await start();
   await first.press("text:Sam Taylor — Resume");
   await first.waitUntil(() => first.texts().includes("导出"), { timeout: 5000 });
-  await first.type("id:input-basics-name", " II");
+  await write(first, "id:input-basics-name", "Sam Taylor II");
   await settled(first, () => saved(first)[0]?.basics.name === "Sam Taylor II");
   const storage = first.storage();
   first.dispose();
