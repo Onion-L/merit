@@ -132,7 +132,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Symptom**: there was none. The sample résumé every new library starts with carried a real person's name, phone, email, GitHub address, city, employers and schools, and a stock photo of a third party.
 - **Cause**: the sample was built from a real résumé. Replacing it took two passes: the second found two tests still using a one-word form of the old name, and a Chinese fixture made from how it sounds.
 - **Fix**: everything is made up: `example.com`, a 555 number, a drawn portrait. It is a decision now (D9) and a rule in `docs/modules/resume.md`.
-- **Recognize it by**: a fixture or a sample with a plausible name, a real domain or a real number. **The earlier commits still hold the old sample.** Removing it from history would mean rewriting the history, and that has not been done.
+- **Recognize it by**: a fixture or a sample with a plausible name, a real domain or a real number. On 2026-12-06, git history was rewritten to purge `assets/portrait.jpg` across all commits and prune the empty follow-up commit (the sample's text fields in earlier commits had already been replaced).
 
 ### L10 · The toolbar stood over the paper
 

@@ -131,7 +131,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Decision**: everything in the sample, the portrait and every test fixture is made up. A person who is nobody in particular, companies and schools that are not real, `example.com`, 555 numbers.
 - **Why**: a résumé is among the most personal documents there are. The repository is public. The sample reaches every user's device and every screenshot.
 - **Alternatives**: not recorded.
-- **Consequences**: the earlier commits still hold the old sample. A new fixture is checked against this before it is committed.
+- **Consequences**: the earlier commits still hold the old sample. A new fixture is checked against this before it is committed. 2026-12-06: git history was rewritten to purge `assets/portrait.jpg` from all commits and prune the empty follow-up commit (the sample's text fields in earlier commits had already been replaced).
 
 ### D10 · The header is a title row and a tab strip
 
