@@ -52,6 +52,7 @@ The edge of the app: where files come in and go out, and the page that stands be
 - **Several files go to a browser as one ZIP** (`zipFiles`), because a browser asks before it downloads more than one file at a time. Every field of a ZIP is little-endian, whatever the machine writing it (L5).
 - **A host function exists in two places at once**: in the `functions` map of `web/host.js`, and by name under `capabilities.host` in `nsh.json`. One declared in `nsh.json` alone is a permission for nothing (D2).
 - **Names come from `fileStem` and `uniqueFileNames`**: no character a file name cannot hold, and nothing written over a file already in the folder.
+- **The app's icon is `assets/icon.png`**, named by `icon` in `nsh.json`: 1024 × 1024, the picture on 80 % of the square with clear margins around it and its own soft shadow. A package takes the picture as it is, so the margins are what make it the size of the other icons in a Dock: the macOS bundle's `AppIcon.icns` in every size from 16 to 1024, and the web's 32 (the favicon), 180 (the touch icon), 192 and 512 (the manifest's) come from that one file.
 
 ## Breaks when
 
@@ -71,6 +72,7 @@ The edge of the app: where files come in and go out, and the page that stands be
 - A regular expression ends a Chinese word with `\b`: `\w` is ASCII, and no boundary is there (L28).
 - A PDF's runs are placed by a guess at their width, or a line takes the size of the run after its first: the parts of one line come back apart, or stuck to the wrong one (L29).
 - A reference is read as a number: `Number("3 0 R")` is `NaN`, and the page tree is not walked (L30).
+- A picture is put at `assets/icon.png` edge to edge, or with margins of its own: macOS shows it larger than every other icon in the Dock, and the web's favicon and touch icon keep the same margins.
 
 ## When to update
 
@@ -78,3 +80,4 @@ The edge of the app: where files come in and go out, and the page that stands be
 - A format, a heading alias, a way of writing a time span or a way of failing is added.
 - A way a PDF's picture can be compressed or coloured is added to the portrait reader; the picture that is taken for a portrait is chosen differently, or the size a photo is kept at moves.
 - A delivery path or a host function is added or removed; the ZIP or the naming rule changes.
+- The app's icon changes, its picture is redrawn, or a package stops taking it from `nsh.json`.
