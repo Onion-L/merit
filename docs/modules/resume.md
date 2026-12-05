@@ -42,7 +42,8 @@ Every résumé the user has, the saving of changes to them, and the step back an
 - **`touch: false`** marks a change that is not an edit: it does not move `updatedAt`.
 - **A change is written as it is made, or kept until the user saves** (the auto-save setting, off by default). With auto-save on, `updateResume` schedules a write 350 ms after the last change; with it off, the change stays in memory, `SaveState` is `"dirty"`, and the resume's id goes into `unsavedResumes()`, which its tab's dot and the status line read. `saveNow()` writes it, and clears them; ⌘S and leaving the app call it.
 - **A write clears only what it took.** Each change kept in memory is stamped with its number; a write remembers the stamps it began with and clears those and no others. A change made while a write is on its way stays `"dirty"` after it (or `"pending"`, with auto-save on, until the next write), and is never said to be saved by the one that began before it. A resume is taken off the unsaved list when it is removed.
-- **A change to the library itself is written at once**, auto-save or not: a resume added, renamed, duplicated, removed or restored has no save key of its own to wait for.
+- **A change to the library itself is written at once**, auto-save or not: a resume added, renamed, duplicated, removed or restored has no save key of its own to wait for. **It is no save.** A resume whose changes wait is written as the device already holds it, so they reach the device by a save — ⌘S, the library's 全部保存, a close answered 保存, auto-save turned on, leaving the app — and by nothing else.
+- **The store keeps what the device holds of each resume** (`written`), as it was read and as each write left it. `discardChanges(id)` puts a resume back to it, for a close answered 不保存: its changes are gone, and the steps back to them with them. A resume taken back after a deletion waits as it waited before it was thrown away.
 - **Writes are serialized.** Each waits for the one before it, so an older state never lands after a newer one. `saveNow()` runs before the app leaves, however it leaves.
 - **A failed save keeps what was last saved** and says so (`SaveState` is `"error"`), with a way to retry. It never writes a half state over the user's data.
 - **A library that cannot be read is kept, as `merit.library.v1.damaged`**, before the app starts a new one.
@@ -60,6 +61,7 @@ Which résumés are open as tabs and which of them, or the library, is in front.
 - **`openResume(id)`, `closeResume(id)` and `goToLibrary()` are the only ways the front changes.** They also persist, 200 ms later.
 - **A tab is a résumé's id.** There is one tab per résumé: opening one that is open only brings it forward.
 - **Closing the tab in front picks a neighbor**: the one now where it stood, else the one before it; closing the last one shows the library.
+- **A tab is closed through `closeTab`** (`src/shell/actions.ts`), which asks first where the resume has changes not written. `closeResume` only closes, and is what a deletion calls: that has asked already.
 - **On start, tabs whose résumé is gone are dropped.** `restoreSession` checks each id against the library.
 
 ## The settings store (`src/store/settings.ts`)
@@ -84,6 +86,8 @@ What the user chose for the app itself, the language of its words and its appear
 - A new stored field is added without `coerceResume` knowing how to read its absence.
 - A résumé is removed from the library without `closeResume`: the shell hides the tab (it checks `findResume`), but the session keeps the id until the next start.
 - A write clears the unsaved list whole: a change made while it was on its way is shown as saved and is not on the device.
+- A write other than a save clears what waits, or writes a resume that waits as it is: the tab says saved of what is not on the device, or the change is on the device that no one saved.
+- A tab is closed through `closeResume` while its resume has changes not written: nothing asks, and the changes are left with no tab to say so.
 - Something asks `historyOf` without the id of the résumé in front, or keeps a copy of its answer: the buttons say what another résumé can do.
 - The active tab is set directly: it is not persisted.
 - A new setting is added without all three: read in `loadSettings`, applied in `apply`, written in `persist`.
@@ -101,4 +105,5 @@ What the user chose for the app itself, the language of its words and its appear
 - The store is tested in `src/store/library.test.ts`, which has `Storage` as a plain test does: what only a screen can show is tested in `src/app.test.tsx`.
 - A new function changes résumés: it goes through `updateResume`, and it is named here.
 - What a tab is changes, or the session comes to hold more than the open ids and the active one.
+- The way a resume's unwritten changes reach the device, or are given up, changes.
 - A setting is added, or the way a choice is represented changes.

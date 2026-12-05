@@ -1,12 +1,12 @@
 // What the user does with resumes as a whole: start one, name it, copy it,
-// throw it away. Each tells the user what it did, and what can be undone
-// offers the way back from the message that says so.
+// throw it away, close it, save it. Each tells the user what it did, and what
+// can be undone offers the way back from the message that says so.
 import { tx } from "../i18n";
 import { createResume } from "../domain/resume";
 import type { Resume, TemplateId } from "../domain/resume";
-import { addResume, duplicateResume, forgetHistory, library, removeResume, renameResume, restoreResume, uniqueName } from "../store/library";
+import { addResume, discardChanges, duplicateResume, forgetHistory, library, removeResume, renameResume, restoreResume, saveNow, uniqueName, unsavedResumes } from "../store/library";
 import { closeResume, openResume } from "../store/session";
-import { confirm } from "../ui/dialog";
+import { choose, confirm } from "../ui/dialog";
 import { toast } from "../ui/toast";
 
 /** Starts an empty resume and shows it. */
@@ -39,6 +39,25 @@ export function duplicate(id: string): void {
 
 function findName(id: string): string {
   return library().find((resume) => resume.id === id)?.name ?? "";
+}
+
+/** Closes a resume's tab. Where its changes wait to be saved, it asks first — to write them, to give them up, or to stay — and does as answered. */
+export async function closeTab(id: string): Promise<void> {
+  if (unsavedResumes().includes(id)) {
+    const answer = await choose({ title: tx("tab.closeTitle", { name: findName(id) }), body: tx("tab.closeBody"), confirmLabel: tx("common.save"), asideLabel: tx("tab.closeDiscard") });
+    if (answer === "cancel") return;
+    // A write that failed keeps the tab open, where its status line says what went wrong.
+    if (answer === "confirm" && !(await saveNow())) return;
+    if (answer === "aside") discardChanges(id);
+  }
+  closeResume(id);
+}
+
+/** Writes the changes of every resume that waited to be saved, and says so; a write that failed says that too. */
+export async function saveAll(): Promise<void> {
+  if (unsavedResumes().length === 0) return;
+  const saved = await saveNow();
+  toast({ title: tx(saved ? "library.savedAll" : "status.saveError"), tone: saved ? "success" : "error" });
 }
 
 /** Throws a resume away after the user says so; the message that says so can take it back. */

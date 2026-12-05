@@ -6,7 +6,7 @@ The screens and what holds them: the shell (the header, the tabs, the overlays),
 
 - **A screen asks; the shell shows.** A screen calls `requestExport`, `requestImport`, `requestTemplate` or `showSettings` (`src/shell/overlays.ts`), and the shell mounts each overlay once.
 - **The shell saves before the app leaves**, however it leaves.
-- **The library shows; it does not change.** What the user does with a résumé is in `src/shell/actions.ts` (below), and a tab opens through `openResume`. Nothing in the library writes a résumé.
+- **The library shows; it does not change.** What the user does with a résumé is in `src/shell/actions.ts` (below), and a tab opens through `openResume`. Nothing in the library writes a résumé but `saveAll`, which is there too.
 - **A thumbnail is the résumé's real first page**, laid out by the engine (`laidOut` and `Sheet` from `src/layout/`), not a stored picture.
 - **The editor changes a résumé in one way**: `edit(resumeId)` (`src/editor/edit.ts`), which goes to the store's `updateResume` (`resume.md`). Nothing here builds a new résumé object by hand.
 - **What one open résumé keeps to itself is in `src/editor/state.ts`** (`editorState(resume)`): the view, the zoom, what is lit, what is folded, which record's form is open, the width the fields panel was dragged to, the open sheets, the page in front. It lives as long as the tab and is not saved.
@@ -22,14 +22,15 @@ The screens and what holds them: the shell (the header, the tabs, the overlays),
 - **An overlay is asked for through a signal in `overlays.ts`**, each with a getter that says whether it is open, a `request…` and a `close…`. A screen does not mount a dialog host of its own.
 - **The header is one row of 48 points** (D14; `HEADER_ROW` in `AppHeader.tsx`). On the desktops a `TitleBar` layer fills it, so the window stays movable and the system's window controls sit at its left, the row's content starting past them; the row's first control is the library, an icon and no label, filled when it is the screen in front. Then each open résumé as a pill (the current one filled), a long name cut at 240 points and a tab no narrower than 88, and a plus after the last. At the row's right are the actions the screen in front has. A tab whose résumé has changes not written yet shows a dot (`unsavedResumes()`). Undo and redo are offered as the résumé in front can step (`historyOf(activeResumeId())`), not as the one changed last can. The row takes the background's color, and the only line is under it; nothing in it is taller than 28 points. On the web the row is the same without the controls layer and the room for it.
 - **A tab keeps the room the actions need.** Its name is cut at 240 points, and tabs give up their width to fit beside one another before any is cut off. A closable tab's close button stays at its right edge, including when the name is short.
+- **A tab with changes not written asks before it closes** (`closeTab` in `src/shell/actions.ts`, a question of three answers, D18): 保存 writes them, 不保存 gives them up, 取消 keeps the tab as it was. A write that fails keeps the tab open, where its status line says what went wrong. With auto-save on nothing asks: nothing waits.
 - **Nothing is lost on the way out.** `saveBeforeLeaving` saves on a quit request and on the window's close press, before either goes on.
 - **The settings are the language, the appearance and auto-save, and each takes effect at once.** They change through `src/store/settings.ts`, never by themselves. Auto-save is off until it is turned on; turning it on writes what was waiting.
 
 ## Actions on a résumé (`src/shell/actions.ts`)
 
-Starting one (blank, or from a template), naming it again, copying it, throwing it away.
+Starting one (blank, or from a template), naming it again, copying it, throwing it away, closing it, saving what waits.
 
-- **An action goes through the store and tells the user what it did.** It calls `addResume`, `renameResume`, `duplicateResume`, `removeResume` or `restoreResume` (`resume.md`), and then shows a toast (`src/ui/toast.tsx`). Both, every time.
+- **An action goes through the store and tells the user what it did.** It calls `addResume`, `renameResume`, `duplicateResume`, `removeResume`, `restoreResume`, `discardChanges`, `saveNow` or `closeResume` (`resume.md`), and then shows a toast (`src/ui/toast.tsx`) where there is something to say: `saveAll` says that it wrote, or that it could not. A close, a save key and a rename say nothing more than the screen already does.
 - **What can be undone offers the way back from the toast.** A deletion asks first (`confirm()`); the toast that reports it carries the undo, which puts the résumé back where the list had it.
 - **A new résumé opens at once**, in a tab, and says it was created.
 - **A name is unique in the library.** `uniqueName` (`resume.md`) gives what a new résumé, a copy or an import is called. A rename that trims to nothing, or changes nothing, does nothing; one to a name another résumé has is refused by the library's dialog, which says why (`library.nameTaken`), and the résumé keeps its name.
@@ -38,6 +39,7 @@ Starting one (blank, or from a template), naming it again, copying it, throwing 
 ## The library screen (`src/library/Library.tsx`)
 
 - **A card shows the first page as it comes out**, 168 points wide, and under it the name and the template with when it was last edited. A blank résumé shows that it is blank instead of an empty page.
+- **A resume with changes not written says so, on its card and on its row** (`未保存`, read from `unsavedResumes()`), and the toolbar has a line saying how many, with 全部保存 (`saveAll`). The library draws every resume as it is in memory, changes included: without the mark, a closed tab's changes would look saved.
 - **The search matches the name, either way up** (both sides `toLocaleLowerCase`), and says so when it finds nothing. The sort is by last edit, by name or by creation. The view is cards or rows.
 - **The search, the sort and the view are the screen's own state.** They are not kept, and they start over with the app.
 - **A card's menu appears while the pointer is over the card**: open, rename, duplicate, delete. The card itself opens the résumé.
@@ -97,6 +99,7 @@ The sections as cards of rows, the outline; and the controls: a checked line, a 
 - A section's fold is kept in a signal of its own component: the page cannot open it, and it is lost when the panel is mounted again.
 - A toast has no action where one follows: a deletion that cannot be taken back.
 - A name is written directly instead of through `renameResume`: it is not saved, and two résumés can share a name.
+- A resume is marked not saved by anything but `unsavedResumes()`: the library disagrees with its tab's dot and its status line.
 - A thumbnail is drawn by a second layout: it stops matching the editor's first page.
 - A name is matched without folding case: "taylor" stops finding "Sam Taylor".
 - A template is added without a preview in the chooser: it cannot be started from the menu.

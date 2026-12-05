@@ -23,6 +23,7 @@ export const zh = {
   "common.settings": "设置",
   "common.untitled": "未命名",
   "common.actions": "操作",
+  "common.save": "保存",
 
   "library.title": "简历",
   "library.searchPlaceholder": "搜索简历",
@@ -58,6 +59,9 @@ export const zh = {
   "library.listHeader.name": "名称",
   "library.listHeader.template": "模板",
   "library.listHeader.edited": "修改时间",
+  "library.unsavedCount": "%{count} 份简历有未保存的修改",
+  "library.saveAll": "全部保存",
+  "library.savedAll": "已保存全部修改",
 
   "editor.fields": "内容",
   "editor.outline": "大纲",
@@ -162,6 +166,10 @@ export const zh = {
   "preview.zoomOut": "缩小",
   "preview.actualSize": "实际大小",
 
+  "tab.closeTitle": "保存对“%{name}”的更改？",
+  "tab.closeBody": "如果不保存，这些更改将被丢弃。",
+  "tab.closeDiscard": "不保存",
+
   "status.saved": "已保存",
   "status.saving": "保存中…",
   "status.unsaved": "未保存",
@@ -210,7 +218,7 @@ export const zh = {
   "settings.light": "浅色",
   "settings.dark": "深色",
   "settings.autoSave": "自动保存",
-  "settings.autoSaveHint": "关闭时，改动只在按 ⌘S 或离开应用时写入。",
+  "settings.autoSaveHint": "关闭时，改动只在保存（⌘S）或离开应用时写入。",
   "settings.localFirst": "简历只保存在这台设备上，不需要账号。",
   "settings.version": "版本 %{version}",
 

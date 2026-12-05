@@ -8,12 +8,12 @@ import { isAvailable } from "nsh/desktop";
 import { View } from "nsh";
 import { tx } from "../i18n";
 import { findResume, historyOf, redo, undo, unsavedResumes } from "../store/library";
-import { activeResumeId, closeResume, goToLibrary, openResume, openTabs } from "../store/session";
+import { activeResumeId, goToLibrary, openResume, openTabs } from "../store/session";
 import type { ButtonVariant } from "../ui";
 import type { MenuEntry } from "../ui";
 import { Button, DocTab, DropdownMenu, Icon, IconButton } from "../ui";
 import { requestExport, requestImport, requestTemplate, showSettings } from "./overlays";
-import { newBlankResume } from "./actions";
+import { closeTab, newBlankResume } from "./actions";
 
 /** The header's height, in points. The row keeps the room the system's controls need at its left, and nothing in it is taller than 28. */
 export const HEADER_ROW = 48;
@@ -96,7 +96,7 @@ export function AppHeader() {
                     selected={active() === tab().id}
                     unsaved={unsavedResumes().includes(tab().id)}
                     onPress={() => openResume(tab().id)}
-                    onClose={tab().closable ? () => closeResume(tab().id) : undefined}
+                    onClose={tab().closable ? () => void closeTab(tab().id) : undefined}
                     testID={`tab-${tab().id}`}
                   />
                 )

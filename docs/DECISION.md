@@ -23,6 +23,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - D15 · The keys a menu shows are bound: the shell's for the app, the editor's for a résumé
 - D16 · A Markdown export is written in the résumé's own language
 - D17 · A file's portrait becomes the résumé's photo
+- D18 · A tab with changes not written asks before it closes
 
 ## When to add
 
@@ -210,3 +211,13 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Why**: The portrait is content as the name is. REQ-13 keeps out the fonts, the layout and the pages, and a photo is none of them: a résumé that came in without its photo was not the résumé that was sent. It is kept small because the library holds every photo it imports, in its storage and in every backup, and a page shows a portrait at a few dozen points.
 - **Alternatives**: The words only, as before (set aside: the loss the user reported). The file's picture whole, whatever its size (set aside: a photo from a phone is megabytes, held for every imported résumé). The first picture in the file, whatever its size (set aside: a logo, an icon or a company's mark comes first in many a résumé; the size a portrait is printed in tells them apart). Asking whether to bring it in (set aside: D8 already makes an import a new résumé that changes no other, and a wrong photo is replaced in the editor as any photo is).
 - **Consequences**: A résumé imported from a PDF or a Word file has a photo where the file has a portrait; Markdown and JSON import as before. A portrait printed wider than 40 % of the page or below the upper 45 % of it, a picture of one or two colours, a JPEG 2000, a fax or an LZW stream is not brought in, and nothing says so: the photo is empty, to be picked by hand. How a file's own JPEG or PNG is kept depends on the host (`portrait.ts`): where a canvas draws, it is drawn small and the smaller of that and the file's bytes is kept; where none draws, as in a headless test run, the file's bytes are kept when small enough and nothing otherwise.
+
+### D18 · A tab with changes not written asks before it closes
+
+- **Status**: active.
+- **When**: 2026-12-05. Recorded the same day, from the user's report and their choice among the ways below.
+- **Context**: With auto-save off, a change stays in memory until ⌘S or the app leaves (`resume.md`). The library draws every résumé as it is in memory, so once the tab was closed its card showed the change and said 编辑于 刚刚, with nothing to say it was not saved. And any change to the library — a résumé added, named again, thrown away — wrote the whole library, changes waiting included. The user read it as a save nobody asked for.
+- **Decision**: closing a tab whose résumé has changes not written asks: 保存, 不保存 or 取消. 保存 writes and closes, 不保存 puts the résumé back as the device holds it and closes, 取消 keeps the tab. The library marks such résumés 未保存, says how many there are, and offers 全部保存. A change to the library writes no longer what waits. Leaving the app still writes everything.
+- **Why**: "Not saved" has to mean something. A change the user chose not to write must not reach the device by another road, and what is in memory must not pass for saved. A document saved by hand is closed with a question everywhere, so the question needs no explaining.
+- **Alternatives**: Keep the changes in memory and only mark them on the library (set aside: the user asked for the question, and a change with no tab has no status line). Give the changes up without asking (set aside: a press on a close button would throw work away). Save without asking, as leaving the app does (set aside: what happened before, one step later). Stop saving on leaving too (set aside: REQ-19, a normal exit must not lose content, and the setting's words say it writes then).
+- **Consequences**: A tab with unwritten changes takes one more answer to close. 不保存 gives up the résumé's undo history with its changes: there is nothing left to step back to. The store keeps what the device holds of each résumé (`written`), which is what a library write puts in place of the changes that wait.

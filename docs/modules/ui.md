@@ -21,7 +21,7 @@ The interface: the component kit screens are built with, the design it is styled
 - **Icons are Lucide, one family, and each is shown somewhere.** An icon is an SVG in `assets/icons/` and a line in the table in `icon.tsx`; the two change together, and an icon nothing shows is not kept. An icon takes its color from its context through `tint-*` classes.
 - **A screen's heading is `Heading`**, the one text preset in `typography.tsx`. The rest of a screen's text is set where it is, in the design's sizes (15 for a heading, 13 for a row, 12 for a control, 11 for a caption); a preset is added when more than one screen shares a role.
 - **The kit exports what screens use.** A component, a type or a message nothing calls is removed with what called it, not left in `src/ui/index.ts`: a kit half of which is unused is two kits, one of them wrong.
-- **`Dialog` and `confirm()`** wrap `nsh/base`'s dialog, which owns the modal state, the focus and Escape. A question with two answers is `confirm()`; its answer is a promise.
+- **`Dialog`, `confirm()` and `choose()`** wrap `nsh/base`'s dialog, which owns the modal state, the focus and Escape. A question with two answers is `confirm()`; with three it is `choose()`, whose third (`asideLabel`) stands apart at the left — the way out that neither confirms nor goes back, as 不保存 stands between 保存 and 取消. The answer is a promise.
 - **A toast says how something went**, briefly, at the bottom of the window, and can carry the one action that follows from it: undoing what was just done.
 - **The events are `onPress`, `onOpenChange`, `onSelect` and `onChange`**; the attributes are `class` and `testID`.
 
@@ -41,7 +41,7 @@ The interface: the component kit screens are built with, the design it is styled
 `zh-CN.ts` and `en.ts` are the dictionaries. `installTranslations`, `tx`, `txIn`, `moduleTitleIn`, `templateName` and `templateDescription` are at the top of `src/i18n/index.ts`.
 
 - **Simplified Chinese is the source of the keys** (D6). `MessageKey` is derived from `zh`, and `en` is typed `Record<MessageKey, string>`, so a key missing on either side fails `nsh check`. A key is added to both files, in the same change, and leaves them both with what said it: `nsh check` cannot see a key nobody asks for. `moduleKeys` and `templateMessages` are typed against `ModuleKey` and `TemplateId`, so a section or a template without its messages fails the check too.
-- **Keys are named by where they are used**: `common.*`, `library.*`, `editor.*`, `field.*`, `module.*`, `import.*`, `status.*`, `time.*`.
+- **Keys are named by where they are used**: `common.*`, `library.*`, `editor.*`, `field.*`, `module.*`, `import.*`, `tab.*`, `status.*`, `time.*`.
 - **A placeholder is `%{name}`**, and its value is passed as `{ name }`.
 - **A message is looked up when it is drawn, never while a module loads.** The language can change while the app runs, and a string read at module scope keeps the language the app started in. So a list of labels is a function (`const items = () => [...]`), and `tx` is called inside JSX expressions.
 - **`txIn(language, key)`** asks in one language in particular: a résumé's own, for its section titles and its dates.
@@ -61,6 +61,7 @@ The interface: the component kit screens are built with, the design it is styled
 - An icon file lands in `assets/icons/` without its line in `icon.tsx`: `IconName` has no word for it.
 - An icon-only trigger names no icon where its menu differs from its neighbors': it shows the ellipsis, and a way to start something reads as "more".
 - A second filled `primary` action shares a screen with the first.
+- A screen builds a dialog of its own to offer a third answer: `choose()` has it, and a second host answers one question twice.
 - A key is shown on a control and never bound: the user presses it and nothing happens.
 - A tooltip shows a key as `keymap` writes it (`mod+n`) instead of as the keyboard does (`⌘N`).
 - A control a test looks for has no `testID`.

@@ -25,6 +25,7 @@ export const en: Record<MessageKey, string> = {
   "common.settings": "Settings",
   "common.untitled": "Untitled",
   "common.actions": "Actions",
+  "common.save": "Save",
 
   "library.title": "Resumes",
   "library.searchPlaceholder": "Search resumes",
@@ -60,6 +61,9 @@ export const en: Record<MessageKey, string> = {
   "library.listHeader.name": "Name",
   "library.listHeader.template": "Template",
   "library.listHeader.edited": "Edited",
+  "library.unsavedCount": "Changes not saved: %{count}",
+  "library.saveAll": "Save all",
+  "library.savedAll": "All changes saved",
 
   "editor.fields": "Content",
   "editor.outline": "Outline",
@@ -164,6 +168,10 @@ export const en: Record<MessageKey, string> = {
   "preview.zoomOut": "Zoom out",
   "preview.actualSize": "Actual size",
 
+  "tab.closeTitle": "Save the changes to “%{name}”?",
+  "tab.closeBody": "If you don't save, your changes will be lost.",
+  "tab.closeDiscard": "Don't save",
+
   "status.saved": "Saved",
   "status.saving": "Saving…",
   "status.unsaved": "Not saved",
@@ -212,7 +220,7 @@ export const en: Record<MessageKey, string> = {
   "settings.light": "Light",
   "settings.dark": "Dark",
   "settings.autoSave": "Auto-save",
-  "settings.autoSaveHint": "When off, changes are written with ⌘S or when the app quits.",
+  "settings.autoSaveHint": "When off, changes are written when you save (⌘S) or when the app quits.",
   "settings.localFirst": "Your resumes stay on this device. No account needed.",
   "settings.version": "Version %{version}",
 

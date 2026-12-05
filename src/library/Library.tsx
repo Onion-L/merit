@@ -1,13 +1,14 @@
 // The library: every resume the user has, as cards showing each resume's
 // first page as it comes out; the templates to start another in; and, for
-// each, the way to open it, name it again, copy it or throw it away.
+// each, the way to open it, name it again, copy it or throw it away. It
+// says which resumes have changes not saved, and offers to save them.
 import { Scroll, Text, View, createMotion, effect, signal } from "nsh";
 import type { Accessor } from "nsh";
 import { tx, relativeTime, templateDescription, templateName } from "../i18n";
 import { sampleIn } from "../domain/sample";
 import { isResumeEmpty, templateIds } from "../domain/resume";
 import type { Resume, TemplateId } from "../domain/resume";
-import { library } from "../store/library";
+import { library, unsavedResumes } from "../store/library";
 import { activeResumeId, openResume } from "../store/session";
 import { uiLanguage } from "../store/settings";
 import { A4, paper } from "../layout/document";
@@ -18,7 +19,7 @@ import type { MenuEntry } from "../ui";
 import { Count, EmptyState, Icon } from "../ui";
 import { cardEnter, motion, screenEnter, stagger } from "../ui/motion";
 import { requestImport } from "../shell/overlays";
-import { duplicate, newBlankResume, newFromTemplate, remove, rename } from "../shell/actions";
+import { duplicate, newBlankResume, newFromTemplate, remove, rename, saveAll } from "../shell/actions";
 import { NewResumeMenu } from "../shell/AppHeader";
 
 type Sort = "recent" | "name" | "created";
@@ -81,6 +82,16 @@ const actOn = (id: string, resume: Resume, onRename: (id: string) => void) => {
   else if (id === "delete") void remove(resume.id);
 };
 
+/** That a resume's changes are not written yet, as its tab's dot and the editor's status line say it too. */
+function Unsaved(props: { resume: string }) {
+  return (
+    <View class="shrink-0 flex-row items-center gap-1.5" testID={`resume-${props.resume}-unsaved`}>
+      <View class="size-1.5 rounded-full bg-muted-foreground" />
+      <Text class="text-[11.5px] leading-4 text-muted-foreground">{tx("status.unsaved")}</Text>
+    </View>
+  );
+}
+
 /** One resume: its first page, its name, and what can be done with it. */
 function ResumeCard(props: { resume: Accessor<Resume>; index: number; onRename: (id: string) => void }) {
   const r = props.resume;
@@ -111,9 +122,14 @@ function ResumeCard(props: { resume: Accessor<Resume>; index: number; onRename: 
           <Text class="truncate text-[13px] font-medium leading-[18px] text-foreground" testID="resume-name">
             {r().name}
           </Text>
-          <Text class="truncate text-[11.5px] leading-4 text-faint-foreground" testID="resume-meta">
-            {templateName(r().template)} · {tx("library.lastEdited", { time: relativeTime(r().updatedAt, uiLanguage()) })}
-          </Text>
+          <View class="flex-row items-center gap-1.5">
+            <Text class="min-w-0 truncate text-[11.5px] leading-4 text-faint-foreground" testID="resume-meta">
+              {templateName(r().template)} · {tx("library.lastEdited", { time: relativeTime(r().updatedAt, uiLanguage()) })}
+            </Text>
+            <If when={unsavedResumes().includes(r().id)}>
+              <Unsaved resume={r().id} />
+            </If>
+          </View>
         </View>
       </Card>
     </View>
@@ -140,9 +156,12 @@ function ResumeRow(props: { resume: Accessor<Resume>; onRename: (id: string) => 
         {r().name}
       </Text>
       <Text class="w-[22%] truncate text-xs text-muted-foreground">{templateName(r().template)}</Text>
-      <Text class="flex-1 truncate text-xs text-muted-foreground" testID="resume-meta">
+      <Text class="min-w-0 flex-1 truncate text-xs text-muted-foreground" testID="resume-meta">
         {tx("library.lastEdited", { time: relativeTime(r().updatedAt, uiLanguage()) })}
       </Text>
+      <If when={unsavedResumes().includes(r().id)}>
+        <Unsaved resume={r().id} />
+      </If>
       <DropdownMenu testID={`resume-${r().id}-menu`} label={tx("common.actions")} iconOnly items={resumeMenu()} onSelect={(id) => actOn(id, r(), props.onRename)} />
     </Card>
   );
@@ -212,27 +231,39 @@ export function Library() {
     <View style={enter.style} class="min-h-0 flex-1 flex-col" testID="library">
       <Scroll class="flex-1 bg-home-background" contentClass="min-h-full" testID="library-scroll">
         <View class="w-full mx-auto flex-col gap-6 px-10 py-7" style={{ maxWidth: 1280 }} testID="library-content">
-          <View class="flex-row items-center gap-3" testID="library-toolbar">
-            <View class="flex-row items-center gap-2.5">
-              <Heading>{tx("library.title")}</Heading>
-              <Count n={all().length} />
+          <View class="flex-col gap-3">
+            <View class="flex-row items-center gap-3" testID="library-toolbar">
+              <View class="flex-row items-center gap-2.5">
+                <Heading>{tx("library.title")}</Heading>
+                <Count n={all().length} />
+              </View>
+              <View class="flex-1" />
+              <SearchField value={query()} onChange={(value) => query.set(value)} placeholder={tx("library.searchPlaceholder")} width={210} testID="library-search" />
+              <DropdownMenu
+                testID="library-sort"
+                label={tx("library.sort")}
+                icon="chevrons-up-down"
+                iconOnly
+                align="end"
+                items={sorts().map((option) => ({ id: option.id, label: option.label, icon: option.id === sort() ? "check" : undefined }))}
+                onSelect={(id) => sort.set(id as Sort)}
+              />
+              <View class="flex-row gap-0.5 rounded-lg bg-well p-0.5" testID="library-view">
+                <IconButton icon="layout-grid" iconSize={14} box={22} selected={view() === "grid"} onPress={() => view.set("grid")} label={tx("library.viewGrid")} testID="view-grid" />
+                <IconButton icon="list" iconSize={14} box={22} selected={view() === "list"} onPress={() => view.set("list")} label={tx("library.viewList")} testID="view-list" />
+              </View>
+              <NewResumeMenu testID="library-new" variant="primary" iconOnly={false} />
             </View>
-            <View class="flex-1" />
-            <SearchField value={query()} onChange={(value) => query.set(value)} placeholder={tx("library.searchPlaceholder")} width={210} testID="library-search" />
-            <DropdownMenu
-              testID="library-sort"
-              label={tx("library.sort")}
-              icon="chevrons-up-down"
-              iconOnly
-              align="end"
-              items={sorts().map((option) => ({ id: option.id, label: option.label, icon: option.id === sort() ? "check" : undefined }))}
-              onSelect={(id) => sort.set(id as Sort)}
-            />
-            <View class="flex-row gap-0.5 rounded-lg bg-well p-0.5" testID="library-view">
-              <IconButton icon="layout-grid" iconSize={14} box={22} selected={view() === "grid"} onPress={() => view.set("grid")} label={tx("library.viewGrid")} testID="view-grid" />
-              <IconButton icon="list" iconSize={14} box={22} selected={view() === "list"} onPress={() => view.set("list")} label={tx("library.viewList")} testID="view-list" />
-            </View>
-            <NewResumeMenu testID="library-new" variant="primary" iconOnly={false} />
+            {/* Said here too, as a tab's dot is out of sight once the tab is closed; the way to write them needs no tab. */}
+            <If when={unsavedResumes().length > 0}>
+              <View class="flex-row items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2" testID="library-unsaved">
+                <View class="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
+                <Text class="min-w-0 flex-1 text-xs text-muted-foreground">{tx("library.unsavedCount", { count: unsavedResumes().length })}</Text>
+                <Button variant="secondary" size="sm" onPress={() => void saveAll()} testID="library-save-all">
+                  {tx("library.saveAll")}
+                </Button>
+              </View>
+            </If>
           </View>
 
           <If when={shown().length > 0} else={<Nothing atAll={all().length === 0} query={query().trim()} />}>

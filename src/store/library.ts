@@ -43,10 +43,16 @@ const historyVersion = signal(0);
 const histories = new Map<string, Steps>();
 /** The resumes with changes not written yet, each stamped with the change that last touched it: a write that began before does not clear it. */
 const waiting = new Map<string, number>();
+/** What the device holds of each resume, as it was read and as each write left it. A change to the library writes a resume that waits as this, not as it is; giving up its changes puts it back to this. */
+const written = new Map<string, Resume>();
+/** The resume thrown away last, and what the device held of it: taken back, it waits to be saved again if its changes were not written. */
+let thrown: { resume: Resume; onDevice: Resume | undefined } | null = null;
 /** Counts the changes made in memory, to stamp each with its own. */
 let changes = 0;
 
 let saveTimer: number | undefined;
+/** Whether the write waited for is a save. A change to the library alone waits for one that is not; any save on the way makes it one. */
+let saveWaited = true;
 let writes: Promise<unknown> = Promise.resolve();
 
 /** Every resume, in no particular order (tracked where it is read). */
@@ -107,30 +113,52 @@ export async function loadLibrary(): Promise<void> {
     }
   }
   resumes.set(kept ? saved : [createSampleResume()]);
+  written.clear();
+  for (const resume of resumes()) written.set(resume.id, resume);
   loaded.set(true);
   // A library that starts with the sample is written at once too, so what the app shows is what it has.
-  if (!kept) scheduleSave();
+  if (!kept) scheduleSave(false);
 }
 
-function scheduleSave() {
+/** Waits to write the library. A save, which `save` says this is, writes every change; a change to the library alone writes none that waits for the user. */
+function scheduleSave(save: boolean) {
+  // A write waited for is a save if any change on its way to it asked for one.
+  saveWaited = saveTimer === undefined ? save : saveWaited || save;
   saveState.set("pending");
   if (saveTimer !== undefined) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => void saveNow(), SAVE_DELAY);
+  saveTimer = setTimeout(() => {
+    saveTimer = undefined;
+    void write(saveWaited);
+  }, SAVE_DELAY);
 }
 
-/** Writes the library now, whether or not a save was due. Resolves with whether it was written. */
+/** Writes the library now, every change in it, whether or not a save was due. Resolves with whether it was written. */
 export async function saveNow(): Promise<boolean> {
   if (saveTimer !== undefined) clearTimeout(saveTimer);
   saveTimer = undefined;
+  return write(true);
+}
+
+/**
+ * A save writes every resume as it is. A change to the library — a resume added, named again, thrown away or taken back — is written at once too, but
+ * writes a resume whose changes wait for the user as the device already holds it: they reach the device by a save and by nothing else.
+ */
+async function write(save: boolean): Promise<boolean> {
   saveState.set("saving");
   const writing = new Map(waiting);
-  const snapshot = JSON.stringify({ version: 1, resumes: resumes() });
+  const held = resumes().map((resume) => (save || !waiting.has(resume.id) ? resume : (written.get(resume.id) ?? resume)));
+  const snapshot = JSON.stringify({ version: 1, resumes: held });
   // Each write waits for the one before, so an older state never lands after a newer one.
-  const write = writes.then(() => Storage.setItem(KEY, snapshot));
-  writes = write.catch(() => undefined);
+  const done = writes.then(() => Storage.setItem(KEY, snapshot));
+  writes = done.catch(() => undefined);
   try {
-    await write;
-    for (const [id, at] of writing) if (waiting.get(id) === at) waiting.delete(id);
+    await done;
+    // The device holds what was written, and nothing of a resume thrown away since the write began.
+    const present = new Set(resumes().map((resume) => resume.id));
+    for (const resume of held) written.set(resume.id, resume);
+    for (const id of written.keys()) if (!present.has(id)) written.delete(id);
+    // Only a save wrote what waited: a change to the library leaves it waiting.
+    if (save) for (const [id, at] of writing) if (waiting.get(id) === at) waiting.delete(id);
     unsaved.set([...waiting.keys()]);
     // Another write is on its way, or a change is waiting for the user to save it: this one did not save everything.
     saveState.set(saveTimer !== undefined ? "pending" : waiting.size > 0 ? "dirty" : "saved");
@@ -171,7 +199,8 @@ function replace(next: Resume[], by: string | null = null) {
   resumes.set(next);
   changes++;
   if (by === null || autoSaveChoice()) {
-    scheduleSave();
+    // A change to the library is written at once, and is no save: what waits for the user stays off the device.
+    scheduleSave(by !== null);
   } else {
     // Kept in memory until the user saves: the resume's tab says so.
     waiting.set(by, changes);
@@ -183,6 +212,8 @@ function replace(next: Resume[], by: string | null = null) {
 
 /** Adds a resume to the library. */
 export function addResume(resume: Resume): void {
+  // As it was added is what the device is to hold of it, should a change come before the write.
+  written.set(resume.id, resume);
   replace([resume, ...resumes().filter((other) => other.id !== resume.id)]);
 }
 
@@ -192,6 +223,8 @@ export function removeResume(id: string): Resume | null {
   if (!removed) return null;
   histories.delete(id);
   waiting.delete(id);
+  // What the device holds of it, for if the deletion is taken back.
+  thrown = { resume: removed, onDevice: written.get(id) };
   replace(resumes().filter((resume) => resume.id !== id));
   return removed;
 }
@@ -200,6 +233,13 @@ export function removeResume(id: string): Resume | null {
 export function restoreResume(resume: Resume, at = 0): void {
   const others = resumes().filter((other) => other.id !== resume.id);
   const index = Math.min(Math.max(at, 0), others.length);
+  // Taken back as it was thrown away: with changes that were not written, it waits for the user to save them still.
+  const onDevice = thrown?.resume === resume ? thrown.onDevice : written.get(resume.id);
+  if (!autoSaveChoice() && onDevice && onDevice !== resume) {
+    written.set(resume.id, onDevice);
+    waiting.set(resume.id, changes);
+    unsaved.set([...waiting.keys()]);
+  }
   replace([...others.slice(0, index), resume, ...others.slice(index)]);
 }
 
@@ -208,6 +248,9 @@ export function renameResume(id: string, name: string): boolean {
   const next = name.trim();
   const current = findResume(id);
   if (!current || !next || next === current.name) return false;
+  // The name is the library's change and is written at once; the resume's own changes, if they wait to be saved, are not in what is written.
+  const onDevice = written.get(id);
+  if (onDevice && onDevice !== current) written.set(id, { ...onDevice, name: next, updatedAt: Date.now() });
   replace(resumes().map((resume) => (resume.id === id ? { ...resume, name: next, updatedAt: Date.now() } : resume)));
   return true;
 }
@@ -275,6 +318,19 @@ export function redo(id: string): boolean {
   steps.past.push(current);
   steps.key = null;
   replace(resumes().map((resume) => (resume.id === id ? { ...next, updatedAt: Date.now() } : resume)), id);
+  return true;
+}
+
+/** Puts a resume back as the device holds it: its changes that waited for the user to save them are given up, with the steps back to them. Whether there were any. */
+export function discardChanges(id: string): boolean {
+  const onDevice = written.get(id);
+  if (!onDevice || !waiting.has(id)) return false;
+  histories.delete(id);
+  waiting.delete(id);
+  unsaved.set([...waiting.keys()]);
+  saveState.set(saveTimer !== undefined ? "pending" : waiting.size > 0 ? "dirty" : "saved");
+  resumes.set(resumes().map((resume) => (resume.id === id ? onDevice : resume)));
+  stepsChanged();
   return true;
 }
 

@@ -228,6 +228,76 @@ test("a change in the form shows on the page at once, can be taken back, and is 
   expect(app.texts()).toContain("已保存");
 });
 
+test("a tab with changes not written asks, as it closes, whether to save them, and does as answered", async () => {
+  const app = await start({ "merit.settings.v1": BY_HAND });
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  const id = saved(app)[0].id;
+  const openSample = async () => {
+    await app.press("text:Sam Taylor — Resume");
+    await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  };
+  const close = async () => {
+    await leaveField(app);
+    await app.press(`id:tab-${id}-close`);
+    await app.waitUntil(() => app.shows("id:confirm"), { timeout: 3000 });
+  };
+  // Cancel keeps the tab, and what was changed in it.
+  await write(app, "id:input-basics-name", "Sam Taylor II");
+  await close();
+  expect(app.texts()).toContain("保存对“Sam Taylor — Resume”的更改？");
+  await app.press("id:confirm-cancel");
+  await app.waitUntil(() => !app.shows("id:confirm"), { timeout: 3000 });
+  expect(app.shows(`id:tab-${id}`)).toBe(true);
+  expect(app.value("id:input-basics-name")).toBe("Sam Taylor II");
+  expect(saved(app)[0].basics.name).toBe("Sam Taylor");
+  // Not saved: the tab closes, and the resume is as the device holds it.
+  await close();
+  await app.press("id:confirm-aside");
+  await app.waitUntil(() => !app.shows(`id:tab-${id}`), { timeout: 3000 });
+  expect(app.texts()).not.toContain("Sam Taylor II");
+  await openSample();
+  expect(app.value("id:input-basics-name")).toBe("Sam Taylor");
+  // Saved: the tab closes, and the device holds the change.
+  await write(app, "id:input-basics-name", "Sam Taylor III");
+  await close();
+  await app.press("id:confirm-ok");
+  await app.waitUntil(() => !app.shows(`id:tab-${id}`), { timeout: 5000 });
+  expect(saved(app)[0].basics.name).toBe("Sam Taylor III");
+});
+
+test("the library says which resumes have changes not saved, keeps them off a change to the library, and can save them itself", async () => {
+  const app = await start({ "merit.settings.v1": BY_HAND });
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  const id = saved(app)[0].id;
+  await write(app, "id:input-basics-name", "Sam Taylor II");
+  // The tab stays open, its dot with it; the library is in front and says the same.
+  await leaveField(app);
+  await app.press("id:tab-library");
+  await app.waitUntil(() => app.shows("id:library-unsaved"), { timeout: 4000 });
+  expect(app.texts()).toContain("1 份简历有未保存的修改");
+  expect(app.shows(`id:resume-${id}-unsaved`)).toBe(true);
+  // The list says it of its row too.
+  await app.press("id:view-list");
+  await app.waitUntil(() => app.shows("id:resume-list"), { timeout: 3000 });
+  expect(app.shows(`id:resume-${id}-unsaved`)).toBe(true);
+  // A resume started meanwhile is written at once, and writes none of what waits.
+  await app.press("id:library-new");
+  await app.waitUntil(() => app.shows("id:library-new-blank"), { timeout: 3000 });
+  await app.press("id:library-new-blank");
+  await settled(app, () => saved(app).length === 2);
+  expect(saved(app).find((resume) => resume.id === id)?.basics.name).toBe("Sam Taylor");
+  // Back to the library, where the way to write them is.
+  await leaveField(app);
+  await app.press("id:tab-library");
+  await app.waitUntil(() => app.shows("id:library-unsaved"), { timeout: 4000 });
+  await app.press("id:library-save-all");
+  await app.waitUntil(() => !app.shows("id:library-unsaved"), { timeout: 5000 });
+  expect(saved(app).find((resume) => resume.id === id)?.basics.name).toBe("Sam Taylor II");
+  expect(app.texts()).toContain("已保存全部修改");
+});
+
 test("a record is added, written, moved and removed, and an empty one stays off the page", async () => {
   const app = await start();
   await app.press("text:Sam Taylor — Resume");

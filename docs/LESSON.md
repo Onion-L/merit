@@ -36,6 +36,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 - L28 · `硕士` matched alone and never with a `\b` after it
 - L29 · Parts of one line of a PDF came back apart, or in the size of the run after them
 - L30 · A page's reference was read as a number, and the page was not found
+- L31 · A test looked for two words on a card that said them, and found nothing
 
 ## When to add
 
@@ -293,3 +294,11 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Cause**: `Number("3 0 R")` is `NaN`. An indirect reference is two numbers and an `R`, not a number.
 - **Fix**: `firstNumber` takes the digits before the space (`src/platform/office.ts`), as `reference` does for a dictionary's value.
 - **Recognize it by**: right on the smallest file and wrong where a list holds the references.
+
+### L31 · A test looked for two words on a card that said them, and found nothing
+
+- **Where**: `app.texts()` in a probe for `src/app.test.tsx`, found 2026-12-05: `app.texts().includes("刚刚")` was false on a library whose card said "编辑于 刚刚".
+- **Symptom**: a text that was plainly on screen was not found, and a `not.toContain` of it passed for no reason.
+- **Cause**: `app.texts()` holds each `Text` node whole, and `includes` compares a node with the string. A part of a longer line never matches.
+- **Fix**: a part of a line is found with `some((text) => text.includes(part))`, a whole node with `includes`. Where a test must find one word on its own, the word has a node of its own, as the library's 未保存 has (`src/library/Library.tsx`).
+- **Recognize it by**: an `includes` of words that sit inside a sentence, and a screen dump that shows the sentence.
