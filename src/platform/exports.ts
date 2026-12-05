@@ -4,7 +4,6 @@
 import { fileStem } from "../domain/resume";
 import type { Resume } from "../domain/resume";
 import { toBackup } from "../domain/backup";
-import { uiLanguage } from "../store/settings";
 import { layoutResume } from "../layout/compose";
 import { measurer } from "../layout/measure";
 import { pageToPng } from "../layout/paint";
@@ -21,7 +20,7 @@ export const exportFormats: readonly ExportFormat[] = ["pdf", "png", "markdown",
 export async function makeExport(resume: Resume, format: ExportFormat): Promise<MadeFile[]> {
   const stem = fileStem(resume.name);
   if (format === "json") return [{ name: `${stem}.json`, type: "application/json", bytes: new TextEncoder().encode(toBackup(resume)) }];
-  if (format === "markdown") return [{ name: `${stem}.md`, type: "text/markdown;charset=utf-8", bytes: new TextEncoder().encode(toMarkdown(resume, uiLanguage())) }];
+  if (format === "markdown") return [{ name: `${stem}.md`, type: "text/markdown;charset=utf-8", bytes: new TextEncoder().encode(toMarkdown(resume)) }];
   const { document } = layoutResume(resume, measurer);
   if (format === "pdf") return [{ name: `${stem}.pdf`, type: "application/pdf", bytes: await exportPdf(document.pages, measurer, resume.name) }];
   // A page an image: one image when there is one page, a numbered one for each when there are more.

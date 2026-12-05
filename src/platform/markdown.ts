@@ -1,9 +1,9 @@
 // A resume as Markdown, and Markdown as a resume: the plain-text way to keep
 // a resume's content, and the common ground of most tools that make one.
-import { defaultStyle, emptyBasics, formatMonth, isUrl, uid } from "../domain/resume";
-import type { Entry, ListModule, Resume } from "../domain/resume";
-import { moduleTitleIn } from "../i18n";
 import { DataError } from "../domain/backup";
+import { dateStyleOf, defaultStyle, emptyBasics, formatMonth, isEntryEmpty, isModuleEmpty, isUrl, uid } from "../domain/resume";
+import type { Certificate, Entry, Language, ListModule, Resume, Skill } from "../domain/resume";
+import { moduleTitleIn } from "../i18n";
 
 /** What a section is called in Markdown, in both languages an importer meets. */
 const sectionTitles: Record<string, readonly string[]> = {
@@ -16,24 +16,20 @@ const sectionTitles: Record<string, readonly string[]> = {
   languages: ["languages", "language skills", "语言能力", "语言", "语言技能"],
 };
 
-const normalize = (text: string) => text.trim().toLowerCase().replace(/[*_#]/g, "").replace(/\s+/g, " ");
+const normalize = (text: string) => text.toLowerCase().replace(/[*_#]/g, " ").replace(/\s+/g, " ").trim();
 
-/** A heading without what matters only to a reader: marks, case, a plural `s`. */
-const headingKey = (text: string) =>
-  normalize(text)
-    .replace(/\b(s)\b/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+/** A plural `s` off each word that could have one, so that "Skills" and "Skill", "Experiences" and "Experience" are one heading. */
+const singular = (text: string) => text.replace(/\b([a-z]{3,})s\b/g, "$1");
 
-/** What may follow a section's name in a heading: "& awards", "and certifications", "（技能）". */
-const follows = /^[\s&/、,，(（:：–-]*(?:and|and other|etc\.?|及|与|和|等|其它|其他)?[\s&/、,，)）]*/;
+/** Whether the rest of a heading may follow a section's name: nothing, or a separator, as in "& awards", "and certifications", "（技能）". */
+const followed = (rest: string) => rest === "" || /^[\s&/、,，(（:：–-]/.test(rest);
 
 /** Which section a Markdown heading names. */
 export function sectionOfHeading(title: string): keyof typeof sectionTitles | null {
-  const key = headingKey(title);
+  const key = singular(normalize(title));
   for (const [module, titles] of Object.entries(sectionTitles)) {
-    if (titles.some((candidate) => key === candidate || (key.startsWith(candidate) && follows.test(key.slice(candidate.length))))) {
-      return module as keyof typeof sectionTitles;
+    for (const candidate of titles.map(singular)) {
+      if (key === candidate || (key.startsWith(candidate) && followed(key.slice(candidate.length)))) return module as keyof typeof sectionTitles;
     }
   }
   return null;
@@ -49,54 +45,67 @@ function period(start: string, end: string, current: boolean, language: "zh" | "
 
 const clean = (text: string) => text.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
 
-/** The resume as Markdown: its sections in order, each record under its own heading, each point a bullet. */
-export function toMarkdown(resume: Resume, language: "zh" | "en" = "en"): string {
+/**
+ * The resume as Markdown: its sections in order, each record under its own
+ * heading, each point a bullet. Written in the resume's own language, as its
+ * page is; what is empty is left out, as it is off the page.
+ */
+export function toMarkdown(resume: Resume, language: "zh" | "en" = dateStyleOf(resume)): string {
   const basics = resume.basics;
   const out: string[] = [];
   const title = (module: string, level: number) => `${"#".repeat(level)} ${moduleTitleIn(language, module)}`;
-  out.push(`# ${clean(basics.name) || "Resume"}`);
+  // A resume not yet named has no name here either: a word in its place would be read as the person's on the way back in.
+  if (basics.name.trim()) out.push(`# ${clean(basics.name)}`);
   if (basics.title.trim()) out.push("", clean(basics.title));
   const ways = [basics.email, basics.phone, basics.location, basics.website].map(clean).filter(Boolean);
   if (ways.length > 0) out.push("", ways.join(" · "));
-  if (resume.summary.trim()) out.push("", title("summary", 2), "", resume.summary.trim());
+  if (!isModuleEmpty(resume, "summary")) out.push("", title("summary", 2), "", resume.summary.trim());
   const bullets = (points: string[]) => points.map((point) => `- ${clean(point)}`).filter((point) => point !== "- ");
+  const filled = <M extends ListModule>(module: M): Resume[M] => resume[module].filter((entry) => !isEntryEmpty(module, entry)) as Resume[M];
 
-  if (resume.work.length > 0) {
+  const work = filled("work");
+  if (work.length > 0) {
     out.push("", title("work", 2));
-    for (const job of resume.work) {
+    for (const job of work) {
       out.push("", `### ${[clean(job.company), clean(job.role)].filter(Boolean).join(" — ")}`);
       const line = [clean(job.location), period(job.start, job.end, job.current, language)].filter(Boolean).join(" · ");
       if (line) out.push(`*${line}*`);
       out.push(...bullets(job.description));
     }
   }
-  if (resume.education.length > 0) {
+  const education = filled("education");
+  if (education.length > 0) {
     out.push("", title("education", 2));
-    for (const school of resume.education) {
+    for (const school of education) {
       out.push("", `### ${clean(school.school)}`);
       const line = [[clean(school.degree), clean(school.field)].filter(Boolean).join(", "), period(school.start, school.end, false, language)].filter(Boolean).join(" · ");
       if (line) out.push(line);
       if (school.notes.trim()) out.push(`- ${clean(school.notes)}`);
     }
   }
-  if (resume.projects.length > 0) {
+  const projects = filled("projects");
+  if (projects.length > 0) {
     out.push("", title("projects", 2));
-    for (const project of resume.projects) {
+    for (const project of projects) {
       out.push("", `### ${[clean(project.name), clean(project.role)].filter(Boolean).join(" — ")}`);
       const line = [clean(project.link), period(project.start, project.end, false, language)].filter(Boolean).join(" · ");
       if (line) out.push(line);
       out.push(...bullets(project.description));
     }
   }
-  const list = (module: string, line: (entry: Entry<unknown>) => string, entries: Entry<unknown>[]) => {
+  const list = (module: "skills" | "certificates" | "languages", line: (entry: Entry<{ name: string }>) => string) => {
+    const entries = filled(module);
     if (entries.length === 0) return;
-    out.push("", title(module, 2), ...entries.map((entry) => `- ${line(entry)}`).filter((text) => text !== "- "));
+    out.push("", title(module, 2), ...entries.map((entry) => `- ${line(entry as Entry<{ name: string }>)}`).filter((text) => text !== "- "));
   };
-  const levelWord = (level: string) => (language === "en" ? level : level);
-  list("skills", (entry) => { const skill = entry as Entry<{ name: string; level: string }>; return [clean(skill.name), clean(levelWord(skill.level))].filter(Boolean).join(" — "); }, resume.skills as Entry<unknown>[]);
-  list("certificates", (entry) => { const certificate = entry as Entry<{ name: string; issuer: string; date: string }>; const when = certificate.date.trim() ? month(certificate.date, language) : ""; return [clean(certificate.name), [clean(certificate.issuer), when].filter(Boolean).join(", ")].filter(Boolean).join(" · "); }, resume.certificates as Entry<unknown>[]);
-  list("languages", (entry) => { const tongue = entry as Entry<{ name: string; proficiency: string }>; return [clean(tongue.name), clean(tongue.proficiency)].filter(Boolean).join(" — "); }, resume.languages as Entry<unknown>[]);
-  return `${out.join("\n").replace(/\n{3,}/g, "\n\n")}\n`;
+  list("skills", (entry) => [clean(entry.name), clean((entry as Entry<Skill>).level)].filter(Boolean).join(" — "));
+  list("certificates", (entry) => {
+    const certificate = entry as Entry<Certificate>;
+    const when = certificate.date.trim() ? month(certificate.date, language) : "";
+    return [clean(certificate.name), [clean(certificate.issuer), when].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+  });
+  list("languages", (entry) => [clean(entry.name), clean((entry as Entry<Language>).proficiency)].filter(Boolean).join(" — "));
+  return `${out.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "")}\n`;
 }
 
 const toMonth = (year: string, month: string) => `${year}-${month.padStart(2, "0")}`;

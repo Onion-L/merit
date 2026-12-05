@@ -1,15 +1,12 @@
 import { expect, test } from "nsh/test";
-import { inflateSync } from "zlib";
 import { installTranslations } from "../i18n";
 import { createSampleResume } from "../domain/sample";
-import { createResume } from "../domain/resume";
 import type { TemplateId } from "../domain/resume";
 import { layoutResume } from "../layout/compose";
 import { Measurer } from "../layout/measure";
 import { exportPdf } from "./pdf";
 import { pdfToMarkdown } from "./office";
-import { decodePng } from "./png";
-import { deflateSync } from "zlib";
+import { deflateSync, inflateSync } from "zlib";
 import { TrueTypeFont } from "./truetype";
 
 installTranslations();
@@ -70,6 +67,10 @@ test("a PDF is a file every reader finds its way around", async () => {
   expect(kids.match(/\d+ 0 R/g)?.length).toBe(pages);
   expect(objects.get(1)!.dict).toContain("/Type /Catalog");
   expect(objects.get(3)!.dict).toContain("/Title <FEFF");
+  // Each font says what it is as a PDF reads it: symbolic (its glyphs are chosen by number), and not italic, which is the flag's fifth bit.
+  const descriptors = [...objects.values()].filter((object) => /\/Type \/FontDescriptor/.test(object.dict));
+  expect(descriptors.length).toBeGreaterThan(0);
+  for (const descriptor of descriptors) expect(descriptor.dict).toMatch(/\/Flags 4 /);
 });
 
 test("the text of the pages is written in fonts that hold only its characters", async () => {

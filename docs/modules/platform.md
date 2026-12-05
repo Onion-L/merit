@@ -26,11 +26,13 @@ The edge of the app: where files come in and go out, and the page that stands be
 
 `importer.tsx` holds the dialog, `importDocument` and `importBytes`; `office.ts` holds `readZip`, `docxToMarkdown` and `pdfToMarkdown`; the reading half of `markdown.ts` holds `parseMarkdown` and `assertReadable`. `parseBackup` is in `src/domain/backup.ts`.
 
+- **A text file is read as the encoding it was written in.** UTF-8, as the app writes; UTF-16 where the file starts with its mark, as Windows writes it, from either side of its byte pairs; a Chinese file in an older encoding as GB18030.
+- **No compressed stream opens out beyond `OPENED_LIMIT`** (32 MB), whether it comes from a Word file's archive or a PDF's stream. What a résumé needs is a fraction of it; a stream that would open out further is refused with a `DataError` (the Word file) or passed over (the PDF's stream), and never exhausts the app's memory.
 - **Everything becomes Markdown first, then a résumé.** A PDF is read through its fonts' `ToUnicode` tables and a DOCX through its `word/document.xml`; both come out as Markdown, and one reader (`parseMarkdown`) maps the headings to the fixed modules. There is one mapping to keep in step with the requirements, for every format.
 - **A PDF is read as its objects say, however a generator wrote them.** Objects packed in a compressed object stream (`/Type /ObjStm`, PDF 1.5 and later) are unpacked; a dictionary may wrap across lines; text drawn inside a form XObject is read with the fonts of the page that draws it. A line is where the text sits down the page, not where an object ends: a move along a line (`Td` with no drop) does not end it, runs drawn at the same height are one line, and runs with room between them are its parts, written apart by ` · ` — a company, what the person did and when.
 - **Markdown written without marks is still read.** A section's name on a line of its own starts it; a short line with no sentence after it names a record, and the line under a name that has no time yet says what the person was there. The first line before any section is the person's name.
 - **Only the content is taken** (REQ-13): not the fonts, the layout or the pages.
-- **Headings are matched by what they mean**, in both languages, with their aliases (`sectionOfHeading`). A time span is found in each of the ways it is written (`periodIn`).
+- **Headings are matched by what they mean**, in both languages, with their aliases (`sectionOfHeading`), in the singular as in the plural ("Skill", "Work Experiences"). A word that merely starts like a section's name is not one: something may follow a section's name only after a separator. A time span is found in each of the ways it is written (`periodIn`).
 - **An import is always a new résumé** (D8): its own id, its own times, and a name nothing else in the library has (`uniqueName`). The file is never modified, and no résumé already there changes.
 - **Twenty megabytes is the most that is read** (`LIMIT`). The picker is told so, and a file that comes back unread is reported as too large.
 - **Each way of failing says which** (`DataError`): `unsupported`, `corrupt`, `scanned` (a PDF with no text in it), `docx` (a Word file that cannot be parsed), `tooLarge`. `importer.tsx` gives each a title and a body. A reader that fails any other way is reported as corrupt, which is why the readers throw `DataError` themselves.
@@ -41,12 +43,13 @@ The edge of the app: where files come in and go out, and the page that stands be
 `makeExport` is in `exports.ts` and the dialog in `exporter.tsx`. `files.ts` holds `deliver`, `offer` and `uniqueFileName`; `zip.ts` holds `zipFiles`; the writing half of `markdown.ts` holds `toMarkdown`. The web host is `web/host.js`, named by `nsh.json`.
 
 - **Every format is made in one place**, `makeExport(resume, format)`: PDF, PNG, Markdown and JSON. A format made anywhere else is one the dialog can neither offer nor report.
-- **What goes out is what was on screen.** The PDF and the PNG come from `layoutResume` with the shared `measurer`, the same pages the preview shows (D3). The Markdown and the JSON are made from the résumé alone.
+- **What goes out is what was on screen.** The PDF and the PNG come from `layoutResume` with the shared `measurer`, the same pages the preview shows (D3). The Markdown and the JSON are made from the résumé alone. The Markdown is written in the résumé's own language, its section titles and dates as its page has them (D16), and leaves out what is empty, as the page does.
 - **A PNG is one image per page, at twice the page's points** (`EXPORT_SCALE`). The files are named `<stem>-1.png`, `<stem>-2.png` and so on when there are several.
 - **On the desktops a file is written to `Exports` under the app's data folder**, then offered from there with the system's share sheet. **On the web the page downloads it**: `deliver` calls `host.call("files.download")`, because the sandbox cannot reach the browser.
+- **Nothing is written over a file already in the folder.** `deliver` reads the folder's names and gives the files others, with `uniqueFileNames`: a set is numbered together (`Resume 2-1.png` and `Resume 2-2.png`), so pages exported side by side keep their step. The message that says what was exported names the files as they were written.
 - **Several files go to a browser as one ZIP** (`zipFiles`), because a browser asks before it downloads more than one file at a time. Every field of a ZIP is little-endian, whatever the machine writing it (L5).
-- **A host function exists in two places at once**: in the `functions` map of `web/host.js`, and by name under `capabilities.host` in `nsh.json`. `pages.print` is declared there and implemented nowhere, a leftover of the first approach to PDFs (D2). Calling it throws.
-- **Names come from `fileStem` and `uniqueFileName`**: no character a file name cannot hold, and nothing written over a file already in the folder.
+- **A host function exists in two places at once**: in the `functions` map of `web/host.js`, and by name under `capabilities.host` in `nsh.json`. One declared in `nsh.json` alone is a permission for nothing (D2).
+- **Names come from `fileStem` and `uniqueFileNames`**: no character a file name cannot hold, and nothing written over a file already in the folder.
 
 ## Breaks when
 
@@ -54,6 +57,9 @@ The edge of the app: where files come in and go out, and the page that stands be
 - Nothing can draw off screen, as where there is no `OffscreenCanvas`: a résumé with a picture character cannot be exported, and the writer says so (L11).
 - A résumé is written in Korean, or any script the app's fonts do not hold: it prints, and that text cannot be selected.
 - A parser walks bytes without checking for the end: a malformed file hangs the app instead of failing.
+- A stream is inflated without `maxOutputLength`: a file of a few dozen kilobytes opens out past the app's memory.
+- An archive's entry names are read a byte a character: one written in UTF-8 (as `zipFiles` writes) comes back garbled. The entry's eleventh flag says which it is.
+- A synchronous loop is given megabytes to walk one bit at a time: a call into JS has a budget of two seconds, and the runtime interrupts it (L24).
 - A format is added without a `DataProblem` kind and its two messages.
 - A test on a real host waits for the picker. Only a headless run stands in for it (L17).
 - `web/host.js` is edited while `nsh run --target web` is running: the dev server serves the snapshot it took at start. Restart it (L12).

@@ -27,8 +27,7 @@
       ]
     },
     "host": [
-      "files.download",
-      "pages.print"
+      "files.download"
     ]
   },
   "theme": "theme.json",

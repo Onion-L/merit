@@ -391,7 +391,7 @@ function writeFont(pdf: Pdf, face: Typeface, index: number): { ref: number; numb
   const written = face.font.subset(face.order(), face.codes());
   const file = pdf.stream(`/Length1 ${written.file.length} /Filter /FlateDecode`, deflateSync(written.file));
   const descriptor = pdf.add(
-    `<< /Type /FontDescriptor /FontName /${name} /Flags ${4 | (face.font.italic ? 64 : 0)} /FontBBox [${face.font.bounds.map(em).join(" ")}] /ItalicAngle ${num(face.font.italicAngle)} /Ascent ${em(face.font.ascent)} /Descent ${em(face.font.descent)} /CapHeight ${em(face.font.capHeight)} /StemV ${Math.round(20 + face.weight / 5)} /FontFile2 ${file} 0 R >>`,
+    `<< /Type /FontDescriptor /FontName /${name} /Flags ${4 | (face.font.italic ? 16 : 0)} /FontBBox [${face.font.bounds.map(em).join(" ")}] /ItalicAngle ${num(face.font.italicAngle)} /Ascent ${em(face.font.ascent)} /Descent ${em(face.font.descent)} /CapHeight ${em(face.font.capHeight)} /StemV ${Math.round(20 + face.weight / 5)} /FontFile2 ${file} 0 R >>`,
   );
   // From glyph 1: glyph 0, the one for what is missing, takes the default width above.
   const widths = [...written.numbers.keys()].slice(1).map((glyph) => em(face.font.advance(glyph)));

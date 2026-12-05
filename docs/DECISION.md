@@ -19,6 +19,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - D11 · The working documents stay out of git; the agent documents go in
 - D12 · The agent's documentation is layered
 - D13 · The header's rows are one surface, and the tab strip has room
+- D16 · A Markdown export is written in the résumé's own language
 
 ## When to add
 
@@ -55,7 +56,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Decision**: a PDF writer in TypeScript inside the app. It draws the same `Document` the preview shows, and embeds the app's own fonts as subsets.
 - **Why**: a real text PDF on every platform from one code base, with no native code to build for each. The pages read the same on every machine, because the fonts travel in the file. The text can be found and read by the systems that sort applications (REQ-14), which a print dialog's output does not promise.
 - **Alternatives**: a Rust extension with a PDF library; an embedded WebView with the print clone. Both were set aside. The reasoning was not recorded.
-- **Consequences**: the font and file-format code in four files to maintain (`pdf.ts`, `truetype.ts`, `kerning.ts`, `pdfFonts.ts`). System fonts stand in with Inter. Characters outside the app's fonts are pictures. A canvas is needed (L11). `pages.print` is still declared in `nsh.json`, from the first approach.
+- **Consequences**: the font and file-format code in four files to maintain (`pdf.ts`, `truetype.ts`, `kerning.ts`, `pdfFonts.ts`). System fonts stand in with Inter. Characters outside the app's fonts are pictures. A canvas is needed (L11). `pages.print` is still declared in `nsh.json`, from the first approach. 2026-12-05: `pages.print` is removed from `nsh.json`; nothing had called it.
 
 ### D3 · One layout for the preview and every export
 
@@ -176,3 +177,13 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Why**: one row gives the content 20 more points than D13's two, and the tabs the room the narrower window needs. The tab already says what is shown; the centered title said it twice.
 - **Alternatives**: keeping the two rows and only restyling them — set aside, the height was the point. Making the tabs narrower only — the room went to the controls, not the tabs. Moving the actions under the tabs — two rows again.
 - **Consequences**: `nsh.json`'s `titleBar.height` is 48 and its controls are offset to the row's middle. At the smallest window (1024) with seven résumés open, the tabs sit at their 88-point floor beside the room the controls take; the floor is what keeps the seven from pushing the actions off the window. A tab pressed on its middle still moves the window only in the empty stretch between the tabs and the actions, where the `TitleBar` layer is the topmost view.
+
+### D16 · A Markdown export is written in the résumé's own language
+
+- **Status**: active.
+- **When**: 2026-12-05. Recorded the same day. Until then the export passed the language the app showed; no entry says why.
+- **Context**: `toMarkdown(resume, language)` writes the section titles and the dates in a language. With the app's language, a Chinese user exporting an English résumé got `## 工作经历` and `2024年6月` in the file, where the page and the PDF say "Experience" and "Jun 2024"; and the other way round for an English user with a Chinese résumé.
+- **Decision**: the export is written in the résumé's own language, the one its page is written in (`dateStyleOf`). The function still takes a language, and a caller may ask for another.
+- **Why**: REQ-01, the interface's language does not touch the résumé's text. A Markdown export is the résumé's content for other tools (REQ-16), and what goes out is what was on screen.
+- **Alternatives**: the app's language (set aside: the file then depends on who exports it rather than on what it holds). No language, the titles left to the importer to guess (set aside: the app knows, and should say).
+- **Consequences**: two exports of one résumé are the same file, whoever makes them. The importer reads the titles in both languages, so the way back in is unchanged.

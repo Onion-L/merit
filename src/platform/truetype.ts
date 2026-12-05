@@ -77,7 +77,7 @@ export class TrueTypeFont {
     }
     // Without a table, no character has a glyph of the font: what is written to a PDF is asked by glyph, never by character.
     this.cmapAt = chosen;
-    this.cmapFormat = this.u16(chosen);
+    this.cmapFormat = chosen >= 0 ? this.u16(chosen) : 0;
   }
 
   private u8(at: number): number {
@@ -456,11 +456,6 @@ export class Bytes {
     this.u32(value < 0 ? value + 0x100000000 : value);
   }
 
-  /** Text in ASCII; characters beyond it are written as `?`. */
-  ascii(text: string): void {
-    this.bytes(Uint8Array.from(text, (char) => (char.charCodeAt(0) < 128 ? char.charCodeAt(0) : 0x3f)));
-  }
-
   bytes(data: Uint8Array): void {
     this.room(data.length);
     this.buffer.set(data, this.filled);
@@ -476,11 +471,6 @@ export class Bytes {
   /** Zeros to the next multiple of `size`. */
   pad(size: number): void {
     this.zero((size - (this.filled % size)) % size);
-  }
-
-  /** Takes back the last `count` bytes. */
-  back(count: number): void {
-    this.filled -= count;
   }
 
   /** Changes four bytes already written at `at`. */

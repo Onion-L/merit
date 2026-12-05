@@ -3,10 +3,10 @@
 // image a canvas makes is taken apart here.
 import { inflateSync } from "zlib";
 
-/** An image's pixels: `rgba`, four bytes each, a row at a time from the top. */
 /** Bytes whether or not a shared buffer backs them: what a zlib stream inflates to. */
 type AnyBytes = Uint8Array<ArrayBufferLike>;
 
+/** An image's pixels: `rgba`, four bytes each, a row at a time from the top. */
 export interface Pixels {
   width: number;
   height: number;

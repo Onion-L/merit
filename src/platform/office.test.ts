@@ -1,5 +1,6 @@
 import { expect, test } from "nsh/test";
 import { deflateSync } from "zlib";
+import { DataError } from "../domain/backup";
 import { docxToMarkdown, pdfToMarkdown } from "./office";
 import { zipFiles } from "./zip";
 
@@ -157,4 +158,53 @@ test("a Word file's paragraphs come out as the Markdown a resume is read from", 
 test("a file that is not a Word file says so", () => {
   expect(() => docxToMarkdown(new TextEncoder().encode("plain text"))).toThrow();
   expect(() => docxToMarkdown(new TextEncoder().encode("PK\u0003\u0004 not a zip"))).toThrow();
+});
+
+/** A stream far larger than any a resume holds, in a few dozen kilobytes: made to exhaust a reader's memory. */
+const bomb = new Uint8Array(deflateSync(new Uint8Array(34 * 1024 * 1024)));
+
+/** A ZIP holding one deflated entry, written straight through: the reader does not check the entry's sum. */
+function zipped(name: string, data: Uint8Array): Uint8Array {
+  const nameBytes = bytesOf(name);
+  const local = new Uint8Array(30 + nameBytes.length);
+  const head = new DataView(local.buffer);
+  head.setUint32(0, 0x04034b50, true);
+  head.setUint16(8, 8, true);
+  head.setUint32(18, data.length, true);
+  head.setUint16(26, nameBytes.length, true);
+  local.set(nameBytes, 30);
+  const center = new Uint8Array(46 + nameBytes.length);
+  const entry = new DataView(center.buffer);
+  entry.setUint32(0, 0x02014b50, true);
+  entry.setUint16(10, 8, true);
+  entry.setUint32(20, data.length, true);
+  entry.setUint16(28, nameBytes.length, true);
+  center.set(nameBytes, 46);
+  const end = new Uint8Array(22);
+  const tail = new DataView(end.buffer);
+  tail.setUint32(0, 0x06054b50, true);
+  tail.setUint16(8, 1, true);
+  tail.setUint16(10, 1, true);
+  tail.setUint32(12, center.length, true);
+  tail.setUint32(16, local.length + data.length, true);
+  const out = new Uint8Array(local.length + data.length + center.length + end.length);
+  out.set(local);
+  out.set(data, local.length);
+  out.set(center, local.length + data.length);
+  out.set(end, local.length + data.length + center.length);
+  return out;
+}
+
+test("a compressed stream is not opened out beyond what a resume needs: a Word file made that way is refused, a PDF keeps its other text", () => {
+  const packed = zipped("word/document.xml", bomb);
+  expect(packed.length).toBeLessThan(100_000);
+  expect(() => docxToMarkdown(packed)).toThrow(DataError);
+  const font = { number: 5, dict: "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>" };
+  const page = (contents: number, number: number) => ({ number, dict: `<< /Type /Page /Contents ${contents} 0 R /Resources << /Font << /F1 5 0 R >> >>` });
+  const stream = (number: number, data: Uint8Array) => ({ number, dict: `<< /Length ${data.length} /Filter /FlateDecode >>`, stream: data });
+  // A PDF that holds only such a stream has no text to read.
+  expect(() => pdfToMarkdown(pdfOf([{ number: 1, dict: "<< /Type /Catalog >>" }, page(3, 2), stream(3, bomb), font]))).toThrow(DataError);
+  // In a PDF with text besides it, the text is read and the stream passed over.
+  const text = deflated("BT /F1 12 Tf (Sam Taylor) Tj ET");
+  expect(pdfToMarkdown(pdfOf([{ number: 1, dict: "<< /Type /Catalog >>" }, page(4, 2), stream(3, bomb), stream(4, text), font]))).toContain("Sam Taylor");
 });

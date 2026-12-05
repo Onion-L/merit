@@ -27,6 +27,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 - L19 · The header's actions went off the window when many tabs were open
 - L20 · A list cut at a page's edge went on lower down the next page, and then off it
 - L22 · The sample came back after the last résumé was deleted
+- L24 · A call into JS was interrupted after two seconds
 - L25 · Text typed by a test went in at the start of a field on a real host
 - L26 · On the macOS host in the background, a press on the header did nothing while a field had the focus
 
@@ -214,6 +215,14 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Cause**: the store could not tell a library that was empty from no library at all. Both came to "no résumé could be read", and that started the sample.
 - **Fix**: the library is kept as the device has it when the stored value is a list, an empty one included. Only no value, or one in which nothing can be read, starts the sample.
 - **Recognize it by**: a default applied to "nothing came back", where "the user made it empty" is a state of its own. A screen that draws an empty state (`library-empty`) is a state the store has to keep.
+
+### L24 · A call into JS was interrupted after two seconds
+
+- **Where**: the test runtime, found 2026-12-05 in `src/platform/office.test.ts`.
+- **Symptom**: `error uncaught exception: the script was interrupted: a call into JS exceeded its budget of 2000 ms`, from a checksum over 34 MB.
+- **Cause**: a synchronous loop was given megabytes to walk one bit at a time: eight steps a byte for the CRC-32.
+- **Fix**: the checksum uses a table, one step a byte (`src/platform/zip.ts`); a test that needs a large file builds it without summing it. Whether the app's runtime has the same budget was not checked: a user is not kept waiting that long either way.
+- **Recognize it by**: a loop over a file's bytes. A step per bit is a loop too many.
 
 ### L25 · Text typed by a test went in at the start of a field on a real host
 

@@ -7,10 +7,9 @@ import type { PickedFile } from "nsh";
 import { DataError, coerceResume, parseBackup } from "../domain/backup";
 import { fileStem, uid } from "../domain/resume";
 import type { Resume } from "../domain/resume";
-import { addResume } from "../store/library";
+import { addResume, uniqueName } from "../store/library";
 import { openResume } from "../store/session";
 import { closeImport, importOpen } from "../shell/overlays";
-import { uniqueName } from "../shell/actions";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Icon } from "../ui/icon";
@@ -85,8 +84,20 @@ function fromMarkdown(source: string, fileName: string): Resume {
 /** A file's name that says what it holds, not whose it is: `resume.pdf`, `简历.docx`, `document.md`. */
 const GENERIC_NAME = /^(?:resume|cv|curriculum\s*vitae|简历|个人简历|我的简历|untitled|document|未命名|新建(?:简历|文档)?|\d+)\s*(?:[（(]\d+[)）])?$/i;
 
-/** A file as text: UTF-8, as Markdown and backups are written; a Chinese file written in an older encoding is read as that. */
+/** UTF-16 text after its mark, a character from each pair of bytes: the least significant one first, or last. */
+function utf16(bytes: Uint8Array, little: boolean): string {
+  const units: number[] = [];
+  for (let at = 2; at + 1 < bytes.length; at += 2) units.push(little ? bytes[at] | (bytes[at + 1] << 8) : (bytes[at] << 8) | bytes[at + 1]);
+  const parts: string[] = [];
+  // A call takes so many arguments, and no more.
+  for (let at = 0; at < units.length; at += 0x4000) parts.push(String.fromCharCode(...units.slice(at, at + 0x4000)));
+  return parts.join("");
+}
+
+/** A file as text: UTF-8, as Markdown and backups are written; UTF-16 where its mark says so, as Windows writes it; a Chinese file in an older encoding as that. */
 function readText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return utf16(bytes, true);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return utf16(bytes, false);
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {

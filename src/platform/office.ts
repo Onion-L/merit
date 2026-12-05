@@ -5,6 +5,13 @@ import { inflateRawSync, inflateSync } from "zlib";
 import { DataError } from "../domain/backup";
 import { sectionOfHeading } from "./markdown";
 
+/**
+ * The most a compressed stream is allowed to open out to. What a resume needs
+ * is a fraction of it; a stream that opens out further is a picture the
+ * reader has no use for, or a file made to exhaust the app's memory.
+ */
+const OPENED_LIMIT = 32 * 1024 * 1024;
+
 /** The bytes of a file as text, one character a byte: for reading the structure of a ZIP or a PDF, which is written in ASCII. */
 function latin1(bytes: Uint8Array): string {
   let text = "";
@@ -21,7 +28,7 @@ export function readZip(bytes: Uint8Array): Map<string, Uint8Array> {
   const end = text.lastIndexOf("PK\u0005\u0006");
   if (end < 0 || end + 22 > bytes.length) throw new DataError("corrupt", "not a ZIP file");
   const u16 = (at: number) => bytes[at] | (bytes[at + 1] << 8);
-  const u32 = (at: number) => bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16) | (bytes[at + 3] << 24);
+  const u32 = (at: number) => (bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16) | (bytes[at + 3] << 24)) >>> 0;
   const count = u16(end + 10);
   let at = u32(end + 16);
   const entries = new Map<string, Uint8Array>();
@@ -32,13 +39,15 @@ export function readZip(bytes: Uint8Array): Map<string, Uint8Array> {
     const extraLength = u16(at + 30);
     const commentLength = u16(at + 32);
     const local = u32(at + 42);
-    const name = text.slice(at + 46, at + 46 + nameLength);
+    // A name is UTF-8 where the entry says so (its eleventh flag), as the app's own archives write it; else a byte a character.
+    const nameBytes = bytes.subarray(at + 46, at + 46 + nameLength);
+    const name = u16(at + 8) & 0x800 ? new TextDecoder().decode(nameBytes) : latin1(nameBytes);
     at += 46 + nameLength + extraLength + commentLength;
     if (text.slice(local, local + 4) !== "PK\u0003\u0004") continue;
     const start = local + 30 + u16(local + 26) + u16(local + 28);
     const data = bytes.subarray(start, start + size);
     if (method === 0) entries.set(name, data);
-    else if (method === 8) entries.set(name, view(inflateRawSync(data)));
+    else if (method === 8) entries.set(name, view(inflateRawSync(data, { maxOutputLength: OPENED_LIMIT })));
   }
   if (entries.size === 0) throw new DataError("docx", "no entries");
   return entries;
@@ -184,13 +193,13 @@ function pdfObjects(bytes: Uint8Array): Map<number, { dict: string; data: Uint8A
     let content = data;
     if (/\/FlateDecode/.test(dict) && !/\/ASCII85Decode|\/LZWDecode|\/DCTDecode|\/JPXDecode|\/CCITTFaxDecode|\/JBIG2Decode/.test(dict)) {
       try {
-        content = view(inflateSync(data));
+        content = view(inflateSync(data, { maxOutputLength: OPENED_LIMIT }));
       } catch {
         // A stream a line break or two follows: what the length did not count.
         let trimmed = data;
         while (trimmed.length > 0 && (trimmed[trimmed.length - 1] === 10 || trimmed[trimmed.length - 1] === 13)) trimmed = trimmed.subarray(0, trimmed.length - 1);
         try {
-          content = view(inflateSync(trimmed));
+          content = view(inflateSync(trimmed, { maxOutputLength: OPENED_LIMIT }));
         } catch {
           continue;
         }
@@ -254,7 +263,7 @@ class Font {
 /** UTF-16BE as hex, as text. */
 function utf16(hex: string): string {
   let out = "";
-  for (let at = 0; at + 3 < hex.length + 1 && at + 4 <= hex.length; at += 4) out += String.fromCharCode(parseInt(hex.slice(at, at + 4), 16));
+  for (let at = 0; at + 4 <= hex.length; at += 4) out += String.fromCharCode(parseInt(hex.slice(at, at + 4), 16));
   return out;
 }
 
@@ -266,12 +275,12 @@ interface Line {
 }
 
 /** The lines of one content stream, in the order they are drawn. */
-function contentLines(stream: Uint8Array, fonts: Map<string, Font>, sizes: Map<string, number>): Line[] {
+function contentLines(stream: Uint8Array, fonts: Map<string, Font>, boldFaces: ReadonlyMap<string, boolean>): Line[] {
   const text = latin1(stream);
   const lines: Line[] = [];
   let current = "";
   let font = fonts.values().next().value as Font | undefined;
-  let size = sizes.values().next().value ?? 10;
+  let size = 10;
   let bold = false;
   // Where the text sits down the page, with the stream's transforms applied: runs drawn at the same place are one
   // line, however many objects they came in, and however the page is scaled or flipped.
@@ -299,7 +308,7 @@ function contentLines(stream: Uint8Array, fonts: Map<string, Font>, sizes: Map<s
     if (match[1]) {
       font = fonts.get(match[1]);
       size = Number(match[2]);
-      bold = /bold|black|heavy|semibold|demi/i.test(baseFonts.get(match[1]) ?? "");
+      bold = boldFaces.get(match[1]) ?? false;
     } else if (match[3] !== undefined && font) {
       // An array: strings and the moves between them; a wide move is a space.
       for (const part of match[3].matchAll(/\(((?:[^()\\]|\\.)*)\)|<([0-9A-Fa-f\s]+)>|(-?[\d.]+)\s*(?=[-\d.\[(<]|$)/g)) {
@@ -353,9 +362,6 @@ function contentLines(stream: Uint8Array, fonts: Map<string, Font>, sizes: Map<s
   return lines;
 }
 
-/** The base-14 names and each font's own, for telling bold faces. */
-const baseFonts = new Map<string, string>();
-
 /** A literal string of a content stream, as the bytes it writes. */
 function literal(text: string): number[] {
   const out: number[] = [];
@@ -390,15 +396,15 @@ export function pdfToMarkdown(bytes: Uint8Array): string {
   } catch (error) {
     throw error instanceof DataError ? error : new DataError("corrupt", "not a PDF");
   }
-  /** The fonts a resource dictionary names, by name. */
-  const fontsIn = (resources: string, into: Map<string, Font>, override: boolean) => {
+  /** The fonts a resource dictionary names, by name, and which of them are drawn bold: told by the base-14's names and each font's own. */
+  const fontsIn = (resources: string, into: Map<string, Font>, boldFaces: Map<string, boolean>, override: boolean) => {
     const fontDict = /\/Font\s*<<([\s\S]*?)>>/.exec(resources)?.[1] ?? (reference(resources, "Font") !== null ? objects.get(reference(resources, "Font") ?? 0)?.dict ?? "" : "");
     for (const named of fontDict.matchAll(/\/([^\s/<>\[\]()]+)\s+(\d+)\s+\d+\s+R/g)) {
       if (!override && into.has(named[1])) continue;
       const font = objects.get(Number(named[2]));
       if (!font) continue;
       const base = /\/BaseFont\s*\/([^\s/?>]+)/.exec(font.dict)?.[1]?.replace(/^[A-Z]{6}\+/, "") ?? "";
-      baseFonts.set(named[1], base);
+      boldFaces.set(named[1], /bold|black|heavy|semibold|demi/i.test(base));
       into.set(named[1], Font.from(font.dict, objects));
     }
   };
@@ -412,9 +418,10 @@ export function pdfToMarkdown(bytes: Uint8Array): string {
     [...objects.values()].find((candidate) => reference(candidate.dict, "Contents") === number || new RegExp(`/Contents\\s*\\[[^\\]]*\\b${number}\\s+0\\s+R`).test(candidate.dict));
   // Every font the pages name, by name: a form XObject draws with the fonts of the page that uses it.
   const shared = new Map<string, Font>();
+  const boldFaces = new Map<string, boolean>();
   for (const object of objects.values()) {
     if (!/\/Type\s*\/Page\b/.test(object.dict)) continue;
-    fontsIn(resourcesOf(object.dict), shared, false);
+    fontsIn(resourcesOf(object.dict), shared, boldFaces, false);
   }
   const lines: Line[] = [];
   let unreadable = 0;
@@ -424,9 +431,9 @@ export function pdfToMarkdown(bytes: Uint8Array): string {
     // The fonts of the page this stream draws, and a form's own when it carries any.
     const fonts = new Map(shared);
     const page = pageOf(number);
-    if (page) fontsIn(resourcesOf(page.dict), fonts, true);
-    fontsIn(object.dict, fonts, true);
-    const drawn = contentLines(object.data, fonts, new Map());
+    if (page) fontsIn(resourcesOf(page.dict), fonts, boldFaces, true);
+    fontsIn(object.dict, fonts, boldFaces, true);
+    const drawn = contentLines(object.data, fonts, boldFaces);
     for (const line of drawn) {
       // Text that came out as nothing, or as codes nobody can read, means the font has no way back to characters.
       if (!line.text) unreadable += 1;

@@ -180,15 +180,13 @@ export function ExportDialog() {
   );
 }
 
-/** Hands the files to the user: saved in the app's folder on the desktops, offered to the browser on the web, as one when there are several. */
+/** Hands the files to the user: saved in the app's folder on the desktops, offered to the browser on the web, as one when there are several. Says how they went, and by what names, which the folder may have changed. */
 async function give(files: MadeFile[], stem: string): Promise<{ how: Delivery; paths: string[]; names: string }> {
   const out = !canWriteFiles() && files.length > 1 ? [zipFiles(files, `${stem}.zip`)] : files;
-  let how: Delivery = canWriteFiles() ? "saved" : "downloaded";
-  const paths: string[] = [];
-  for (const file of out) {
-    const result = await deliver(file);
-    how = result.how;
-    if (result.path) paths.push(result.path);
-  }
-  return { how, paths, names: out.map((file) => file.name).join(", ") };
+  const given = await deliver(out);
+  return {
+    how: given[0]?.how ?? "downloaded",
+    paths: given.flatMap((file) => (file.path ? [file.path] : [])),
+    names: given.map((file) => file.name).join(", "),
+  };
 }

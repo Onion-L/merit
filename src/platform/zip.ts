@@ -70,12 +70,16 @@ export function zipFiles(files: readonly MadeFile[], name: string): MadeFile {
   return { name, type: "application/zip", bytes: out };
 }
 
+/** What each byte adds to the sum, by the eight bits summed before it: the CRC-32 polynomial, worked out once. */
+const SUMS = Uint32Array.from({ length: 256 }, (_, byte) => {
+  let sum = byte;
+  for (let n = 0; n < 8; n++) sum = (sum >>> 1) ^ (0xedb88320 & -(sum & 1));
+  return sum;
+});
+
 /** The sum a ZIP keeps of a file's bytes, to find when one is damaged. */
-function crc32(bytes: Uint8Array): number {
+export function crc32(bytes: Uint8Array): number {
   let sum = 0xffffffff;
-  for (const byte of bytes) {
-    sum ^= byte;
-    for (let n = 0; n < 8; n++) sum = (sum >>> 1) ^ (0xedb88320 & -(sum & 1));
-  }
+  for (let at = 0; at < bytes.length; at++) sum = (sum >>> 8) ^ SUMS[(sum ^ bytes[at]) & 0xff];
   return (sum ^ 0xffffffff) >>> 0;
 }

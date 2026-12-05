@@ -216,4 +216,32 @@ test("headings are matched by what they mean, and nothing read means nothing to 
   expect(() => assertReadable(parseMarkdown("# Name\n\n## Experience\n- did things"))).not.toThrow();
   // A line of text with no section under it is a name: a text PDF's first line.
   expect(parseMarkdown("林小雨").basics?.name).toBe("林小雨");
+  // A section's name in the singular is the same section; a word that merely starts like one is no section.
+  for (const [heading, section] of [["Skill", "skills"], ["Work Experiences", "work"], ["Professional Experiences", "work"], ["Language", "languages"], ["Certification", "certificates"], ["Award", "certificates"]] as const) {
+    expect(`${heading}: ${sectionOfHeading(heading)}`).toBe(`${heading}: ${section}`);
+  }
+  expect(sectionOfHeading("Experienced Python Developer")).toBeNull();
+});
+
+test("what is empty is left out of the Markdown, as it is off the page", () => {
+  const resume = createSampleResume();
+  resume.work.push({ id: "nothing", company: " ", role: "", location: "", start: "", end: "", current: false, description: ["", " "] });
+  resume.skills.push({ id: "nothing", name: "", level: "" });
+  resume.basics.name = "   ";
+  const text = toMarkdown(resume);
+  // No empty heading, no empty point: nothing a reader would take for a record.
+  for (const line of text.split("\n")) expect(line.trim() === "###" || line.trim() === "-" ? `an empty record: "${line}"` : "a line with something in it").toBe("a line with something in it");
+  // A resume not yet named is not given a word in its place.
+  expect(text).not.toMatch(/^# (Resume|简历)$/m);
+});
+
+test("the Markdown is written in the resume's own language, whichever the app shows", () => {
+  const english = createSampleResume();
+  expect(toMarkdown(english)).toContain("## Experience");
+  expect(toMarkdown(english)).toContain("Mar 2023 – Present");
+  const chinese = { ...createSampleResume(), basics: { ...createSampleResume().basics, name: "王小明" } };
+  expect(toMarkdown(chinese)).toContain("## 工作经历");
+  expect(toMarkdown(chinese)).toContain("2023年3月 – 至今");
+  // Asked for in another language, it is written in that one.
+  expect(toMarkdown(chinese, "en")).toContain("## Experience");
 });
