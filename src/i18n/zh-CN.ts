@@ -65,6 +65,7 @@ export const zh = {
   "library.nameLabel": "名称",
   "library.namePlaceholder": "简历名称",
   "library.nameEmpty": "请输入一个名称。",
+  "library.nameTaken": "已有同名简历，请换一个名称。",
   "library.lastEdited": "编辑于 %{time}",
   "library.copySuffix": "副本",
   "library.listHeader.name": "名称",

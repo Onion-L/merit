@@ -32,7 +32,7 @@ Starting one (blank, or from a template), naming it again, copying it, throwing 
 - **An action goes through the store and tells the user what it did.** It calls `addResume`, `renameResume`, `duplicateResume`, `removeResume` or `restoreResume` (`resume.md`), and then shows a toast (`src/ui/toast.tsx`). Both, every time.
 - **What can be undone offers the way back from the toast.** A deletion asks first (`confirm()`); the toast that reports it carries the undo, which puts the résumé back where the list had it.
 - **A new résumé opens at once**, in a tab, and says it was created.
-- **A name is unique in the library.** `uniqueName(base)` gives `base`, then `base 2`, `base 3` and so on. A rename that trims to nothing, or changes nothing, does nothing.
+- **A name is unique in the library.** `uniqueName` (`resume.md`) gives what a new résumé, a copy or an import is called. A rename that trims to nothing, or changes nothing, does nothing; one to a name another résumé has is refused by the library's dialog, which says why (`library.nameTaken`), and the résumé keeps its name.
 - **A destructive action is marked as one**: `destructive: true` on its menu entry, `destructive` on its confirm.
 
 ## The library screen (`src/library/Library.tsx`)
@@ -41,7 +41,7 @@ Starting one (blank, or from a template), naming it again, copying it, throwing 
 - **The search matches the name, either way up** (both sides `toLocaleLowerCase`), and says so when it finds nothing. The sort is by last edit, by name or by creation. The view is cards or rows.
 - **The search, the sort and the view are the screen's own state.** They are not kept, and they start over with the app.
 - **A card's menu appears while the pointer is over the card**: open, rename, duplicate, delete. The card itself opens the résumé.
-- **Starting a résumé** is the new menu in the header (`NewResumeMenu` in `src/shell/AppHeader.tsx`, a plus after the last tab): blank, from a template, or from a file. The library's toolbar offers the same three under its own button.
+- **Starting a résumé** is one menu in two places (`NewResumeMenu` in `src/shell/AppHeader.tsx`): blank, from a template, or from a file. The header shows it as a plus after the last tab; the library's toolbar shows the same items under its own filled button.
 
 ## The template chooser (`src/library/TemplateChooser.tsx`)
 

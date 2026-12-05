@@ -2,8 +2,8 @@
 // make before starting a resume from one.
 import { Text, View, signal } from "nsh";
 import { tx, templateDescription, templateName } from "../i18n";
-import { createSampleResume } from "../domain/sample";
-import { templateDefaults, templateIds } from "../domain/resume";
+import { sampleIn } from "../domain/sample";
+import { templateIds } from "../domain/resume";
 import type { TemplateId } from "../domain/resume";
 import { A4 } from "../layout/document";
 import { Sheet } from "../layout/render";
@@ -16,7 +16,7 @@ const THUMB = 176;
 
 /** One template, large enough to judge, and the way to start in it. */
 function Choice(props: { template: TemplateId; onChoose: (template: TemplateId) => void }) {
-  const sample = signal({ ...createSampleResume(), template: props.template, style: { ...createSampleResume().style, ...templateDefaults[props.template] } });
+  const sample = signal(sampleIn(props.template));
   const pages = laidOut(sample);
   return (
     <Button variant="outline" onPress={() => props.onChoose(props.template)} class="h-auto flex-col items-stretch gap-0 rounded-xl p-3" accessibilityLabel={tx("library.useTemplate")} testID={`choose-${props.template}`}>

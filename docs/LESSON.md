@@ -28,6 +28,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 - L20 · A list cut at a page's edge went on lower down the next page, and then off it
 - L21 · A press on the page threw "an effect keeps changing what it reads"
 - L22 · The sample came back after the last résumé was deleted
+- L23 · A dialog moved while it was being typed into
 - L24 · A call into JS was interrupted after two seconds
 - L25 · Text typed by a test went in at the start of a field on a real host
 - L26 · On the macOS host in the background, a press on the header did nothing while a field had the focus
@@ -224,6 +225,14 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Cause**: the store could not tell a library that was empty from no library at all. Both came to "no résumé could be read", and that started the sample.
 - **Fix**: the library is kept as the device has it when the stored value is a list, an empty one included. Only no value, or one in which nothing can be read, starts the sample.
 - **Recognize it by**: a default applied to "nothing came back", where "the user made it empty" is a state of its own. A screen that draws an empty state (`library-empty`) is a state the store has to keep.
+
+### L23 · A dialog moved while it was being typed into
+
+- **Where**: the rename dialog in `src/library/Library.tsx` (fixed 2026-12-05).
+- **Symptom**: in a headless test, `app.type` into the rename field typed one character, once the field's reason had been shown. Typed key by key with the keyboard, the field took every one.
+- **Cause**: the reason's line came and went with the reason. The dialog's height changed with it and, centered as it is, everything in it moved under the pointer the moment the first character made the line go. The test types from where the field was.
+- **Fix**: the line is always there (`rename-problem`), empty when there is nothing to say, and the dialog stays where it is.
+- **Recognize it by**: a dialog that grows around its own validation. Keep the room a message takes, so that nothing moves when it comes or goes.
 
 ### L24 · A call into JS was interrupted after two seconds
 

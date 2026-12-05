@@ -396,6 +396,30 @@ test("the new, import and settings keys work on every screen, as their menus say
   await app.waitUntil(() => app.shows("id:import-dialog"), { timeout: 3000 });
 });
 
+test("a resume is not named again as one another has", async () => {
+  const app = await start();
+  await app.keyboard.press("mod+n");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  const blank = saved(app).find((resume) => resume.name === "未命名")!;
+  await app.press("id:tab-library");
+  await app.waitUntil(() => app.shows("id:library-search"), { timeout: 5000 });
+  await choose(app, `id:resume-${blank.id}-menu`, "rename");
+  await app.waitUntil(() => app.shows("id:rename-input"), { timeout: 3000 });
+  await app.clear("id:rename-input");
+  await app.type("id:rename-input", "Sam Taylor — Resume");
+  await app.keyboard.press("enter");
+  await app.wait(300);
+  // The sample's name is taken: the reason is said, and nothing changed.
+  expect(app.shows("id:rename")).toBe(true);
+  expect(app.texts()).toContain("已有同名简历，请换一个名称。");
+  expect(app.enabled("id:rename-ok")).toBe(false);
+  await app.clear("id:rename-input");
+  await app.type("id:rename-input", "Mine");
+  await app.waitUntil(() => app.value("id:rename-input") === "Mine" && app.enabled("id:rename-ok"), { timeout: 3000 });
+  await app.press("id:rename-ok");
+  await settled(app, () => saved(app).some((resume) => resume.id === blank.id && resume.name === "Mine"));
+});
+
 test("what was written is there again when the app opens next", async () => {
   const first = await start();
   await first.press("text:Sam Taylor — Resume");

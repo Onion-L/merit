@@ -4,23 +4,22 @@
 import { Scroll, Text, View, createMotion, effect, signal } from "nsh";
 import type { Accessor } from "nsh";
 import { tx, relativeTime, templateDescription, templateName } from "../i18n";
-import { createSampleResume } from "../domain/sample";
-import { templateDefaults, templateIds } from "../domain/resume";
+import { sampleIn } from "../domain/sample";
+import { isResumeEmpty, templateIds } from "../domain/resume";
 import type { Resume, TemplateId } from "../domain/resume";
-import { isResumeEmpty } from "../domain/resume";
 import { library } from "../store/library";
 import { activeResumeId, openResume } from "../store/session";
 import { uiLanguage } from "../store/settings";
-import { A4 } from "../layout/document";
+import { A4, paper } from "../layout/document";
 import { Sheet } from "../layout/render";
 import { laidOut } from "../layout/use";
 import { Button, Card, Dialog, DropdownMenu, FieldControl, Heading, IconButton, SearchField, TextField } from "../ui";
 import type { MenuEntry } from "../ui";
-import { Count, EmptyState } from "../ui";
-import { Icon } from "../ui";
+import { Count, EmptyState, Icon } from "../ui";
 import { cardEnter, motion, screenEnter, stagger } from "../ui/motion";
-import { requestImport, requestTemplate } from "../shell/overlays";
+import { requestImport } from "../shell/overlays";
 import { duplicate, newBlankResume, newFromTemplate, remove, rename } from "../shell/actions";
+import { NewResumeMenu } from "../shell/AppHeader";
 
 type Sort = "recent" | "name" | "created";
 /** How the library lists its resumes: as cards with each first page, or as rows. */
@@ -52,7 +51,7 @@ const fold = (text: string) => text.toLocaleLowerCase();
 function FirstPage(props: { resume: Accessor<Resume> }) {
   const pages = laidOut(props.resume);
   return (
-    <View class="relative overflow-hidden" style={{ width: THUMB, height: A4.height * thumbScale, backgroundColor: "#FFFFFF" }} testID="thumb">
+    <View class="relative overflow-hidden" style={{ width: THUMB, height: A4.height * thumbScale, backgroundColor: paper.white }} testID="thumb">
       <If when={!isResumeEmpty(props.resume())}>
         <Sheet page={pages().document.pages[0]} scale={thumbScale} />
       </If>
@@ -132,7 +131,7 @@ function ResumeRow(props: { resume: Accessor<Resume>; onRename: (id: string) => 
       class="flex-row items-center gap-3 rounded-lg px-3 py-2 transition duration-200 hover:border-input"
       testID={`resume-${r().id}-row`}
     >
-      <View class="shrink-0 overflow-hidden rounded-sm" style={{ width: 22, height: 31, backgroundColor: "#FFFFFF" }}>
+      <View class="shrink-0 overflow-hidden rounded-sm" style={{ width: 22, height: 31, backgroundColor: paper.white }}>
         <If when={!isResumeEmpty(r())}>
           <Sheet page={pages().document.pages[0]} scale={22 / A4.width} />
         </If>
@@ -149,15 +148,9 @@ function ResumeRow(props: { resume: Accessor<Resume>; onRename: (id: string) => 
   );
 }
 
-/** The sample resume in a template: what a resume in it looks like once written. */
-const templateSample = (template: TemplateId): Resume => {
-  const sample = createSampleResume();
-  return { ...sample, template, style: { ...sample.style, ...templateDefaults[template] } };
-};
-
 /** A template: what a resume in it looks like, and the way to start one in it. */
 function TemplateCard(props: { template: TemplateId }) {
-  const sample = signal(templateSample(props.template));
+  const sample = signal(sampleIn(props.template));
   const pages = laidOut(sample);
   return (
     <Card onPress={() => newFromTemplate(props.template)} accessibilityLabel={tx("library.useTemplate")} testID={`template-${props.template}`}>
@@ -175,19 +168,6 @@ function TemplateCard(props: { template: TemplateId }) {
     </Card>
   );
 }
-
-/** The way to start a resume: empty, from a template, or from a file. */
-const startItems = (): MenuEntry[] => [
-  { id: "blank", label: tx("library.blankResume"), icon: "file-plus", shortcut: "mod+n" },
-  { id: "template", label: tx("library.fromTemplate"), icon: "layout-template" },
-  { id: "import", label: tx("library.importFile"), icon: "file-up", shortcut: "mod+i" },
-];
-
-const startWith = (id: string) => {
-  if (id === "blank") newBlankResume();
-  else if (id === "template") requestTemplate();
-  else requestImport();
-};
 
 export function Library() {
   const query = signal("");
@@ -215,8 +195,11 @@ export function Library() {
   const stopRename = () => renaming.set(null);
   // Whether the user tried to name it nothing: the word that says so waits for that, not for each letter.
   const tried = signal(false);
+  // A name is unique in the library: one another resume has already is not taken.
+  const taken = () => all().some((resume) => resume.id !== renaming() && resume.name === name().trim());
+  const refused = () => tried() && (name().trim() === "" || taken());
   const finishRename = () => {
-    if (!name().trim()) {
+    if (name().trim() === "" || taken()) {
       tried.set(true);
       return;
     }
@@ -249,7 +232,7 @@ export function Library() {
               <IconButton icon="layout-grid" iconSize={14} box={22} selected={view() === "grid"} onPress={() => view.set("grid")} label={tx("library.viewGrid")} testID="view-grid" />
               <IconButton icon="list" iconSize={14} box={22} selected={view() === "list"} onPress={() => view.set("list")} label={tx("library.viewList")} testID="view-list" />
             </View>
-            <DropdownMenu testID="library-new" label={tx("library.newResume")} icon="plus" variant="primary" items={startItems()} onSelect={startWith} />
+            <NewResumeMenu testID="library-new" variant="primary" iconOnly={false} />
           </View>
 
           <If when={shown().length > 0} else={<Nothing atAll={all().length === 0} query={query().trim()} />}>
@@ -305,18 +288,19 @@ export function Library() {
             <Button variant="secondary" onPress={stopRename} testID="rename-cancel">
               {tx("common.cancel")}
             </Button>
-            <Button variant="primary" disabled={!name().trim()} onPress={finishRename} testID="rename-ok">
+            <Button variant="primary" disabled={!name().trim() || taken()} onPress={finishRename} testID="rename-ok">
               {tx("common.done")}
             </Button>
           </>
         }
       >
-        <FieldControl height={32} invalid={tried() && name().trim() === ""}>
+        <FieldControl height={32} invalid={refused()}>
           <TextField value={name()} onChange={(e) => name.set(e.value)} onSubmit={finishRename} autoFocus accessibilityLabel={tx("library.nameLabel")} testID="rename-input" />
         </FieldControl>
-        <If when={tried() && name().trim() === ""}>
-          <Text class="text-[11.5px] text-destructive">{tx("library.nameEmpty")}</Text>
-        </If>
+        {/* The line is always there, so the dialog stays where it is when a reason comes or goes. */}
+        <View class="h-4" testID="rename-problem">
+          <Text class="text-[11.5px] leading-4 text-destructive">{refused() ? tx(name().trim() === "" ? "library.nameEmpty" : "library.nameTaken") : ""}</Text>
+        </View>
       </Dialog>
     </View>
   );

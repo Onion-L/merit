@@ -67,6 +67,7 @@ export const en: Record<MessageKey, string> = {
   "library.nameLabel": "Name",
   "library.namePlaceholder": "Resume name",
   "library.nameEmpty": "Enter a name.",
+  "library.nameTaken": "Another resume already has this name.",
   "library.lastEdited": "Edited %{time}",
   "library.copySuffix": "copy",
   "library.listHeader.name": "Name",
