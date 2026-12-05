@@ -5,3 +5,4 @@ docs/*
 !docs/LESSON.md
 !docs/DECISION.md
 .DS_Store
+.workflow/
