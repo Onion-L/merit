@@ -18,20 +18,33 @@ const UNDO_LIMIT = 100;
 /** Where saving stands: `dirty` is changes kept in memory, waiting for the user to save them. */
 export type SaveState = "saved" | "dirty" | "pending" | "saving" | "error";
 
-const resumes = signal<Resume[]>([]);
-const loaded = signal(false);
-const saveState = signal<SaveState>("saved");
-const unsaved = signal<string[]>([]);
-const historyState = signal<{ id: string | null; canUndo: boolean; canRedo: boolean }>({ id: null, canUndo: false, canRedo: false });
+/** Whether a resume can step back or forward through its changes. */
+export interface ResumeHistory {
+  canUndo: boolean;
+  canRedo: boolean;
+}
 
-interface History {
+interface Steps {
   past: Resume[];
   future: Resume[];
   /** The field changed last, to group a run of keystrokes into one step. */
   key: string | null;
   at: number;
 }
-const histories = new Map<string, History>();
+
+const resumes = signal<Resume[]>([]);
+const loaded = signal(false);
+const saveState = signal<SaveState>("saved");
+const unsaved = signal<string[]>([]);
+/** Changes when any resume's steps do, so that a reader of one resume's is told: the steps themselves are kept out of signals. */
+const historyVersion = signal(0);
+
+/** Each resume's steps back and forward, by id, for as long as it is open. */
+const histories = new Map<string, Steps>();
+/** The resumes with changes not written yet, each stamped with the change that last touched it: a write that began before does not clear it. */
+const waiting = new Map<string, number>();
+/** Counts the changes made in memory, to stamp each with its own. */
+let changes = 0;
 
 let saveTimer: number | undefined;
 let writes: Promise<unknown> = Promise.resolve();
@@ -44,31 +57,59 @@ export const libraryLoaded = () => loaded();
 export const librarySaveState = () => saveState();
 /** The resumes with changes not written yet (tracked where it is read). */
 export const unsavedResumes = () => unsaved();
-/** Whether the resume shown can step back or forward, for the header's buttons. */
-export const historyOf = () => historyState();
+/** Whether the resume `id` can step back or forward through its changes (tracked where it is read). */
+export const historyOf = (id: string): ResumeHistory => {
+  void historyVersion();
+  const steps = histories.get(id);
+  return { canUndo: (steps?.past.length ?? 0) > 0, canRedo: (steps?.future.length ?? 0) > 0 };
+};
 
+/** Whether `id` is a resume the user has. */
 export function findResume(id: string): Resume | undefined {
   return resumes().find((resume) => resume.id === id);
 }
 
-/** Reads the library from the device. A device with none starts with the sample. */
+/** A name no other resume has: `base`, then `base 2`, `base 3`, ... */
+export function uniqueName(base: string): string {
+  const names = new Set(resumes().map((resume) => resume.name));
+  if (!names.has(base)) return base;
+  for (let n = 2; ; n++) {
+    if (!names.has(`${base} ${n}`)) return `${base} ${n}`;
+  }
+}
+
+/**
+ * Reads the library from the device. A device with none starts with the
+ * sample; a library the user emptied is a library, and stays empty.
+ */
 export async function loadLibrary(): Promise<void> {
   let saved: Resume[] = [];
+  // Whether what the device has is a library to show as it is.
+  let kept = false;
   const raw = await Storage.getItem(KEY).catch(() => null);
   if (raw !== null) {
     try {
       const parsed: unknown = JSON.parse(raw);
-      const list = Array.isArray(parsed) ? parsed : Array.isArray((parsed as { resumes?: unknown })?.resumes) ? (parsed as { resumes: unknown[] }).resumes : [];
-      saved = list.map(coerceResume).filter((resume): resume is Resume => resume !== null);
+      const list = Array.isArray(parsed) ? parsed : Array.isArray((parsed as { resumes?: unknown })?.resumes) ? (parsed as { resumes: unknown[] }).resumes : null;
+      const ids = new Set<string>();
+      for (const resume of (list ?? []).map(coerceResume)) {
+        if (!resume) continue;
+        // Two resumes written with one id are two: the second takes an id of its own.
+        if (ids.has(resume.id)) resume.id = uid();
+        ids.add(resume.id);
+        saved.push(resume);
+      }
+      kept = list !== null && (saved.length > 0 || list.length === 0);
+      if (list && !kept) await Storage.setItem(`${KEY}.damaged`, raw).catch(() => undefined);
     } catch {
       // Damaged beyond reading: keep what was there under another name and start over, rather than write over it.
       await Storage.setItem(`${KEY}.damaged`, raw).catch(() => undefined);
     }
   }
-  resumes.set(saved.length > 0 ? saved : [createSampleResume()]);
+  resumes.set(kept ? saved : [createSampleResume()]);
   loaded.set(true);
   // A library that starts with the sample is written at once too, so what the app shows is what it has.
-  if (saved.length === 0) scheduleSave();
+  if (!kept) scheduleSave();
 }
 
 function scheduleSave() {
@@ -82,14 +123,17 @@ export async function saveNow(): Promise<boolean> {
   if (saveTimer !== undefined) clearTimeout(saveTimer);
   saveTimer = undefined;
   saveState.set("saving");
+  const writing = new Map(waiting);
   const snapshot = JSON.stringify({ version: 1, resumes: resumes() });
   // Each write waits for the one before, so an older state never lands after a newer one.
   const write = writes.then(() => Storage.setItem(KEY, snapshot));
   writes = write.catch(() => undefined);
   try {
     await write;
-    unsaved.set([]);
-    saveState.set("saved");
+    for (const [id, at] of writing) if (waiting.get(id) === at) waiting.delete(id);
+    unsaved.set([...waiting.keys()]);
+    // Another write is on its way, or a change is waiting for the user to save it: this one did not save everything.
+    saveState.set(saveTimer !== undefined ? "pending" : waiting.size > 0 ? "dirty" : "saved");
     return true;
   } catch {
     // What was last saved is still there; say so and try again at the next change or on leaving.
@@ -98,25 +142,25 @@ export async function saveNow(): Promise<boolean> {
   }
 }
 
-function announceHistory(id: string | null) {
-  const history = id ? histories.get(id) : undefined;
-  historyState.set({ id, canUndo: (history?.past.length ?? 0) > 0, canRedo: (history?.future.length ?? 0) > 0 });
+/** Says that a resume's steps changed, to whoever reads them. */
+function stepsChanged(): void {
+  historyVersion.set(historyVersion() + 1);
 }
 
 /** Notes what a resume was before a change, for undo. */
 function remember(previous: Resume, key: string | undefined) {
-  const history = histories.get(previous.id) ?? { past: [], future: [], key: null, at: 0 };
+  const steps = histories.get(previous.id) ?? { past: [], future: [], key: null, at: 0 };
   const now = Date.now();
-  const sameRun = key !== undefined && history.key === key && now - history.at < UNDO_GROUP_MS && history.past.length > 0;
+  const sameRun = key !== undefined && steps.key === key && now - steps.at < UNDO_GROUP_MS && steps.past.length > 0;
   if (!sameRun) {
-    history.past.push(previous);
-    if (history.past.length > UNDO_LIMIT) history.past.shift();
-    history.future = [];
+    steps.past.push(previous);
+    if (steps.past.length > UNDO_LIMIT) steps.past.shift();
+    steps.future = [];
   }
-  history.key = key ?? null;
-  history.at = now;
-  histories.set(previous.id, history);
-  announceHistory(previous.id);
+  steps.key = key ?? null;
+  steps.at = now;
+  histories.set(previous.id, steps);
+  stepsChanged();
 }
 
 /**
@@ -125,14 +169,16 @@ function remember(previous: Resume, key: string | undefined) {
  */
 function replace(next: Resume[], by: string | null = null) {
   resumes.set(next);
+  changes++;
   if (by === null || autoSaveChoice()) {
     scheduleSave();
   } else {
     // Kept in memory until the user saves: the resume's tab says so.
+    waiting.set(by, changes);
+    unsaved.set([...waiting.keys()]);
     saveState.set("dirty");
-    if (!unsaved().includes(by)) unsaved.set([...unsaved(), by]);
   }
-  announceHistory(by);
+  stepsChanged();
 }
 
 /** Adds a resume to the library. */
@@ -140,18 +186,21 @@ export function addResume(resume: Resume): void {
   replace([resume, ...resumes().filter((other) => other.id !== resume.id)]);
 }
 
-/** Removes a resume and gives it back, for the message that can undo it. */
+/** Removes a resume and gives it back, for the message that can undo it. Its place in the list is where it was. */
 export function removeResume(id: string): Resume | null {
   const removed = findResume(id);
   if (!removed) return null;
   histories.delete(id);
+  waiting.delete(id);
   replace(resumes().filter((resume) => resume.id !== id));
   return removed;
 }
 
-/** Puts a removed resume back where the list had it. */
-export function restoreResume(resume: Resume): void {
-  replace([resume, ...resumes().filter((other) => other.id !== resume.id)]);
+/** Puts a removed resume back in the list, at `at`, where the list had it. */
+export function restoreResume(resume: Resume, at = 0): void {
+  const others = resumes().filter((other) => other.id !== resume.id);
+  const index = Math.min(Math.max(at, 0), others.length);
+  replace([...others.slice(0, index), resume, ...others.slice(index)]);
 }
 
 /** Gives a resume its new name, trimmed, if that changed anything. */
@@ -163,14 +212,14 @@ export function renameResume(id: string, name: string): boolean {
   return true;
 }
 
-/** A copy of a resume with a history of its own: independent of the original from the first change. */
+/** A copy of a resume with a history of its own: independent of the original from the first change, and named apart from it. */
 export function duplicateResume(id: string, now = Date.now()): Resume | null {
   const source = findResume(id);
   if (!source) return null;
   const copy: Resume = {
     ...structuredCloneSafe(source),
     id: uid(),
-    name: `${source.name} (${tx("library.copySuffix")})`,
+    name: uniqueName(`${source.name} (${tx("library.copySuffix")})`),
     createdAt: now,
     updatedAt: now,
   };
@@ -201,30 +250,30 @@ export function updateResume(id: string, change: (resume: Resume) => Resume, opt
 
 /** Steps a resume back to how it was before its last change. */
 export function undo(id: string): boolean {
-  const history = histories.get(id);
+  const steps = histories.get(id);
   const current = findResume(id);
-  const previous = history?.past.pop();
-  if (!history || !current || !previous) {
-    announceHistory(id);
+  const previous = steps?.past.pop();
+  if (!steps || !current || !previous) {
+    stepsChanged();
     return false;
   }
-  history.future.push(current);
-  history.key = null;
+  steps.future.push(current);
+  steps.key = null;
   replace(resumes().map((resume) => (resume.id === id ? { ...previous, updatedAt: Date.now() } : resume)), id);
   return true;
 }
 
 /** Steps a resume forward again after a step back. */
 export function redo(id: string): boolean {
-  const history = histories.get(id);
+  const steps = histories.get(id);
   const current = findResume(id);
-  const next = history?.future.pop();
-  if (!history || !current || !next) {
-    announceHistory(id);
+  const next = steps?.future.pop();
+  if (!steps || !current || !next) {
+    stepsChanged();
     return false;
   }
-  history.past.push(current);
-  history.key = null;
+  steps.past.push(current);
+  steps.key = null;
   replace(resumes().map((resume) => (resume.id === id ? { ...next, updatedAt: Date.now() } : resume)), id);
   return true;
 }
@@ -232,5 +281,5 @@ export function redo(id: string): boolean {
 /** Forgets the changes of a resume no longer open. */
 export function forgetHistory(id: string): void {
   histories.delete(id);
-  announceHistory(null);
+  stepsChanged();
 }

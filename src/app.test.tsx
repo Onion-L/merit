@@ -326,6 +326,14 @@ test("the language changes at once, and stays changed", async () => {
   expect(app.storage()["merit.settings.v1"]).toBe(JSON.stringify({ language: "en", appearance: "system", autoSave: true }));
 });
 
+test("a library emptied by the user does not start with the sample again", async () => {
+  const app = await start({ "merit.library.v1": JSON.stringify({ version: 1, resumes: [] }) });
+  expect(app.shows("id:library-empty")).toBe(true);
+  expect(app.texts()).not.toContain("Sam Taylor — Resume");
+  await app.wait(500);
+  expect(saved(app)).toEqual([]);
+});
+
 test("what was written is there again when the app opens next", async () => {
   const first = await start();
   await first.press("text:Sam Taylor — Resume");

@@ -41,12 +41,16 @@ Every résumé the user has, the saving of changes to them, and the step back an
 - **`coalesceKey` names the field being changed.** Changes to the same key made within 900 ms are one step to undo; a change without a key is always its own step. Pass it for typing; leave it out for a button's action.
 - **`touch: false`** marks a change that is not an edit: it does not move `updatedAt`.
 - **A change is written as it is made, or kept until the user saves** (the auto-save setting, off by default). With auto-save on, `updateResume` schedules a write 350 ms after the last change; with it off, the change stays in memory, `SaveState` is `"dirty"`, and the resume's id goes into `unsavedResumes()`, which its tab's dot and the status line read. `saveNow()` writes it, and clears them; ⌘S and leaving the app call it.
+- **A write clears only what it took.** Each change kept in memory is stamped with its number; a write remembers the stamps it began with and clears those and no others. A change made while a write is on its way stays `"dirty"` after it (or `"pending"`, with auto-save on, until the next write), and is never said to be saved by the one that began before it. A resume is taken off the unsaved list when it is removed.
 - **A change to the library itself is written at once**, auto-save or not: a resume added, renamed, duplicated, removed or restored has no save key of its own to wait for.
 - **Writes are serialized.** Each waits for the one before it, so an older state never lands after a newer one. `saveNow()` runs before the app leaves, however it leaves.
 - **A failed save keeps what was last saved** and says so (`SaveState` is `"error"`), with a way to retry. It never writes a half state over the user's data.
 - **A library that cannot be read is kept, as `merit.library.v1.damaged`**, before the app starts a new one.
-- **A device with no library starts with the sample**, and writes it at once: what the app shows is what it has.
+- **A device with no library starts with the sample**, and writes it at once: what the app shows is what it has. A library the user emptied (`resumes: []`) is a library, and stays empty (L22). Two resumes saved with one id are two when they are read: the second takes an id of its own.
+- **A name is unique in the library**: `uniqueName(base)` gives `base`, then `base 2`, `base 3` and so on. A copy is named apart from its source by it (`X (copy)`, then `X (copy) 2`); what a user types as a new name is checked against the others by the library screen (`screens.md`).
+- **A removal remembers where the résumé stood**: `restoreResume(resume, at)` puts it back in that place, or first when given none.
 - **Undo history is per résumé and lives in memory** (at most 100 steps). It is not saved across restarts, and it goes when the résumé goes: a deletion taken back restores the résumé without its history (`forgetHistory`).
+- **`historyOf(id)` says whether one résumé can step back or forward** (tracked where it is read). The histories are kept out of signals; a version signal changes when any of them does, so that the header, which asks for the résumé in front, is told. Nothing announces "the last résumé changed": that said what another résumé could do.
 - **Deep copies go through JSON** (`structuredCloneSafe`): `structuredClone` is not declared for this runtime.
 
 ## The session store (`src/store/session.ts`)
@@ -79,6 +83,8 @@ What the user chose for the app itself, the language of its words and its appear
 - Two unrelated fields share a `coalesceKey`: they undo together.
 - A new stored field is added without `coerceResume` knowing how to read its absence.
 - A résumé is removed from the library without `closeResume`: the shell hides the tab (it checks `findResume`), but the session keeps the id until the next start.
+- A write clears the unsaved list whole: a change made while it was on its way is shown as saved and is not on the device.
+- Something asks `historyOf` without the id of the résumé in front, or keeps a copy of its answer: the buttons say what another résumé can do.
 - The active tab is set directly: it is not persisted.
 - A new setting is added without all three: read in `loadSettings`, applied in `apply`, written in `persist`.
 - A screen reads `appearance()` to decide on dark colors: it is wrong whenever the user chose to follow the system.
@@ -91,6 +97,8 @@ What the user chose for the app itself, the language of its words and its appear
 - A `DataProblem` kind is added, removed or renamed.
 - `SAVE_DELAY`, `UNDO_GROUP_MS` or `UNDO_LIMIT` change, or stop meaning what their names say.
 - The stored shape changes: the key's version is bumped and the reader is taught the old shape, in the same change.
+- What starts a library changes: no library at all, an emptied one, one in which nothing can be read.
+- The store is tested in `src/store/library.test.ts`, which has `Storage` as a plain test does: what only a screen can show is tested in `src/app.test.tsx`.
 - A new function changes résumés: it goes through `updateResume`, and it is named here.
 - What a tab is changes, or the session comes to hold more than the open ids and the active one.
 - A setting is added, or the way a choice is represented changes.

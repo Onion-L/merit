@@ -7,7 +7,7 @@ Read the document of a module before changing its code.
 ## Documents
 
 - **`conventions.md`** — the rules no single module owns: style, imports, state, tests and scope. Read when adding a file or a dependency, or when wondering where something belongs.
-- **`resume.md`** — the résumé and its state: the model, the rules of its shape, the backup file, the sample, the library of résumés with its saving and undo, the open tabs, and the settings. Read before changing a module of the résumé, a field, a style setting, a template, anything that is stored, a way a résumé changes, a tab's behavior, or a setting.
+- **`resume.md`** — the résumé and its state: the model, the rules of its shape, the backup file, the sample, the library of résumés with its saving, its names and its undo, the open tabs, and the settings. Read before changing a module of the résumé, a field, a style setting, a template, anything that is stored, a way a résumé changes, what starts a library, a tab's behavior, or a setting.
 - **`layout.md`** — the typesetting engine: measuring, line breaking, page cuts, the templates, and a page drawn. Read before changing anything under `src/layout/`, or adding a template.
 - **`platform.md`** — the edge of the app: the PDF writer, import, export and delivery, and the web host. Read before changing anything under `src/platform/` or `web/host.js`, or the `capabilities` in `nsh.json`.
 - **`ui.md`** — the interface: the component kit over `nsh/base`, the design it is styled from, and the app's words in two languages. Read before adding a component, an action, an icon, a shortcut, a color, a text style, a transition, a user-facing string, or anything that depends on the window's size.

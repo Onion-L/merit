@@ -22,6 +22,7 @@ There is no linter and no formatter here (no `package.json` to configure one), s
 
 - A test sits beside the code it tests, as `*.test.ts` or `*.test.tsx`, and its name is a sentence stating the behavior.
 - Changed behavior comes with a test that fails without it.
+- **A test goes to the lowest layer that can show the behavior.** The domain, the platform's readers and the store are tested on their own (`Storage` answers in a plain test, as it does in an app); `src/app.test.tsx` is for what only a screen can show.
 - **A test writes a field's whole value, lets the field go before it presses the header, and closes a dialog with as many Escapes as it takes**: `write`, `leaveField` and `escapeCloses` in `src/app.test.tsx`. On a real host `app.type` writes where the caret is, at the start of a field the test focused, and the macOS host in the background drops a press on the header while a field has the focus (L25, L26). The app's tests are kept passing on the headless run and on both real hosts (`nsh test --target macos`, `--target web`): a test that passes headless has not run on a real host.
 
 ## Scope

@@ -25,6 +25,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 - L17 · An import test waits forever on a real host
 - L18 · React habits in NSH
 - L19 · The header's actions went off the window when many tabs were open
+- L22 · The sample came back after the last résumé was deleted
 - L25 · Text typed by a test went in at the start of a field on a real host
 - L26 · On the macOS host in the background, a press on the header did nothing while a field had the focus
 
@@ -196,6 +197,14 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Cause**: the list of tabs was sized to its content and gave up nothing. In NSH a flex item keeps its size unless its class says `shrink`: `min-w-0` alone does not make it give up anything, where a browser's items shrink by default. The container it replaced had `flex-1`, which shrinks. Measured headless: the same list was 1405 points wide with `min-w-0` alone and 1289 with `shrink`.
 - **Fix**: the list is `min-w-0 shrink` with `overflow-hidden`, so it gives up its width to the actions and cuts only past its tabs' narrowest. A tab that can close is `shrink` too, with a floor of 96 points. `src/app.test.tsx` lays seven tabs out at both widths of the window.
 - **Recognize it by**: a row whose content can outgrow the window. A container with neither `shrink` nor `flex-1` overflows beside its siblings, where the same classes in a browser would shrink. Open more of them than fit before calling a row done.
+
+### L22 · The sample came back after the last résumé was deleted
+
+- **Where**: `src/store/library.ts` (fixed 2026-12-05).
+- **Symptom**: a user who deleted every résumé, and was shown the empty library, found the sample in it again at the next start.
+- **Cause**: the store could not tell a library that was empty from no library at all. Both came to "no résumé could be read", and that started the sample.
+- **Fix**: the library is kept as the device has it when the stored value is a list, an empty one included. Only no value, or one in which nothing can be read, starts the sample.
+- **Recognize it by**: a default applied to "nothing came back", where "the user made it empty" is a state of its own. A screen that draws an empty state (`library-empty`) is a state the store has to keep.
 
 ### L25 · Text typed by a test went in at the start of a field on a real host
 

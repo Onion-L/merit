@@ -62,7 +62,7 @@ export function AppHeader() {
   ];
   const active = () => activeResumeId() ?? LIBRARY;
   const resume = () => findResume(activeResumeId() ?? "");
-  const history = historyOf;
+  const history = () => historyOf(activeResumeId() ?? "");
 
   return (
     <View class="bg-background" testID="app-header">
