@@ -9,6 +9,10 @@ export interface BlockRef {
   field?: string;
 }
 
+/** Whether two blocks name the same record, a section not being its records: `a` is `b`, or the field of it that `a` names. */
+export const sameBlock = (a: BlockRef | null | undefined, b: BlockRef): boolean =>
+  !!a && a.module === b.module && a.entryId === b.entryId && (a.field === undefined || a.field === b.field);
+
 /** Type as it is set on the page. */
 export interface Face {
   family: string;
@@ -118,12 +122,14 @@ const screenPaper = {
   faint: "#7A7A76",
 } as const;
 
-const channel = (value: number) => {
-  const c = value / 255;
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-};
-
-const luminance = (red: number, green: number, blue: number) => 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
+/** How light a color is to the eye, from 0 (black) to 1 (white). */
+export function luminance(red: number, green: number, blue: number): number {
+  const channel = (value: number) => {
+    const c = value / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
+}
 
 const SCREEN_BG = luminance(0x24, 0x24, 0x24);
 

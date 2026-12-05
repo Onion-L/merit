@@ -2,10 +2,10 @@
 // way, into one column or two, and each column is cut into A4 pages. The page
 // the preview shows and the page the PNG export draws both come from here,
 // which is what keeps them the same.
-import { dateStyleOf, fontFamily, formatMonth, isEntryEmpty, isModuleEmpty, isUrl } from "../domain/resume";
+import { dateStyleOf, fontFamily, formatMonth, isEntryEmpty, isModuleEmpty, isProficiency, isUrl, listModules, toUrl } from "../domain/resume";
 import type { ListModule, ModuleKey, Resume } from "../domain/resume";
 import { moduleTitleIn, txIn } from "../i18n";
-import { A4, paper } from "./document";
+import { A4, luminance, paper } from "./document";
 import type { BlockRef, Document, Item, Page, PlacedBlock } from "./document";
 import { Flow, Group } from "./flow";
 import type { Cluster, Run } from "./flow";
@@ -24,8 +24,6 @@ export interface LaidOut {
 
 export const blockKey = (ref: BlockRef) => `${ref.module}/${ref.entryId ?? ""}`;
 
-const LEVELS = ["native", "fluent", "professional", "conversational", "basic"] as const;
-
 /** An accent a reader can make out on white: darkened until it stands out from the paper enough. */
 export function readableAccent(accent: string): string {
   const match = /^#([0-9a-f]{6})$/i.exec(accent);
@@ -34,13 +32,6 @@ export function readableAccent(accent: string): string {
   let r = parseInt(hex.slice(0, 2), 16);
   let g = parseInt(hex.slice(2, 4), 16);
   let b = parseInt(hex.slice(4, 6), 16);
-  const luminance = (red: number, green: number, blue: number) => {
-    const channel = (value: number) => {
-      const c = value / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    };
-    return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
-  };
   let steps = 0;
   while (steps < 14 && 1.05 / (luminance(r, g, b) + 0.05) < 4.6) {
     r = Math.round(r * 0.86);
@@ -264,16 +255,14 @@ class Kit {
     return from && to ? `${from} – ${to}` : from || to;
   }
 
-  /** A level the app knows, in the resume's language; any other as it was written. */
+  /** A level the app has a word for, in the resume's language; any other as it was written. */
   level(level: string): string {
-    const known = LEVELS.find((id) => id === level);
-    return known ? txIn(this.language, `proficiency.${known}`) : level;
+    return isProficiency(level) ? txIn(this.language, `proficiency.${level}`) : level;
   }
 
-  /** The address a link opens, for a website written with or without its scheme. */
+  /** The address a link opens, for a website written with or without its scheme; none for what is not one. */
   address(text: string): string | undefined {
-    const value = text.trim();
-    return isUrl(value) ? (/^https?:\/\//.test(value) ? value : `https://${value}`) : undefined;
+    return isUrl(text.trim()) ? toUrl(text) : undefined;
   }
 
   /** The name of a section, in the resume's language. */
@@ -380,14 +369,9 @@ function summary(flow: Flow, kit: Kit, look: Look, top: number): void {
   const ref: BlockRef = { module: "summary" };
   const align = look.centered ? "center" : "left";
   heading(flow, kit, kit.sectionName("summary"), ref, look, top);
+  const paragraphs = kit.resume.summary.split("\n").filter((paragraph) => paragraph.trim());
   flow.group({ ref, top: 6, breakable: true }, (group) => {
-    kit.resume.summary
-      .split("\n")
-      .filter((paragraph) => paragraph.trim())
-      .forEach((paragraph, index, all) => {
-        void all;
-        group.para([kit.run(paragraph)], { ref, top: index === 0 ? 0 : 4, align });
-      });
+    paragraphs.forEach((paragraph, index) => group.para([kit.run(paragraph)], { ref, top: index === 0 ? 0 : 4, align }));
   });
 }
 
@@ -516,7 +500,7 @@ function certificateSection(flow: Flow, kit: Kit, look: Look, open: Open, entryG
   flow.group({ ref: { module: "certificates" }, top: 7, breakable: true }, (group) => {
     entries.forEach((entry, index) => {
       const own: BlockRef = { module: "certificates", entryId: entry.id };
-      const when = isMonth(entry.date) ? kit.date(entry.date) : entry.date.trim();
+      const when = kit.date(entry.date);
       group.gap(index === 0 ? 0 : entryGap);
       titled(group, kit, entry.name, entry.issuer, when, own, { orgWeight: look.orgWeight, roleItalic: false }, { detailColor: paper.muted });
     });
@@ -531,10 +515,6 @@ function sections(flow: Flow, kit: Kit, look: Look, open: Open): void {
   skillSection(flow, kit, look, open);
   certificateSection(flow, kit, look, open, look.entryGap);
   languageSection(flow, kit, look, open);
-}
-
-function isMonth(text: string): boolean {
-  return /^\d{4}-\d{2}$/.test(text);
 }
 
 /** The resume in one column. */
@@ -606,7 +586,7 @@ function twoColumns(kit: Kit, margin: number, width: number): Item[][] {
     "certificates",
     resume.certificates.filter((entry) => !isEntryEmpty("certificates", entry)),
     (entry) => {
-      return [entry.issuer.trim(), isMonth(entry.date) ? kit.date(entry.date) : entry.date.trim()].filter(Boolean).join(" · ");
+      return [entry.issuer.trim(), kit.date(entry.date)].filter(Boolean).join(" · ");
     },
   );
 
@@ -686,7 +666,7 @@ export function layoutResume(resume: Resume, measurer: Measurer): LaidOut {
 /** What a record is called in the outline: its company, school or name. */
 export function entryTitle(resume: Resume, ref: BlockRef): string | undefined {
   if (ref.entryId === undefined) return undefined;
-  for (const module of ["work", "education", "projects", "skills", "certificates", "languages"] as const) {
+  for (const module of listModules) {
     const entry = (resume[module] as { id: string; company?: string; school?: string; name?: string }[]).find((candidate) => candidate.id === ref.entryId);
     if (entry) return entry.company || entry.school || entry.name || "";
   }

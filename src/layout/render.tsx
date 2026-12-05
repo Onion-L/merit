@@ -1,9 +1,8 @@
 // A page of a resume on screen, drawn from what the layout placed on it. The
 // PNG export paints the same items, so the two do not drift apart.
 import { Image, Text, View, openUrl } from "nsh";
-import type { JSX } from "nsh";
 import type { BlockRef, FillItem, ImageItem, Item, Page, PlacedBlock, RuleItem, TextItem } from "./document";
-import { paper as printPaper, screenColor } from "./document";
+import { paper as printPaper, sameBlock, screenColor } from "./document";
 
 export interface SheetProps {
   page: Page;
@@ -23,9 +22,6 @@ export interface SheetProps {
   dark?: boolean;
   testID?: string;
 }
-
-const sameBlock = (a: BlockRef | null | undefined, b: BlockRef) =>
-  !!a && a.module === b.module && a.entryId === b.entryId && (a.field === undefined || a.field === b.field);
 
 /** A filled rectangle: a rule or a band. */
 function Shape(props: { item: () => FillItem | RuleItem; dark: boolean }) {

@@ -30,7 +30,9 @@ The `Measurer` (one shared instance, `measurer`), `fontVersion`, `settleFonts` a
 - **A line never starts with a closing mark or ends with an opening one** (`NO_START`, `NO_END`: CJK punctuation, quotes, brackets, dashes).
 - **A line is as tall as its tallest text**: the column's line height for the body's size, scaled once for a paragraph's own size (L3).
 - **Content is gathered into clusters**, and a cluster says two things: `keepWithNext` (a title needs what it titles on the same page) and `breakable` (a list or a long paragraph may be cut between its lines).
-- **A page cut follows `paginate`.** A cluster that does not fit moves whole to the next page unless it is breakable. A title takes the first lines of what it titles with it, following the `keepWithNext` chain. A cut never leaves one line alone at either edge (`KEPT` is 2). A cluster's `top` is dropped when the cluster starts a page.
+- **A page cut follows `paginate`.** A cluster that does not fit moves whole to the next page unless it is breakable. A title takes the first lines of what it titles with it, following the `keepWithNext` chain, and goes on gathering lines until `KEPT` stand under it: a one-line record (a school and its degree) does not leave it at the foot of a page. A cut never leaves one line alone at either edge (`KEPT` is 2). A cluster's `top` is dropped when the cluster starts a page.
+- **What a cut leaves for the next page starts that page where the cluster started the one before.** The rest of a cut cluster is measured from its own first line (`from` in `paginate`), never from the cluster's top: a list cut at a page's foot goes on at the next page's margin, and none of it falls off the page (L20).
+- **A mark that runs down a record's lines is cut with them.** The timeline's rail (`railed`) is one rule beside the whole record; at a cut each side keeps its own length of it, and the dot at the record's head goes with its line.
 - **Lists of single lines (skills, languages, certificates) are one cluster**, so a heading is never left with one line at a page's edge.
 
 ## Templates and pages (`compose.ts`)
@@ -50,6 +52,7 @@ It touches, in one change: `TemplateId` and `templateIds` in `src/domain/resume.
 `Sheet` draws a page on screen; `paintPage` and `pageToPng` paint it for the PNG export; `laidOut` is the hook the screens use.
 
 - **Both draw the `Document`'s items as they are placed**: a text at its `x`, `y`, `width` and `height`; a rule or a fill with its `radius`; an image clipped to its corners. Neither moves anything. The PDF writer (`platform.md`) is the third that draws them.
+- **`sameBlock` and `luminance` live in `document.ts`**, beside `BlockRef` and the paper's colors: the one way two blocks are compared, and the one way a color's lightness is measured, for the page's accent and for the dark remap.
 - **Items are read through accessors, never once in a component's body.** `Shape`, `Writing` and `Portrait` take `() => item` and read it in their JSX. A page that read its items once never changed after an edit (L1).
 - **Dark paper is a remap at draw time.** `Sheet` takes `dark` and passes each color through `screenColor`. The items keep the print's colors, and so do the PNG and the PDF (D4).
 - **A block can be pressed** (`onBlock(ref)`) and the one being edited is tinted (`lit`). Linked text opens through `openUrl`.
@@ -66,11 +69,13 @@ It touches, in one change: `TemplateId` and `templateIds` in `src/domain/resume.
 - A new item kind is added to `Item` and drawn by one painter only.
 - A color is remapped in `paint.ts`: the PNG export turns dark.
 - Something positions a page's content with logic of its own instead of the items' coordinates: the preview and the exports drift apart.
+- A cut is measured from the cluster's top: the rest of a record goes on lower down the next page, and then off it.
+- A new mark is added to a breakable cluster without saying which line it belongs to: a dot that is not within a line's span, or a rule that runs past the lines under it, is cut from them.
 
 ## When to update
 
 - The probe text, the waiting timeout or what the `Measurer` remembers changes.
-- The token rules, the number of kept lines, or what a cluster can declare changes.
+- The token rules, the number of kept lines, what a title gathers under it, or what a cluster can declare changes.
 - A block type gains or loses the right to be cut.
 - A template is added, removed or restyled; the contrast rule or the block keys change.
 - `Item` gains a kind or a field; the dark remap changes; a sheet gains a way to be interacted with.

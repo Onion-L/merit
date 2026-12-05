@@ -25,6 +25,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 - L17 · An import test waits forever on a real host
 - L18 · React habits in NSH
 - L19 · The header's actions went off the window when many tabs were open
+- L20 · A list cut at a page's edge went on lower down the next page, and then off it
 - L22 · The sample came back after the last résumé was deleted
 - L25 · Text typed by a test went in at the start of a field on a real host
 - L26 · On the macOS host in the background, a press on the header did nothing while a field had the focus
@@ -197,6 +198,14 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Cause**: the list of tabs was sized to its content and gave up nothing. In NSH a flex item keeps its size unless its class says `shrink`: `min-w-0` alone does not make it give up anything, where a browser's items shrink by default. The container it replaced had `flex-1`, which shrinks. Measured headless: the same list was 1405 points wide with `min-w-0` alone and 1289 with `shrink`.
 - **Fix**: the list is `min-w-0 shrink` with `overflow-hidden`, so it gives up its width to the actions and cuts only past its tabs' narrowest. A tab that can close is `shrink` too, with a floor of 96 points. `src/app.test.tsx` lays seven tabs out at both widths of the window.
 - **Recognize it by**: a row whose content can outgrow the window. A container with neither `shrink` nor `flex-1` overflows beside its siblings, where the same classes in a browser would shrink. Open more of them than fit before calling a row done.
+
+### L20 · A list cut at a page's edge went on lower down the next page, and then off it
+
+- **Where**: `src/layout/paginate.ts` (fixed 2026-12-05).
+- **Symptom**: a résumé with ninety skills had the second page's lines starting a third of the way down, and the third page's below the paper, where nothing shows them. A record that straddled a page break began the next page lower than the margin, by the height of what had stayed behind.
+- **Cause**: `place(items, top, from)` took a `from` to measure the rest of a cut cluster from, and every call passed 0. The rest kept the coordinates of the whole cluster, and asked for the room of the lines left on the page before as well as its own.
+- **Fix**: the rest is measured from its own first line: `from` is the top of the first row left, and each further cut starts from the next one.
+- **Recognize it by**: a page after a cut that starts lower than its margin, or holds less than the page before it. A parameter that every caller fills with the same constant. The tests checked that nothing overlapped or overflowed; they now check where each page starts (`src/layout/compose.test.ts`).
 
 ### L22 · The sample came back after the last résumé was deleted
 

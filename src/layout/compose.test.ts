@@ -1,10 +1,10 @@
 import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
-import { createResume, templateIds } from "../domain/resume";
+import { templateIds } from "../domain/resume";
 import type { Resume, TemplateId } from "../domain/resume";
-import { A4, paper, screenColor } from "./document";
-import type { Item } from "./document";
 import { itemOverflows } from "./document";
+import type { Item } from "./document";
+import { A4, paper, screenColor } from "./document";
 import { layoutResume, readableAccent } from "./compose";
 import { wrap } from "./flow";
 import { Measurer } from "./measure";
@@ -31,7 +31,6 @@ const words = (items: Item[]) => {
     .replace(/\s+/g, " ");
 };
 const templates: TemplateId[] = [...templateIds];
-
 
 /** A resume with more in it than one page holds. */
 function longResume(): Resume {
@@ -128,6 +127,11 @@ test("a resume longer than a page is cut between its lines, never through a reco
       expect(pageLines.length).toBeGreaterThan(2);
       // every line is within the margins
       for (const item of page.items) expect(itemOverflows(item, document, resume.style.margin)).toBe(false);
+      // A page after a cut starts at its top margin: the lines a record left on the page before are not room. (A rail may start above it.)
+      if (index > 0) {
+        const start = Math.min(...page.items.filter((item) => !(item.kind === "rule" && item.width === 1)).map((item) => item.y));
+        expect(Math.abs(start - resume.style.margin)).toBeLessThan(0.01);
+      }
       // no line lies over another
       const flat = pageLines.flat();
       for (const a of flat) for (const b of flat) if (a !== b) expect(overlap(a, b)).toBe(false);
@@ -173,6 +177,69 @@ test("every record keeps at least two lines on each page it reaches", () => {
   }
   expect(cut).toBeGreaterThan(0);
   expect(alone).toEqual([]);
+});
+
+test("a list longer than a page continues from the top of each page, and none of it falls off the page", () => {
+  const resume: Resume = { ...createSampleResume(), work: [], education: [], certificates: [], languages: [], skills: Array.from({ length: 90 }, (_, index) => ({ id: `skill-${index}`, name: `Skill number ${index + 1}`, level: "" })) };
+  const { document } = layoutResume(resume, measurer);
+  const margin = resume.style.margin;
+  const bottom = document.height - margin;
+  expect(document.pages.length).toBeGreaterThan(2);
+  for (const [index, page] of document.pages.entries()) {
+    const pageLines = lines(page.items);
+    const first = pageLines[0][0];
+    const last = pageLines.at(-1)!.at(-1)!;
+    // Each page's list begins at the top margin, and a page with more to come ends within one line of the bottom one.
+    const line = resume.style.fontSize * resume.style.lineHeight;
+    expect(`${index}: ${Math.round(first.y)}`).toBe(`${index}: ${margin}`);
+    expect(last.y + last.height).toBeLessThanOrEqual(bottom + 0.01);
+    if (index < document.pages.length - 1) expect(bottom - last.y - last.height < line + 1 ? "full" : `page ${index + 1} is left open ${bottom - last.y - last.height} points above its margin`).toBe("full");
+  }
+  const said = document.pages.map((page) => words(page.items)).join(" ");
+  for (let skill = 1; skill <= 90; skill++) expect(said).toContain(`Skill number ${skill}`);
+});
+
+test("a section's name never ends a page over a single line, wherever the page falls", () => {
+  const headings = ["Experience", "Education", "Skills", "Languages", "Certificates", "Projects", "Summary"];
+  for (const template of ["classic", "serif", "swiss", "minimal", "timeline"] as const) {
+    // A resume whose sections start with one-line records, brought to every length a page can cut at.
+    for (let length = 0; length <= 40; length++) {
+      const resume: Resume = { ...createSampleResume(), template, work: [], summary: Array.from({ length }, (_, line) => `Line ${line + 1} of what the person says of themselves.`).join("\n") };
+      const { document } = layoutResume(resume, measurer);
+      for (const [index, page] of document.pages.entries()) {
+        const pageLines = lines(page.items);
+        pageLines.forEach((row, at) => {
+          const text = row.map((item) => (item.kind === "text" ? item.text : "")).join("").trim();
+          if (!headings.includes(text)) return;
+          const under = pageLines.length - at - 1;
+          expect(under >= 2 ? "kept" : `${template}, ${length} lines: "${text}" ends page ${index + 1} over ${under} line(s)`).toBe("kept");
+        });
+      }
+    }
+  }
+});
+
+test("a record on a rail keeps its rail beside its lines on each page it reaches, and its dot on the first", () => {
+  const resume: Resume = { ...longResume(), template: "timeline" };
+  const { document } = layoutResume(resume, measurer);
+  const margin = resume.style.margin;
+  const parts = new Map<string, typeof document.blocks>();
+  for (const block of document.blocks) {
+    if (block.ref.module !== "work") continue;
+    parts.set(block.ref.entryId!, [...(parts.get(block.ref.entryId!) ?? []), block]);
+  }
+  const cut = [...parts.values()].filter((reached) => reached.length === 2);
+  expect(cut.length).toBeGreaterThan(0);
+  for (const reached of cut) {
+    reached.forEach((part, at) => {
+      const items = document.pages[part.page].items.filter((item) => item.ref.entryId === part.ref.entryId);
+      const rail = items.find((item) => item.kind === "rule" && item.width === 1);
+      // The rail runs the length of the record's lines on this page, no further.
+      expect(rail !== undefined && Math.abs(rail.x - margin) < 0.01 && Math.abs(rail.y - part.y) < 0.01 && Math.abs(rail.y + rail.height - part.y - part.height) < 0.01 ? "beside" : `rail ${JSON.stringify(rail)} for the part at ${JSON.stringify([part.y, part.height])}`).toBe("beside");
+      const dots = items.filter((item) => item.kind === "fill" && item.width === 6).length;
+      expect(dots).toBe(at === 0 ? 1 : 0);
+    });
+  }
 });
 
 test("a style change moves the layout: bigger type and wider margins make more pages", () => {
