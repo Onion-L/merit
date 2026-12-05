@@ -6,3 +6,4 @@ docs/*
 !docs/DECISION.md
 .DS_Store
 .workflow/
+fixtures/import/
