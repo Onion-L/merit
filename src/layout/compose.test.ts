@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
-import { templateIds } from "../domain/resume";
+import { listModules, templateIds } from "../domain/resume";
 import type { Resume, TemplateId } from "../domain/resume";
 import { itemOverflows } from "./document";
 import type { Item } from "./document";
@@ -68,7 +68,7 @@ function lines(items: Item[]): Item[][] {
 for (const template of templates) {
   test(`${template}: the sample resume is on its pages whole`, () => {
     const resume: Resume = { ...createSampleResume(), template };
-    const { document, titles } = layoutResume(resume, measurer);
+    const { document } = layoutResume(resume, measurer);
     expect(document.width).toBe(A4.width);
     expect(document.pages.length >= 1).toBe(true);
     const items = document.pages.flatMap((page) => page.items);
@@ -96,10 +96,9 @@ for (const template of templates) {
     ]) {
       expect(said).toContain(needle);
     }
-    // every section shows a heading, and each record is a block the outline can name
-    expect(titles.size).toBeGreaterThan(10);
-    expect([...titles.values()]).toContain("Northgate University");
-    expect(document.blocks.every((block) => block.title.length > 0)).toBe(true);
+    // every section shows a heading, and each record is a block of its own, for the editor to light and to press
+    const placed = new Set(document.blocks.map((block) => block.ref.entryId));
+    for (const module of listModules) for (const entry of resume[module]) expect(placed.has(entry.id)).toBe(true);
   });
 
   test(`${template}: nothing on a page lies over anything else`, () => {

@@ -1,15 +1,14 @@
 // The resume as it will print: its pages, at the zoom asked for, with the part
-// being edited lit up. The editor asks it to scroll to a part, and it reports
-// which page is in front.
-import { Scroll, View, computed, effect, signal } from "nsh";
-import type { Accessor, ScrollRef } from "nsh";
+// being edited lit up. It reports which page is in front.
+import { Scroll, View, computed, signal } from "nsh";
+import type { Accessor } from "nsh";
 import type { Resume } from "../domain/resume";
 import { layoutResume } from "../layout/compose";
 import type { BlockRef } from "../layout/document";
-import { A4, sameBlock } from "../layout/document";
+import { A4 } from "../layout/document";
 import { fontVersion, measurer } from "../layout/measure";
 import { Sheet } from "../layout/render";
-import type { Reveal, Zoom } from "./state";
+import type { Zoom } from "./state";
 
 /** The shares of the page's points the zoom goes through, in order. */
 export const zoomSteps = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2] as const;
@@ -24,8 +23,6 @@ export interface PreviewProps {
   zoom: Accessor<Zoom>;
   /** The part being edited. */
   lit?: Accessor<BlockRef | null>;
-  /** A part to bring into view. */
-  reveal?: Accessor<Reveal | null>;
   onBlock?: (ref: BlockRef) => void;
   /** Which page is in front, as the pages scroll. */
   onPage?: (page: number, total: number) => void;
@@ -53,17 +50,6 @@ export function Preview(props: PreviewProps) {
   });
   const step = () => A4.height * scale() + PAGE_GAP;
 
-  let scroll: ScrollRef | undefined;
-
-  // Brings a part of the resume into view when asked.
-  effect(() => {
-    const request = props.reveal?.();
-    if (!request || !scroll) return;
-    const block = laid().document.blocks.find((candidate) => sameBlock(candidate.ref, request.ref));
-    if (!block) return;
-    scroll.scrollTo({ y: block.page * step() + PAGE_INSET + block.y * scale() - 16, animated: true });
-  });
-
   // Reports the page in front: the one under a line a third of the way down.
   const inFront = (offset: number, height: number) => {
     const total = pages().length;
@@ -80,13 +66,7 @@ export function Preview(props: PreviewProps) {
         inFront(0, e.bounds.size.height);
       }}
     >
-    <Scroll
-      ref={(node) => (scroll = node)}
-      class="flex-1"
-      contentClass="items-center"
-      onScroll={(e) => inFront(e.offset.y, e.size.height)}
-      testID={props.testID}
-    >
+    <Scroll class="flex-1" contentClass="items-center" onScroll={(e) => inFront(e.offset.y, e.size.height)} testID={props.testID}>
       <View
         class="flex-col items-center"
         style={{ paddingTop: PAGE_INSET, paddingBottom: PAGE_INSET, gap: PAGE_GAP }}

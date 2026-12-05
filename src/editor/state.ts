@@ -15,16 +15,12 @@ export interface Reveal {
 
 export interface EditorState {
   resume: Accessor<Resume>;
-  /** What the side panel shows: the fields, or the outline. */
-  view: Signal<"fields" | "outline">;
   /** The pages' scale: fitted to the room, or a share of the page's points. */
   zoom: Signal<Zoom>;
   /** The record whose field has the focus: lit up on the page. */
   lit: Signal<BlockRef | null>;
   /** The page → the fields: bring a record's fields into view. */
   toFields: Signal<Reveal | null>;
-  /** The fields or the outline → the page: bring a record's box into view. */
-  toPreview: Signal<Reveal | null>;
   /** Which sections are folded, by module. */
   folded: Signal<Record<string, boolean>>;
   /** The record of each list section whose form is open, by module. */
@@ -45,11 +41,9 @@ export type Zoom = "fit" | number;
 export function editorState(resume: Accessor<Resume>): EditorState {
   return {
     resume,
-    view: signal<"fields" | "outline">("fields"),
     zoom: signal<Zoom>("fit"),
     lit: signal<BlockRef | null>(null),
     toFields: signal<Reveal | null>(null),
-    toPreview: signal<Reveal | null>(null),
     folded: signal<Record<string, boolean>>({}),
     expanded: signal<Record<string, string>>({}),
     leftWidth: signal<number | null>(null),

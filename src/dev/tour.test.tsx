@@ -123,16 +123,11 @@ test("the library's menus, dialogs and list", async () => {
   await app.press("id:confirm-cancel");
 }, 60000);
 
-test("the editor's outline, a record's menu, and the compact layout", async () => {
+test("the compact layout, with the fields forward", async () => {
   const app = await launch({ width: 1440, height: 900, appearance: "light", language: "zh" });
   await app.press("text:Sam Taylor — Resume");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
   await settle(900);
-  await app.press("id:panel-view-outline");
-  await settle(500);
-  await snapshot(app, "tour-editor-outline");
-  await app.press("id:panel-view-fields");
-  await settle(300);
   await app.setViewport(900, 700);
   await settle(800);
   await snapshot(app, "tour-editor-compact");

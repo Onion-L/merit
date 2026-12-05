@@ -75,10 +75,10 @@ export interface ImageItem {
 
 export type Item = TextItem | RuleItem | FillItem | ImageItem;
 
-/** A part of the resume as it sits on the pages: where the editor scrolls to and lights up. */
+/** A part of the resume as it sits on the pages: what the editor lights up while it is edited, and what a press on it brings into the fields. */
 export interface PlacedBlock {
   ref: BlockRef;
-  /** What the outline calls it. */
+  /** What a press on it is called to assistive technology: a record by its company, school or name, a section by its title. */
   title: string;
   /** Its box on `page`, in that page's points. A block that runs over a page break has a box per page. */
   page: number;

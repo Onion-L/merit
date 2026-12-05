@@ -66,8 +66,6 @@ export const en: Record<MessageKey, string> = {
   "library.savedAll": "All changes saved",
 
   "editor.fields": "Content",
-  "editor.outline": "Outline",
-  "editor.outlineEmpty": "The outline of your resume appears here as you write.",
   "editor.preview": "Preview",
   "editor.addEntry": "Add %{module}",
   "editor.entryActions": "Actions for this %{module}",

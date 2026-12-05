@@ -204,7 +204,6 @@ export function Editor(props: { resumeId: string }) {
               zoom={state.zoom}
               dark={inDark}
               lit={state.lit}
-              reveal={state.toPreview}
               onBlock={onBlock}
               onPage={(current, total) => state.page.set({ current, total })}
               testID="preview-scroll"

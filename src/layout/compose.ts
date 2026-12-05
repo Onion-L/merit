@@ -18,8 +18,6 @@ export type PageLanguage = "zh" | "en";
 /** A resume on its pages. */
 export interface LaidOut {
   document: Document;
-  /** By block key: what each record or section is called in the outline. */
-  titles: Map<string, string>;
 }
 
 export const blockKey = (ref: BlockRef) => `${ref.module}/${ref.entryId ?? ""}`;
@@ -653,17 +651,15 @@ export function layoutResume(resume: Resume, measurer: Measurer): LaidOut {
       }
     }
   }
-  const titles = new Map<string, string>();
   const blocks: PlacedBlock[] = [];
-  for (const [key, parts] of boxes) {
+  for (const parts of boxes.values()) {
     const title = entryTitle(resume, parts[0].ref) ?? moduleTitleIn(kit.language, parts[0].ref.module);
-    titles.set(key, title);
     blocks.push(...parts.map((part) => ({ ...part, title })));
   }
-  return { document: { width: A4.width, height: A4.height, pages, blocks }, titles };
+  return { document: { width: A4.width, height: A4.height, pages, blocks } };
 }
 
-/** What a record is called in the outline: its company, school or name. */
+/** What a record is called on the page, where it can be pressed: its company, school or name. */
 export function entryTitle(resume: Resume, ref: BlockRef): string | undefined {
   if (ref.entryId === undefined) return undefined;
   for (const module of listModules) {

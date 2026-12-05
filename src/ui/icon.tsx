@@ -42,7 +42,6 @@ import moveHorizontal from "../../assets/icons/move-horizontal.svg";
 import panelLeft from "../../assets/icons/panel-left.svg";
 import panelRight from "../../assets/icons/panel-right.svg";
 import pen from "../../assets/icons/pen.svg";
-import penLine from "../../assets/icons/pen-line.svg";
 import phone from "../../assets/icons/phone.svg";
 import plus from "../../assets/icons/plus.svg";
 import redo2 from "../../assets/icons/redo-2.svg";
@@ -95,7 +94,6 @@ const icons = {
   "panel-left": panelLeft,
   "panel-right": panelRight,
   "pen": pen,
-  "pen-line": penLine,
   "phone": phone,
   "plus": plus,
   "redo-2": redo2,

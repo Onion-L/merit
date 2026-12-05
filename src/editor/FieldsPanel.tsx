@@ -6,21 +6,20 @@
 import { Button as BaseButton, Collapsible, Select } from "nsh/base";
 import { Image, LayoutAnimation, Picker, Scroll, Text, View, effect, untracked } from "nsh";
 import type { Accessor, JSX, ScrollRef } from "nsh";
-import { formatMonth, isEntryEmpty, isModuleEmpty, isProficiency, proficiencies } from "../domain/resume";
+import { formatMonth, isProficiency, proficiencies } from "../domain/resume";
 import type { Entry, ListModule } from "../domain/resume";
 import { tx } from "../i18n";
 import type { MessageKey, UiLanguage } from "../i18n";
 import { uiLanguage } from "../store/settings";
 import { sameBlock } from "../layout/document";
 import { base64 } from "../platform/files";
-import { blockOf, reveal } from "./state";
+import { blockOf } from "./state";
 import type { EditorState } from "./state";
 import { basicFields, fieldsOf, hasPeriod, modules } from "./schema";
 import type { FieldDef, FieldKind, ModuleDef } from "./schema";
-import type { Choice } from "../ui/tabs";
 import { BulletsInput, Field, LineInput, PeriodInput, problemOf } from "./inputs";
 import type editWith from "./edit";
-import { Count, DropdownMenu, Icon, SegmentedControl, TextArea, TextField } from "../ui";
+import { Count, DropdownMenu, Icon, TextArea, TextField } from "../ui";
 import type { IconName, MenuEntry } from "../ui";
 import { motion } from "../ui/motion";
 
@@ -393,12 +392,6 @@ function Summary(props: { state: EditorState; edit: Edit }) {
   );
 }
 
-// Asked for when drawn, as the words are the language shown then, not the one when the module loaded.
-const viewItems = (): Choice[] => [
-  { id: "fields", label: tx("editor.fields"), icon: "pen-line" },
-  { id: "outline", label: tx("editor.outline"), icon: "list" },
-];
-
 /** How a field's value is checked when it is a line; a list or a level is not a line. */
 const lineKind = (kind: FieldKind): "text" | "email" | "url" | "month" => (kind === "text" || kind === "email" || kind === "url" || kind === "month" ? kind : "text");
 
@@ -430,81 +423,13 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
 
   return (
     <View class="min-h-0 flex-1 flex-col bg-sidebar" testID="fields-panel">
-      <View class="h-11 flex-row items-center px-3" testID="panel-switch">
-        <SegmentedControl
-          size="md"
-          items={viewItems()}
-          value={state.view()}
-          onChange={(id) => state.view.set(id as "fields" | "outline")}
-          accessibilityLabel={tx("editor.fields")}
-          class="flex-1"
-          testID="panel-view"
-        />
-      </View>
-      <Scroll ref={(node) => (scroll = node)} class="flex-1" contentClass="px-3 pb-6" testID="fields-scroll">
-        <If when={state.view() === "fields"}>
-          <Basics state={state} edit={edit} />
-          <Summary state={state} edit={edit} />
-          <Each of={modules} key={(def) => def.module}>
-            {(def) => <ListSection def={def()} state={state} edit={edit} onLayout={(id, y) => places.set(id, y)} />}
-          </Each>
-        </If>
-        <If when={state.view() === "outline"}>
-          <Outline state={state} />
-        </If>
+      <Scroll ref={(node) => (scroll = node)} class="flex-1" contentClass="px-3 pt-2 pb-6" testID="fields-scroll">
+        <Basics state={state} edit={edit} />
+        <Summary state={state} edit={edit} />
+        <Each of={modules} key={(def) => def.module}>
+          {(def) => <ListSection def={def()} state={state} edit={edit} onLayout={(id, y) => places.set(id, y)} />}
+        </Each>
       </Scroll>
-    </View>
-  );
-}
-
-/** The resume's shape: each section, and its records. Pressing one brings it into view on the page. */
-export function Outline(props: { state: EditorState }) {
-  const { state } = props;
-  const show = (module: string, entryId?: string) => {
-    const ref = blockOf(module, entryId);
-    state.lit.set(ref);
-    reveal(state.toPreview, ref);
-  };
-  const sections = () => {
-    const resume = state.resume();
-    const out: { module: string; title: string; items: AnyRecord[] }[] = [];
-    if (!isModuleEmpty(resume, "summary")) out.push({ module: "summary", title: tx("module.summary"), items: [] });
-    for (const def of modules) {
-      const items = (resume[def.module] as unknown as AnyRecord[]).filter((entry) => !isEntryEmpty(def.module, entry));
-      if (items.length > 0) out.push({ module: def.module, title: tx(def.name), items });
-    }
-    return out;
-  };
-  return (
-    <View class="flex-col gap-1" testID="outline">
-      <If when={sections().length === 0}>
-        <Text class="px-2 py-6 text-[12px] leading-5 text-muted-foreground">{tx("editor.outlineEmpty")}</Text>
-      </If>
-      <Each of={sections()} key={(section) => section.module}>
-        {(section) => (
-          <View class="flex-col gap-0.5 pt-2">
-            <BaseButton
-              class="h-7 flex-row items-center rounded-md px-2 text-[11px] font-semibold text-muted-foreground transition duration-100 hover:bg-accent hover:text-foreground"
-              onPress={() => show(section().module)}
-              accessibilityLabel={section().title}
-              testID={`outline-${section().module}`}
-            >
-              {section().title}
-            </BaseButton>
-            <Each of={section().items} key={(item) => item.id}>
-              {(item) => (
-                <BaseButton
-                  class={`h-7 flex-row items-center rounded-md px-2 text-xs transition duration-100 hover:bg-accent ${sameBlock(state.lit(), blockOf(section().module, item().id)) ? "bg-accent text-foreground" : "text-foreground"}`}
-                  onPress={() => show(section().module, item().id)}
-                  testID={`outline-${section().module}-${item().id}`}
-                >
-                  <Text class="truncate">{titleOf(item()) || tx("common.untitled")}</Text>
-                </BaseButton>
-              )}
-            </Each>
-          </View>
-        )}
-      </Each>
     </View>
   );
 }

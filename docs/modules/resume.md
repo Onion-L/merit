@@ -15,7 +15,7 @@ The résumé itself and the state the app keeps: what the user writes and how it
 The types, the constants derived from them, and the pure functions that check or format a value.
 
 - **Eight fixed modules, in a fixed order.** `modules` lists them; `listModules` the six that hold records. The order is the order every résumé shows them. A custom module is out of scope for V1.
-- **A record is `Entry<T>`: its fields and an `id` from `uid()`.** Lists keep each record's identity by that id: undo, reordering, the outline, and what is lit on the page.
+- **A record is `Entry<T>`: its fields and an `id` from `uid()`.** Lists keep each record's identity by that id: undo, reordering, and what is lit on the page.
 - **Style belongs to the résumé, not to its template** (D5). `templateDefaults` is only what a template starts a résumé in. `defaultStyle` and `styleLimits` are the range a setting may take; the inspector and the backup reader both go by them.
 - **Empty means absent.** `isEntryEmpty` and `isModuleEmpty` decide what stays off the page and out of every export. They decide; a consumer asks them instead of filtering by hand.
 - **A date is `YYYY-MM` or `YYYY`** (`isMonth`) and is stored as written. `formatMonth` shows it in a language; `dateStyleOf` says which: the résumé's own, judged by whether its text has a Chinese character in it.

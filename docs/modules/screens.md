@@ -9,7 +9,7 @@ The screens and what holds them: the shell (the header, the tabs, the overlays),
 - **The library shows; it does not change.** What the user does with a résumé is in `src/shell/actions.ts` (below), and a tab opens through `openResume`. Nothing in the library writes a résumé but `saveAll`, which is there too.
 - **A thumbnail is the résumé's real first page**, laid out by the engine (`laidOut` and `Sheet` from `src/layout/`), not a stored picture.
 - **The editor changes a résumé in one way**: `edit(resumeId)` (`src/editor/edit.ts`), which goes to the store's `updateResume` (`resume.md`). Nothing here builds a new résumé object by hand.
-- **What one open résumé keeps to itself is in `src/editor/state.ts`** (`editorState(resume)`): the view, the zoom, what is lit, what is folded, which record's form is open, the width the fields panel was dragged to, the open sheets, the page in front. It lives as long as the tab and is not saved.
+- **What one open résumé keeps to itself is in `src/editor/state.ts`** (`editorState(resume)`): the zoom, what is lit, what is folded, which record's form is open, the width the fields panel was dragged to, the open sheets, the page in front. It lives as long as the tab and is not saved.
 - **The editor's two halves point at each other through that state.** The field with the focus is lit on the page; a record pressed on the page brings its fields into view (`reveal`).
 - **State that must survive does not live in a component.** The panels are unmounted and mounted again when the window changes width, so what a component keeps is lost.
 - **Keys are bound in two places.** The shell binds the app's (`appKeys` in `Shell.tsx`): new (⌘N), import (⌘I) and settings (⌘,), on every screen and wherever the focus is (D15). `Editor.tsx` binds each résumé's: undo, redo, save, export, the two panels and the zoom. Those act only on the résumé in front, and only while no input is being typed (`when: "notEditing"`) — but save, which works wherever the focus is (`when: "always"`). Every key a menu or a tooltip shows is bound in one of the two.
@@ -65,7 +65,7 @@ The choice to make before starting a résumé from a template.
 
 ## The fields panel (`src/editor/FieldsPanel.tsx`, `src/editor/inputs.tsx`)
 
-The sections as cards of rows, the outline; and the controls: a checked line, a month, a period, a list of points.
+The sections as cards of rows, and the controls: a checked line, a month, a period, a list of points.
 
 - **A section folds** (`nsh/base`'s `Collapsible`, with `motion.fold`), and its title shows its name and, for a list section, how many records it has at the row's right end. Which sections are folded is `state.folded`, by module (`foldSection`): it survives the panel's being mounted again, and a record pressed on the page opens its section.
 - **A section's rows sit in one card** (`Card`), with a line between the rows and the way to add a record as the card's last row.
@@ -75,7 +75,7 @@ The sections as cards of rows, the outline; and the controls: a checked line, a 
 - **A list of points is typed like a list.** Return adds a point and keeps the focus there, Backspace on an empty point takes it away, and Alt+↑ and Alt+↓ move it. The whole list is one edit, with one key.
 - **A period is a start and an end.** A record marked as still current (`current`) shows no end on the page.
 - **The portrait is picked with `Picker.pickImages`**, brought down to 320 points, and kept on the résumé as a data URL. It is one of `nsh/base`'s press targets, which is what makes it tappable (`ui.md`).
-- **The record with the focus is lit on the page** (`state.lit`). The outline lists what is filled in, and each of its lines is a way to bring a record's fields into view.
+- **The record with the focus is lit on the page** (`state.lit`).
 - **A record pressed on the page opens its section, its row and its form.** The effect that does this (`state.toFields`, in `FieldsPanel.tsx`) writes `state.folded` and `state.expanded`; it reads them untracked, or it would wait on its own writes (L21).
 
 ## The preview and the inspector (`src/editor/Preview.tsx`, `src/editor/Inspector.tsx`)
@@ -85,8 +85,7 @@ The sections as cards of rows, the outline; and the controls: a checked line, a 
 - **The preview lays the résumé out itself**, through `layoutResume(props.resume(), measurer)` in a `computed` that reads `fontVersion()`. It takes the résumé as an accessor and follows it, so each change shows at once.
 - **The zoom is `"fit"` or a share of the page's points**, through fixed steps (`zoomSteps`). `fit` puts a whole page in view as large as the room allows, between 0.25 and 1.25. The zoom's label, pressed, goes from fit to the actual size and back.
 - **The preview reports which page is in front**: the one under a line a third of the way down its viewport. The status line shows it, and where saving stands: 已保存, 未保存, 正在保存 or 保存失败, with a way to retry a failed one.
-- **A reveal scrolls to a block the editor names** (`reveal(state.toPreview, ref)`). A `nonce` in the request makes asking for the same part twice ask twice.
-- **A press on a block brings its fields into view**, and in a compact window it opens the left sheet first.
+- **A press on a block brings its fields into view** (`reveal(state.toFields, ref)`), and in a compact window it opens the left sheet first. A `nonce` in the request makes asking for the same part twice ask twice.
 - **The inspector changes only the template and the style**, through `edit.template` and `edit.style`: the template (each shown as the sample résumé laid out in it, the one in use ringed), and the style as rows of a card — the font (a select), then the size, the leading, the section gap and the margins as numbers typed on the row's right and clamped to `styleLimits` (the margins typed in millimeters, shown as the points they are), and a row that resets them to the template's own defaults in one edit. The accent is its own card: fourteen swatches, and the value as it may be written, applied on request. A third card previews the type as it is set, and the panel says the changes show on the A4 preview at once. The inspector offers nothing outside `styleLimits`.
 
 ## Breaks when
@@ -103,7 +102,7 @@ The sections as cards of rows, the outline; and the controls: a checked line, a 
 - A thumbnail is drawn by a second layout: it stops matching the editor's first page.
 - A name is matched without folding case: "taylor" stops finding "Sam Taylor".
 - A template is added without a preview in the chooser: it cannot be started from the menu.
-- A field is wired into the panel by hand instead of through the schema: the outline and the record's placeholder do not know it.
+- A field is wired into the panel by hand instead of through the schema: the record's placeholder does not know it.
 - Two edits share a key by mistake, or an edit has none: undo takes back too much, or one keystroke at a time.
 - A style setting is offered without its limit in `styleLimits`: the inspector and the backup reader disagree on its range.
 - Return in a list does not keep the focus, or a single-line input submits and blurs: see `keepFocusOnReturn`.

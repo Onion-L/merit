@@ -64,8 +64,6 @@ export const zh = {
   "library.savedAll": "已保存全部修改",
 
   "editor.fields": "内容",
-  "editor.outline": "大纲",
-  "editor.outlineEmpty": "填写内容后，这里会显示简历的大纲。",
   "editor.preview": "预览",
   "editor.addEntry": "添加%{module}",
   "editor.entryActions": "%{module}的操作",
