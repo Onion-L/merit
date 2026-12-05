@@ -75,6 +75,7 @@ test("the editor and what opens over it", async () => {
   await snapshot(app, "tour-editor-dark");
 });
 
+// Six pictures and the waits that let each motion finish before one is taken, which come to half a test's usual budget before anything is slow: this one has more.
 test("the library's menus, dialogs and list", async () => {
   const app = await launch({ width: 1440, height: 900, appearance: "light", language: "zh" });
   await settle();
@@ -120,7 +121,7 @@ test("the library's menus, dialogs and list", async () => {
   await settle(600);
   await snapshot(app, "tour-delete-confirm");
   await app.press("id:confirm-cancel");
-});
+}, 60000);
 
 test("the editor's outline, a record's menu, and the compact layout", async () => {
   const app = await launch({ width: 1440, height: 900, appearance: "light", language: "zh" });

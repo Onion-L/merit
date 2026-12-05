@@ -223,6 +223,8 @@ test("a change in the form shows on the page at once, can be taken back, and is 
   await app.press("id:redo");
   await app.waitUntil(() => app.value("id:input-basics-name") === "Sam Taylor II", { timeout: 3000 });
   await settled(app, () => saved(app)[0]?.basics.name === "Sam Taylor II");
+  // The write lands in the storage a moment before the status line has said so.
+  await app.waitUntil(() => app.texts().includes("已保存"), { timeout: 3000 });
   expect(app.texts()).toContain("已保存");
 });
 
