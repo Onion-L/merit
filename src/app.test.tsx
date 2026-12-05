@@ -14,10 +14,11 @@ const LIBRARY_KEY = "merit.library.v1";
 const CHINESE = JSON.stringify({ language: "zh", appearance: "system", autoSave: true });
 const BY_HAND = JSON.stringify({ language: "zh", appearance: "system" });
 
-/** The app opened as on a Mac, in Chinese, on its first screen. */
+/** The app opened as on a Mac, in Chinese, on its first screen, with what it writes to the device there to be read. A later setting or library is given as `storage`, over the first one's. */
 async function start(storage: Record<string, string> = {}) {
   const app = await open("../App.tsx", { width: 1440, height: 900, platform: "macos", storage: { "merit.settings.v1": CHINESE, ...storage } });
-  await app.waitUntil(() => app.shows("id:app-header") && app.texts().length > 6, { timeout: 10000 });
+  // The first screen shows before the sample is written: a test that reads the storage waits for the write, not only for the screen.
+  await app.waitUntil(() => app.shows("id:app-header") && app.texts().length > 6 && app.storage()[LIBRARY_KEY] !== undefined, { timeout: 10000 });
   return app;
 }
 
@@ -176,8 +177,7 @@ test("a tab says how it closes in the language shown", async () => {
 });
 
 test("a change waits for the save key when auto-save is off, and its tab and the status line say so", async () => {
-  const app = await open("../App.tsx", { width: 1440, height: 900, platform: "macos", storage: { "merit.settings.v1": BY_HAND } });
-  await app.waitUntil(() => app.shows("id:app-header") && app.texts().length > 6, { timeout: 10000 });
+  const app = await start({ "merit.settings.v1": BY_HAND });
   await app.press("text:Sam Taylor — Resume");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
   const id = saved(app)[0].id;
@@ -195,8 +195,7 @@ test("a change waits for the save key when auto-save is off, and its tab and the
 });
 
 test("turning auto-save on in the settings writes what was waiting", async () => {
-  const app = await open("../App.tsx", { width: 1440, height: 900, platform: "macos", storage: { "merit.settings.v1": BY_HAND } });
-  await app.waitUntil(() => app.shows("id:app-header") && app.texts().length > 6, { timeout: 10000 });
+  const app = await start({ "merit.settings.v1": BY_HAND });
   await app.press("text:Sam Taylor — Resume");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
   await write(app, "id:input-basics-name", "Sam Taylor II");
