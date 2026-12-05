@@ -3,7 +3,8 @@
 // requirements say: not the fonts, the layout or the pages.
 import { inflateRawSync, inflateSync } from "zlib";
 import { DataError } from "../domain/backup";
-import { sectionOfHeading } from "./markdown";
+import { isUrl } from "../domain/resume";
+import { periodIn, sectionOfHeading } from "./markdown";
 
 /**
  * The most a compressed stream is allowed to open out to. What a resume needs
@@ -211,12 +212,97 @@ function pdfObjects(bytes: Uint8Array): Map<number, { dict: string; data: Uint8A
   return objects;
 }
 
+/** What a dictionary's `key` holds between its brackets, nested brackets and all: the widths of a font, the keys of an image. */
+function bracketed(dict: string, key: string): string {
+  const open = new RegExp(`/${key}\\s*\\[`).exec(dict);
+  if (!open) return "";
+  let depth = 1;
+  let quoted = false;
+  let at = open.index + open[0].length;
+  for (; at < dict.length && depth > 0; at++) {
+    const char = dict[at];
+    // A bracket inside a string is none of the array's.
+    if (quoted) {
+      if (char === ")" && dict[at - 1] !== "\\") quoted = false;
+    } else if (char === "(") quoted = true;
+    else if (char === "[") depth += 1;
+    else if (char === "]") depth -= 1;
+  }
+  return depth === 0 ? dict.slice(open.index + open[0].length, at - 1) : "";
+}
+
+/** A composite font's widths as its `/W` writes them — `code [w …]`, `code w` or `first last w` — by code, each a thousandth of an em. */
+function cidWidths(text: string, into: Map<number, number>): void {
+  const tokens = text.match(/\[|\]|[-+]?(?:\d+\.?\d*|\.\d+)/g) ?? [];
+  const number = (token: string | undefined) => (token !== undefined && /^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(token) ? Number(token) : null);
+  for (let at = 0; at < tokens.length; ) {
+    const first = number(tokens[at]);
+    if (first === null) {
+      at += 1;
+    } else if (tokens[at + 1] === "[") {
+      at += 2;
+      for (let code = first; at < tokens.length && tokens[at] !== "]"; at += 1) {
+        const width = number(tokens[at]);
+        if (width !== null && code - first < 65536) into.set(code, width);
+        if (width !== null) code += 1;
+      }
+      at += 1;
+    } else {
+      const second = number(tokens[at + 1]);
+      const width = number(tokens[at + 2]);
+      if (second === null) at += 2;
+      else if (width === null) {
+        into.set(first, second);
+        at += 2;
+      } else {
+        for (let code = first; code <= second && code - first < 65536; code += 1) into.set(code, width);
+        at += 3;
+      }
+    }
+  }
+}
+
+/**
+ * How wide a character is where its font says nothing, in thousandths of an em: what its kind measures in most
+ * faces. Only the end of a run is placed by it — every run starts where the stream puts it — so it has to be
+ * close for one character, not right for a line.
+ */
+function usual(char: string): number {
+  if (char === "") return 500;
+  const code = char.charCodeAt(0);
+  const ideograph = (code >= 0x2e80 && code <= 0x9fff) || (code >= 0xac00 && code <= 0xd7af) || (code >= 0xf900 && code <= 0xfaff) || (code >= 0xfe30 && code <= 0xfe4f) || (code >= 0xff00 && code <= 0xffef);
+  if (ideograph || (code >= 0x1100 && code <= 0x30ff) || (code >= 0xd800 && code <= 0xdfff)) return 1000;
+  if (/\s/.test(char)) return 280;
+  if (/[iljtfI.,:;'"|!`(){}\/\\]/.test(char)) return 300;
+  if (/[@%W]/.test(char)) return 880;
+  if (/[mwM]/.test(char)) return 830;
+  if (/[0-9]/.test(char)) return 560;
+  if (/[A-Z]/.test(char)) return 680;
+  if (/[a-z]/.test(char)) return 520;
+  return code < 0x250 ? 550 : 600;
+}
+
+/**
+ * The characters a simple font's bytes above 127 write, as Windows writes them: the way a PDF puts a bullet, a dash or
+ * curly quotes into a font it does not embed. Two rows: the bytes 0x80 to 0x8F, then 0x90 to 0x9F.
+ */
+const WIN_ANSI =
+  `\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f` +
+  `\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178` +
+  latin1(Uint8Array.from({ length: 96 }, (_, at) => 0xa0 + at));
+
 /** A font's way from its codes to characters: a `ToUnicode` table, or a one-byte encoding. */
 class Font {
   constructor(
     readonly map: Map<number, string>,
     /** How many bytes each code is: two for a composite font, one otherwise. */
     readonly wide: boolean,
+    /** How wide each glyph is, where the font says: in thousandths of an em, by code. */
+    readonly widths: Map<number, number> = new Map(),
+    /** How wide a glyph is where its font gives no width, in thousandths of an em. */
+    readonly missing = 1000,
+    /** Whether its bytes above 127 are read the Windows way: every simple font but the Mac's own encoding and the two symbol fonts. */
+    readonly ansi = false,
   ) {}
 
   static from(dict: string, objects: Map<number, { dict: string; data: Uint8Array }>): Font {
@@ -243,7 +329,24 @@ class Font {
         }
       }
     }
-    return new Font(map, wide);
+    // How wide each glyph is, where the font says: a composite font in its descendant's `/W`, a simple one in `/Widths`.
+    const widths = new Map<number, number>();
+    const ansi = !/\/Encoding\s*\/MacRomanEncoding/.test(dict) && !/\/BaseFont\s*\/(?:Symbol|ZapfDingbats)\b/.test(dict);
+    const descendant = /\/DescendantFonts\s*\[\s*(\d+)\s+\d+\s+R/.exec(dict);
+    if (descendant) {
+      const font = objects.get(Number(descendant[1]))?.dict ?? "";
+      cidWidths(bracketed(font, "W"), widths);
+      return new Font(map, wide, widths, Number(/\/DW\s+(\d+)/.exec(font)?.[1] ?? 1000));
+    }
+    const first = Number(/\/FirstChar\s+(\d+)/.exec(dict)?.[1] ?? 0);
+    (bracketed(dict, "Widths").match(/[-+]?(?:\d+\.?\d*|\.\d+)/g) ?? []).forEach((width, at) => widths.set(first + at, Number(width)));
+    return new Font(map, wide, widths, 1000, ansi);
+  }
+
+  /** The character a code writes where the font's table has none: a simple font's byte as itself, or as Windows writes it above 127. */
+  private char(code: number): string {
+    if (this.wide || code < 32 || code === 127) return "";
+    return code < 128 ? String.fromCharCode(code) : this.ansi ? (WIN_ANSI[code - 128] ?? "") : String.fromCharCode(code);
   }
 
   /** The characters a string of the content stream writes. */
@@ -255,8 +358,20 @@ class Font {
     }
     // A simple font: the base 14 with a standard encoding write Latin text as itself.
     let out = "";
-    for (const byte of bytes) out += this.map.get(byte) ?? (byte >= 32 && byte !== 127 ? String.fromCharCode(byte) : "");
+    for (const byte of bytes) out += this.map.get(byte) ?? this.char(byte);
     return out;
+  }
+
+  /** How far a string carries the pen, in em: each code by its width where the font has one, and by what its character usually measures where it has none. */
+  advance(bytes: number[]): number {
+    let em = 0;
+    const step = this.wide ? 2 : 1;
+    for (let at = 0; at + step <= bytes.length; at += step) {
+      const code = step === 2 ? (bytes[at] << 8) | bytes[at + 1] : bytes[at];
+      const char = this.map.get(code) ?? this.char(code);
+      em += (this.widths.get(code) ?? (char ? usual(char) : this.missing)) / 1000;
+    }
+    return em;
   }
 }
 
@@ -272,6 +387,9 @@ interface Line {
   text: string;
   size: number;
   bold: boolean;
+  /** Where the line begins and ends across the page, as the stream's transforms place it. */
+  from: number;
+  to: number;
 }
 
 /** The lines of one content stream, in the order they are drawn. */
@@ -282,7 +400,11 @@ function contentLines(stream: Uint8Array, fonts: Map<string, Font>, boldFaces: R
   let font = fonts.values().next().value as Font | undefined;
   let size = 10;
   let bold = false;
-  // Where the text sits down the page, with the stream's transforms applied: runs drawn at the same place are one
+  // What a line is drawn in is said by its first run: the run that comes next may open another line, in another size or weight.
+  let lineSize = size;
+  let lineBold = bold;
+  let lineFrom = 0;
+  // Where the text sits on the page, with the stream's transforms applied: runs drawn at the same place are one
   // line, however many objects they came in, and however the page is scaled or flipped.
   let scale = 1;
   let base = 0;
@@ -292,50 +414,78 @@ function contentLines(stream: Uint8Array, fonts: Map<string, Font>, boldFaces: R
   const stack: { scale: number; base: number; scaleX: number; baseX: number }[] = [];
   let y = 0;
   let at = 0;
-  // Where the pen is along the line, in the text's own units.
+  // Where the pen is along the line, in the text's own units: where its last run began, and where that run's glyphs
+  // have carried it since. Where the next run begins against it says whether anything divides the two.
   let x = 0;
+  let pen = 0;
+  // What carries the pen past each glyph's own width: the horizontal scale, the space after every glyph and after every word.
+  let squeeze = 100;
+  let tracking = 0;
+  let wordSpace = 0;
+  // How much a unit of text is along the line, where the text matrix stretches it.
+  let unit = 1;
   const flush = () => {
-    if (current.trim()) lines.push({ text: current.replace(/\s+/g, " ").trim(), size, bold });
+    if (current.trim()) lines.push({ text: current.replace(/\s+/g, " ").trim(), size: lineSize, bold: lineBold, from: lineFrom, to: baseX + scaleX * pen });
     current = "";
   };
-  const goTo = (next: number) => {
-    if (current.trim() && Math.abs(next - at) > Math.abs(size * scale) * 0.5) flush();
+  const write = (codes: number[]) => {
+    if (!font || codes.length === 0) return;
+    if (!current.trim()) {
+      lineSize = size;
+      lineBold = bold;
+      lineFrom = baseX + scaleX * x;
+    }
+    current += font.decode(codes);
+    pen += ((font.advance(codes) * size * squeeze) / 100 + (tracking * codes.length) / (font.wide ? 2 : 1) + (font.wide ? 0 : codes.filter((code) => code === 32).length) * wordSpace) * unit;
+  };
+  const goTo = (next: number, start: number) => {
+    if (current.trim()) {
+      if (Math.abs(next - at) > Math.abs(size * scale) * 0.5) flush();
+      // Two runs on one line: the room between where the last one ended and the next begins says what divides them —
+      // nothing, a space, or the parts a resume writes apart (a company and when, a name and how to reach them).
+      else {
+        const room = (start - pen) / (Math.abs(size) || 10);
+        current += room > 1 ? " · " : room > 0.2 ? " " : "";
+      }
+    }
     y = next;
     if (!current.trim()) at = next;
+    x = start;
+    pen = start;
   };
-  const token = /\/(\w+)\s+([\d.]+)\s+Tf|\[((?:[^\]\\]|\\.)*)\]\s*TJ|\(((?:[^()\\]|\\.)*)\)\s*(Tj|'|")|<([0-9A-Fa-f\s]+)>\s*(Tj|'|")|(-?[\d.]+)\s+(-?[\d.]+)\s+T[dD]\b|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm\b|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+cm\b|(T\*|ET|BT)\b|(q|Q)\b|(TJ|Tj)(?!\s)/g;
+  const token = /\/(\w+)\s+([\d.]+)\s+Tf|\[((?:[^\]\\]|\\.)*)\]\s*TJ|\(((?:[^()\\]|\\.)*)\)\s*(Tj|'|")|<([0-9A-Fa-f\s]+)>\s*(Tj|'|")|(-?[\d.]+)\s+(-?[\d.]+)\s+T[dD]\b|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm\b|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+cm\b|(T\*|ET|BT)\b|(q|Q)\b|(-?[\d.]+)\s+(Tz|Tc|Tw)\b|(TJ|Tj)(?!\s)/g;
   for (const match of text.matchAll(token)) {
     if (match[1]) {
       font = fonts.get(match[1]);
       size = Number(match[2]);
       bold = boldFaces.get(match[1]) ?? false;
     } else if (match[3] !== undefined && font) {
-      // An array: strings and the moves between them; a wide move is a space.
+      // An array: strings and the moves between them. A number moves the pen by a thousandth of the size, back as kerning does
+      // or on where the string leaves a space out; a wide one is the space.
       for (const part of match[3].matchAll(/\(((?:[^()\\]|\\.)*)\)|<([0-9A-Fa-f\s]+)>|(-?[\d.]+)\s*(?=[-\d.\[(<]|$)/g)) {
-        if (part[1] !== undefined) current += font.decode(literal(part[1]));
-        else if (part[2] !== undefined) current += font.decode(hex(part[2]));
-        else if (part[3] !== undefined && Number(part[3]) < -180) current += " ";
+        if (part[1] !== undefined) write(literal(part[1]));
+        else if (part[2] !== undefined) write(hex(part[2]));
+        else if (part[3] !== undefined) {
+          const move = Number(part[3]);
+          pen -= ((move / 1000) * size * squeeze * unit) / 100;
+          if (move < -180) current += " ";
+        }
       }
     } else if (match[4] !== undefined && font) {
-      current += font.decode(literal(match[4]));
+      write(literal(match[4]));
       if (match[5] !== "Tj") flush();
     } else if (match[6] !== undefined && font) {
-      current += font.decode(hex(match[6]));
+      write(hex(match[6]));
       if (match[7] !== "Tj") flush();
     } else if (match[8] !== undefined) {
       // A move down the page starts a line; a move along it does not — a font may place each glyph of a line this way.
       x += Number(match[8]);
       down += Number(match[9]);
-      goTo(base + scale * down);
+      goTo(base + scale * down, x);
     } else if (match[10] !== undefined) {
-      const next = base + scale * Number(match[15]);
-      const nextX = Number(match[14]);
-      const gap = baseX + scaleX * nextX - (baseX + scaleX * (x + size * 0.8));
-      // Two runs on one line with room between them are two parts of it: a company and what the person did there.
-      if (current.trim() && Math.abs(next - at) <= Math.abs(size * scale) * 0.5 && gap > Math.abs(size * scaleX) * 0.5) current += " · ";
+      unit = Math.hypot(Number(match[10]), Number(match[11])) || 1;
       down = Number(match[15]);
-      goTo(next);
-      x = nextX;
+      goTo(base + scale * down, Number(match[14]));
     } else if (match[16] !== undefined) {
       // A transform of the page: it scales and moves where the text lands.
       base = base + scale * Number(match[21]);
@@ -356,6 +506,11 @@ function contentLines(stream: Uint8Array, fonts: Map<string, Font>, boldFaces: R
         scaleX = back.scaleX;
         baseX = back.baseX;
       }
+    } else if (match[24] !== undefined) {
+      // The horizontal scale, the space after each glyph and the space after each word: how far the pen goes past a glyph's width.
+      if (match[25] === "Tz") squeeze = Number(match[24]);
+      else if (match[25] === "Tc") tracking = Number(match[24]);
+      else wordSpace = Number(match[24]);
     }
   }
   flush();
@@ -386,6 +541,59 @@ function hex(text: string): number[] {
   const out: number[] = [];
   for (let at = 0; at < digits.length; at += 2) out.push(parseInt(digits.slice(at, at + 2).padEnd(2, "0"), 16));
   return out;
+}
+
+/**
+ * The lines of a file as its paragraphs: a line a PDF wrapped runs to the right edge of its column, and the line under
+ * it goes on where it left off. A heading, a record's line and a line that starts a point end a paragraph.
+ */
+function paragraphs(lines: Line[]): Line[] {
+  // The right edge of the column a line is in: where the lines of some length that begin within its own width — at its
+  // margin, a point's mark to the left, or the indent of its second lines — end, at the latest but for the few that run past it.
+  const edgeAt = (line: Line) => {
+    const ends = lines.filter((other) => other.text.length >= 20 && other.from >= line.from - line.size * 2 && other.from <= line.to + 1).map((other) => other.to).sort((a, b) => a - b);
+    return ends.length >= 4 ? ends[Math.min(ends.length - 1, Math.floor(ends.length * 0.95))] : null;
+  };
+  const out: Line[] = [];
+  for (const line of lines) {
+    const previous = out[out.length - 1];
+    const edge = previous ? edgeAt(previous) : null;
+    // A column wide enough to wrap a sentence in; a line run to within a word's width — and a fifth of the column — of its edge.
+    // In a narrow column, where a line of regular text is more often a list's own line, only a bold line is taken for a wrapped one.
+    const wide = edge !== null && edge - previous.from >= previous.size * 24;
+    const full = edge !== null && (wide || previous.bold) && edge - previous.to <= previous.size * 6 && edge - previous.to <= (edge - previous.from) * 0.2;
+    // The line before: text in this one's size and weight, its time not written at its end, and either run to its column's edge
+    // with its sentence not ended, or ended after a comma or an opening bracket, as no sentence or name ends. This one: no
+    // point's first line, and begun where the other began or further in — a point's second line, or a hanging indent — never
+    // back at the margin a point's mark sits at.
+    const goesOn =
+      previous !== undefined &&
+      previous.bold === line.bold &&
+      Math.abs(previous.size - line.size) < 0.05 &&
+      !periodIn(previous.text.slice(-40)) &&
+      !periodIn(line.text.slice(-40)) &&
+      !/\s·\s/.test(previous.text) &&
+      !/\s·\s/.test(line.text) &&
+      !/^[-•▪◦●○■‣∙·–—*]\s/.test(line.text) &&
+      line.from >= previous.from - 1 &&
+      line.from - previous.from < previous.size * 6 &&
+      !(/^[-•▪◦●○■‣∙·–—*]\s/.test(previous.text) && line.from < previous.from + previous.size * 0.5) &&
+      ((/[,，([{-]$/.test(previous.text) && line.from <= previous.from + 1) || (full && !/[.。!！?？:：;；]$/.test(previous.text)));
+    if (goesOn) {
+      previous.text = `${previous.text}${/[\u3400-\u9fff]$/.test(previous.text) && /^[\u3400-\u9fff]/.test(line.text) ? "" : " "}${line.text}`;
+      previous.to = line.to;
+    } else out.push({ ...line });
+  }
+  return out;
+}
+
+/** The mark a PDF puts before each point of a list, as Markdown writes a point. */
+const POINT = /^[•▪◦●○■‣∙·–—*-]\s+(?=\S)/;
+
+/** A word a PDF sets a space between the letters of, as a heading in small capitals is spaced: "S u m m a r y" is "Summary". */
+function unspaced(text: string): string {
+  const words = text.split(" ");
+  return words.length >= 4 && words.every((word) => word.length <= 2) && words.filter((word) => word.length === 1).length >= words.length * 0.9 ? text.replace(/ /g, "") : text;
 }
 
 /** A text PDF as Markdown: what its pages write, line by line, with its larger and bolder lines as headings. */
@@ -441,21 +649,27 @@ export function pdfToMarkdown(bytes: Uint8Array): string {
     lines.push(...drawn);
   }
   if (lines.length === 0) throw new DataError("scanned");
-  const body = mode(lines.map((line) => line.size)) ?? 10;
+  const prose = paragraphs(lines);
+  const body = mode(prose.map((line) => line.size)) ?? 10;
+  // The name: the line in the largest type that is neither a section's name nor a way to reach the person, wherever it
+  // stands — a sidebar may be written before it. Where no line is markedly larger, the first line that reaches no one.
+  const reach = (text: string) => /@/.test(text) || isUrl(text) || /^\+?[\d\s().-]{7,}$/.test(text);
+  const plain = (line: Line) => !reach(line.text) && sectionOfHeading(line.text) === null;
+  const name =
+    prose.filter((line) => line.size >= body * 1.3 && line.text.length <= 60 && plain(line)).sort((a, b) => b.size - a.size)[0] ?? prose.find(plain);
   const out: string[] = [];
-  let titled = false;
-  for (const line of lines) {
-    const text = line.text.replace(/\s+/g, " ").trim();
+  for (const line of prose) {
+    // A point's mark, whatever the page draws it as, is a point's mark.
+    const text = line.text.replace(POINT, "- ").replace(/\s+/g, " ").trim();
     if (!text) continue;
-    // A section's name is a heading, whatever size or weight it was drawn in.
-    if (sectionOfHeading(text) !== null && text.length <= 30) {
-      out.push(`## ${text}`);
+    // A section's name is a heading, whatever size or weight it was drawn in, and however its letters are spaced.
+    const closed = unspaced(text);
+    if (sectionOfHeading(closed) !== null && closed.length <= 30) {
+      out.push(`## ${closed}`);
       continue;
     }
-    if (!titled && (line.size >= body * 1.3 || out.length === 0) && text.length <= 60) {
-      out.push(`# ${text}`);
-      titled = true;
-    } else if (line.size >= body * 1.25 && text.length <= 60) out.push(`## ${text}`);
+    if (line === name) out.push(`# ${text}`);
+    else if (line.size >= body * 1.25 && text.length <= 60) out.push(`## ${text}`);
     else if (line.bold && text.length <= 80 && (out.length === 0 || !out[out.length - 1].startsWith("### "))) out.push(`### ${text}`);
     else out.push(text);
   }

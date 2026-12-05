@@ -1,9 +1,9 @@
 // A resume as Markdown, and Markdown as a resume: the plain-text way to keep
 // a resume's content, and the common ground of most tools that make one.
 import { DataError } from "../domain/backup";
-import { dateStyleOf, defaultStyle, emptyBasics, formatMonth, isEntryEmpty, isModuleEmpty, isUrl, uid } from "../domain/resume";
+import { dateStyleOf, defaultStyle, emptyBasics, formatMonth, isEntryEmpty, isModuleEmpty, isUrl, proficiencies, uid } from "../domain/resume";
 import type { Certificate, Entry, Language, ListModule, Resume, Skill } from "../domain/resume";
-import { moduleTitleIn } from "../i18n";
+import { moduleTitleIn, txIn } from "../i18n";
 
 /** What a section is called in Markdown, in both languages an importer meets. */
 const sectionTitles: Record<string, readonly string[]> = {
@@ -169,10 +169,20 @@ export function periodIn(text: string): { start: string; end: string; current: b
   return spanIn(text)?.period ?? null;
 }
 
-/** The text without the span of time in it. */
-function withoutSpan(text: string): string {
+/** The time a record's line writes, and where: a span of time, or one date that closes the line — "Jan 2023", "Acme Inc · 2019" — as a record with only a start is written. */
+function timeIn(text: string): { period: { start: string; end: string; current: boolean }; from: number; to: number; span: boolean } | null {
   const span = spanIn(text);
-  return span ? `${text.slice(0, span.from)} ${text.slice(span.to)}` : text;
+  if (span) return { ...span, span: true };
+  let one = dateIn(text);
+  for (let at = one?.end ?? 0; ; ) {
+    const next = dateIn(text, at);
+    if (!next) break;
+    one = next;
+    at = next.end;
+  }
+  // The date ends the line, and what comes before it is nothing, or ends as a part of a line ends.
+  if (!one || !/^[\s年月日]*$/.test(text.slice(one.end)) || (text.slice(0, one.start).trim() && !/[,，·|—–-]\s*$/.test(text.slice(0, one.start)))) return null;
+  return { period: { start: one.value, end: "", current: false }, from: one.start, to: one.end, span: false };
 }
 
 /** The last date in a line, as a certificate's date is written at its end. */
@@ -186,11 +196,59 @@ function dateOf(text: string): string {
   }
 }
 
+/** Whether a part of a line is a date and nothing else: "Jun 2024", "2024", "2021 年". */
+function onlyDate(part: string): boolean {
+  const found = dateIn(part);
+  return found !== null && `${part.slice(0, found.start)}${part.slice(found.end)}`.replace(/[\s年月日,，.。()（）]/g, "") === "";
+}
+
+/** What follows a certificate's name: who gave it and when, from "Example Cloud", "Example Cloud, Jun 2024", "Jun 2024" or "Example Cloud (Jun 2024)". */
+function givenBy(tail: string): { issuer: string; date: string } {
+  const parts = tail.split(/\s*[,，]\s*|\s*·\s*/).map((part) => part.trim()).filter(Boolean);
+  // The date is a part of its own at the end where the line has one; in brackets it stays with the issuer's name.
+  const date = parts.length > 0 && onlyDate(parts[parts.length - 1]) ? dateIn(parts.pop() ?? "")?.value ?? "" : dateOf(tail);
+  return { issuer: parts.join(", ").replace(/\([^)]*\)/g, "").trim(), date };
+}
+
 /** Splits a record's heading into its name and what it was: "Company — Role", "Company | Role", "Company: Role", "Company · Role". */
 function titled(text: string): { primary: string; secondary: string } {
   // Dashes need the spaces around them, or a hyphenated name would split; the other marks do not.
   const parts = text.split(/\s*[—–|:：·•]\s*|\s+[-–]\s+/);
   return { primary: (parts[0] ?? "").trim(), secondary: parts.slice(1).join(", ").trim() };
+}
+
+/** How a company's name ends, which a comma before it does not divide from the name: "Acme, Inc.", "腾讯, 有限公司". */
+const COMPANY_END = /^(?:inc|llc|ltd|corp|co|gmbh|plc|s\.?[ap]\.?a|limited|incorporated|company|bv|ag|ab|as|oy|kk|pty)\b\.?$|(?:有限公司|有限责任公司|股份有限公司|集团|公司)$/i;
+
+/** A record's name and what the person was there, from a line that holds both with a comma between: "Acme, Senior Engineer", but all of "Acme, Inc." is the name. */
+function divided(text: string): [string, string] {
+  const cut = /^([^,，]+)[,，]\s*(.+)$/.exec(text);
+  return cut && !COMPANY_END.test(cut[2]) ? [cut[1].trim(), cut[2].trim()] : [text, ""];
+}
+
+/** A record's name and what the person was there, from a line that holds both as the app writes them — "Company — Role" — or as a PDF does — "Company, Role". */
+function namedRole(text: string): [string, string] {
+  const split = titled(text);
+  return split.secondary ? [split.primary, split.secondary] : divided(split.primary);
+}
+
+/** What a degree is called, as the part of a school's line that follows the school's name begins. */
+const DEGREE = /^(?:(?:b\.?s\.?c?|b\.?a|b\.?e|b\.?b\.?a|b\.?tech|m\.?s\.?c?|m\.?a|m\.?b\.?a|m\.?e|m\.?f\.?a|m\.?phil|ph\.?d|bachelor|master|doctor|diploma|associate|certificate)\b|本科|学士|硕士|博士|大专|专科)/i;
+
+/** A school's line in its parts: the school, the degree and the field. Its commas divide them only where what follows is called as a degree is, so "University of California, Berkeley" stays one name. */
+function schoolOf(text: string): { school: string; degree: string; field: string } {
+  const parts = text.split(/\s*[,，]\s*|\s+·\s+/).map((part) => part.trim()).filter(Boolean);
+  if (!/\s+·\s+/.test(text) && !parts.slice(1).some((part) => DEGREE.test(part))) return { school: parts.join(", "), degree: "", field: "" };
+  return { school: parts[0] ?? "", degree: parts[1] ?? "", field: parts.slice(2).join(", ") };
+}
+
+/** What a person was at a company is called, as the part of a line after a company's name begins; "New York, USA" is not one of them. */
+const ROLE = /engineer|developer|designer|manager|analyst|consultant|intern|scientist|director|lead\b|architect|specialist|coordinator|assistant|officer|head\b|founder|partner|researcher|attorney|accountant|recruiter|editor|writer|teacher|工程师|设计师|经理|顾问|总监|专员|实习|负责人|分析师|架构师|研究员|讲师|主管|产品|运营|编辑/i;
+
+/** The level a language is known at, as the fields keep it: a level's own name in either of the app's languages — the resume's page shows it so — reads as the level. */
+function levelOf(text: string): string {
+  const written = text.toLowerCase();
+  return proficiencies.find((level) => (["en", "zh"] as const).some((language) => txIn(language, `proficiency.${level}`).toLowerCase() === written)) ?? text;
 }
 
 /** Where a list has no record heading, its bullets belong to one record started for them. */
@@ -207,40 +265,66 @@ function simple(module: string): module is "skills" | "certificates" | "language
  * bullets are its points. What cannot be recognised is left out, not guessed.
  */
 export function parseMarkdown(source: string): Partial<Resume> {
+  const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const basics = emptyBasics();
+  // The name is the first-level heading, wherever the file writes it: a sidebar's sections may come before it.
+  for (const raw of lines) {
+    const found = /^#\s+(.*?)\s*#*\s*$/.exec(raw.trim());
+    if (found && sectionOfHeading(found[1]) === null) {
+      basics.name = found[1].replace(/\*\*|__/g, "").trim();
+      break;
+    }
+  }
   const summary: string[] = [];
   const lists: Record<ListModule, Record<string, unknown>[]> = { work: [], education: [], projects: [], skills: [], certificates: [], languages: [] };
   let module: string | null = null;
   let record: Record<string, unknown> | null = null;
+  // Whether the line before was a heading made into a list's entry, which the line under it completes.
+  let under = false;
 
   const start = (heading: string) => {
-    const { primary, secondary } = titled(heading);
+    const split = titled(heading);
     record = { id: uid() };
-    if (module === "education") Object.assign(record, { school: primary, degree: "", field: "", start: "", end: "", notes: "" });
-    else if (module === "work") Object.assign(record, { company: primary, role: secondary, location: "", start: "", end: "", current: false, description: [] });
-    else Object.assign(record, { name: primary, role: secondary, link: "", start: "", end: "", description: [] });
+    if (module === "education") {
+      // "School, Degree, Field": the school's name ends where what a degree is called begins; what a dash introduced is the degree.
+      const line = schoolOf(split.primary);
+      Object.assign(record, { start: "", end: "", notes: "", ...line, degree: line.degree || split.secondary });
+    } else {
+      const [name, rest] = namedRole(heading);
+      if (module === "work") Object.assign(record, { company: name, role: rest, location: "", start: "", end: "", current: false, description: [] });
+      else Object.assign(record, { name, role: rest, link: "", start: "", end: "", description: [] });
+    }
     lists[module as ListModule].push(record);
     return record;
   };
   const entry = (item: string) => {
     // "Skill — level" is cut at the dash and nowhere else, so a skill that is itself a list ("Git, CI/CD") stays whole;
-    // "Certificate, Issuer" at its first comma, or at a dash where that is what was written, with either language's marks.
-    const cut = module === "skills" || module === "languages" ? /\s*[—–]\s*/ : /\s*[,，]\s*|\s*[—–]\s*/;
+    // a certificate at its first comma or dot, or at a dash where that is what was written, with either language's marks.
+    const cut = module === "skills" || module === "languages" ? /\s*[—–]\s*/ : /\s*[,，]\s*|\s*[—–·•]\s*/;
     const [head, ...rest] = item.split(cut);
     const tail = rest.join(", ").trim();
-    const withoutDate = tail.replace(/\([^)]*\)/g, "").trim();
     if (module === "skills") lists.skills.push({ id: uid(), name: head, level: tail });
-    else if (module === "languages") lists.languages.push({ id: uid(), name: head, proficiency: tail });
-    else lists.certificates.push({ id: uid(), name: head, issuer: withoutDate, date: dateOf(tail) });
+    else if (module === "languages") lists.languages.push({ id: uid(), name: head, proficiency: levelOf(tail) });
+    else lists.certificates.push({ id: uid(), name: head.trim(), ...givenBy(tail) });
   };
 
-  for (const raw of source.replace(/\r\n?/g, "\n").split("\n")) {
+  for (const raw of lines) {
     const line = raw.trim();
     if (!line) continue;
+    const afterHeading = under;
+    under = false;
     const heading = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
     const bare = (heading ? heading[2] : line).replace(/\*\*|__/g, "").trim();
     if (heading && heading[1].length === 1) {
-      basics.name ||= bare;
+      // A first-level heading that names a section is one, as a file with no deeper headings writes them.
+      if (sectionOfHeading(bare) !== null) {
+        module = sectionOfHeading(bare);
+        record = null;
+      } else if (bare === basics.name) {
+        // The name is read before its line comes: what follows it is before every section.
+        module = null;
+        record = null;
+      }
       continue;
     }
     if (heading && heading[1].length === 2) {
@@ -248,12 +332,19 @@ export function parseMarkdown(source: string): Partial<Resume> {
       record = null;
       continue;
     }
-    if (heading) {
+    // A record's heading may say when it was, as a text PDF writes one: "Company, Role · 2020 – 2022". It is read as the line it stands for.
+    const dated = heading !== null && module !== null && !simple(module) && timeIn(bare) !== null;
+    if (heading && !dated) {
       if (module === null) basics.title ||= bare;
       else if (module === "summary") summary.push(bare);
-      else start(bare);
+      // A list of single lines reads a heading as one of its lines, as it reads a bullet.
+      else if (simple(module)) {
+        entry(bare);
+        under = true;
+      } else start(bare);
       continue;
     }
+    if (dated) record = null;
     // A section's name on a line of its own, with no mark before it: a text PDF writes its sections this way.
     const bareSection = bare.length <= 30 ? sectionOfHeading(bare) : null;
     if (bareSection) {
@@ -279,67 +370,90 @@ export function parseMarkdown(source: string): Partial<Resume> {
         else if (link && !basics.website) basics.website = link[0];
         else if (phone && !basics.phone && !piece.replace(PHONE, "").trim()) basics.phone = phone[0].trim();
         else if (!basics.name && !basics.title) basics.name = piece;
+        // A place comes among the ways to reach the person, as a title does not: "New York, USA", written on a line of its own.
+        else if (!basics.location && (basics.email || basics.phone || basics.website) && /[,，]/.test(piece) && piece.split(/\s+/).length <= 5) basics.location = piece;
         else if (!basics.title) basics.title = piece;
         else if (!basics.location && piece.length <= 40 && !periodIn(piece)) basics.location = piece;
       }
       continue;
     }
-    const bullet = /^[-*•]\s+(.*)$/.exec(line);
-    const body = (bullet ? bullet[1] : line).replace(/\*/g, "").trim();
+    const bullet = heading ? null : /^[-*•]\s+(.*)$/.exec(line);
+    const body = (bullet ? bullet[1] : bare).replace(/\*/g, "").trim();
     if (simple(module)) {
-      entry(body);
+      // A list a sidebar writes as a name on one line and the rest under it: the line under the heading is the entry's other part.
+      const last = lists[module][lists[module].length - 1] as Record<string, unknown> | undefined;
+      if (afterHeading && !bullet && body.length <= 40 && last) {
+        if (module === "skills" && !last.level) last.level = body;
+        else if (module === "languages" && !last.proficiency) last.proficiency = levelOf(body);
+        else if (module === "certificates" && !last.issuer && !last.date) Object.assign(last, givenBy(body));
+        else entry(body);
+      } else entry(body);
       continue;
     }
-    // A text PDF writes no record headings: a short line with no sentence after it is a record's name — or,
-    // under a name that has no time yet, what the person was there.
+    // A text PDF writes no record headings: a short line with no sentence after it is a record's name — or, under a record that
+    // has its name, what the person was there; under a school, its degree or its field; under a job that has its time, where the place is.
     const open = record as Record<string, unknown> | null;
-    const named = !bullet && body.length <= 36 && !/[。．.;；!！?？]$/.test(body) && !isUrl(body) && !periodIn(body);
-    if (named && (!open || Boolean(open.start || open.end))) {
+    const timed = open !== null && (Boolean(open.start) || Boolean(open.end));
+    const when = timeIn(body);
+    // A short line that says a year is no record's name: it is said of the record, as "Class of 2014" is.
+    const named = !bullet && body.length <= 36 && !/[。．.;；!！?？]$/.test(body) && !isUrl(body) && !when && !dateIn(body);
+    // A school takes its degree and its field; a job what the person was there and — once it has its time — where it was: "New York, NY", "上海", "Remote".
+    const takes =
+      open !== null && (module === "education" ? !open.degree || !open.field : module === "work" && (!open.role || (timed && !open.location && (open.description as string[]).length === 0)));
+    if (named && (!open || (timed && !takes))) {
       start(body);
       continue;
     }
     if (named && open) {
       if (module === "education") {
-        const study = body.split(/\s*[,，]\s*|\s+·\s+/);
-        open.degree = study[0] ?? "";
-        open.field = study.slice(1).join(", ");
+        if (!open.degree) {
+          const study = body.split(/\s*[,，]\s*|\s+·\s+/);
+          open.degree = study[0] ?? "";
+          open.field = study.slice(1).join(", ");
+        } else open.field = body;
       } else if (!open.role) open.role = body;
+      else open.location = body;
       continue;
     }
-    const when = periodIn(body);
     // The line under a record's heading (not a point) says where and when.
     if (!bullet && when) {
-      const place = withoutSpan(body).replace(/^[|·,，\s]+|[|·,，\s]+$/g, "").trim();
+      const place = `${body.slice(0, when.from)} ${body.slice(when.to)}`.replace(/^[|·,，\s]+|[|·,，\s]+$/g, "").trim();
       // A text PDF writes a record's name, what the person was there and when on one line, its parts apart.
       const parts = place.split(/\s*·\s*/).map((part) => part.trim()).filter(Boolean);
       const key = module === "education" ? "school" : module === "work" ? "company" : "name";
+      // Whether the line says a record in more than its name: in parts, or in a name and — after a comma — a degree or what the person was there.
+      const school = module === "education" ? schoolOf(place) : null;
+      const names = parts.length > 1 || (school ? school.degree !== "" : ROLE.test(divided(parts[0] ?? "")[1]));
       let target = record as Record<string, unknown> | null;
       // A line that names a record of its own starts it, when the open one is named already.
-      if (parts.length > 1 && target && target[key]) {
-        target = start(parts.shift() ?? "");
+      const own = Boolean(names && target && target[key]);
+      // One date alone is the line's time where the record has none yet, or where the line names a record of its own; said under a
+      // record that has its time, it is only said, and the line is a point.
+      if (when.span || !timed || own) {
+        if (own) target = start(parts.shift() ?? "");
+        const current = target ?? start("");
+        Object.assign(current, { start: when.period.start, end: when.period.end, ...(module === "work" ? { current: when.period.current } : {}) });
+        // A project's link is one of the parts.
+        const link = parts.findIndex((part) => isUrl(part));
+        if (link >= 0 && module === "projects" && !current.link) current.link = parts.splice(link, 1)[0];
+        // What the line says besides the time: what the record is missing — its name, what the person was there, where it was.
         if (module === "education") {
-          target.degree = parts[0] ?? "";
-          target.field = parts.slice(1).join(", ");
-        } else target.role = parts.join(" · ");
-        parts.length = 0;
-      }
-      const current = target ?? start("");
-      Object.assign(current, { start: when.start, end: when.end, ...(module === "work" ? { current: when.current } : {}) });
-      if (parts.length > 0) {
-        if (module === "education") {
-          if (!current.school) current.school = parts.shift() ?? "";
-          const study = parts.join(" · ").split(/\s*[,，]\s*|\s+·\s+/);
-          current.degree = study[0] ?? "";
-          current.field = study.slice(1).join(", ");
+          // The school where the record has none, with what its line says of the degree and the field; then what the other parts say of them.
+          if (!current.school) Object.assign(current, schoolOf(parts.shift() ?? ""));
+          const study = parts.join(", ").split(/\s*[,，]\s*/).map((part) => part.trim()).filter(Boolean);
+          if (study.length > 0 && !current.degree) current.degree = study.shift() ?? "";
+          if (study.length > 0) current.field = study.join(", ");
+        } else if (own) {
+          if (!current.role && parts.length > 0) current.role = parts.join(" · ");
         } else if (module === "work" && !current.company) {
-          current.company = parts.shift() ?? "";
+          if (!current.role) [current.company, current.role] = namedRole(parts.shift() ?? "");
           if (parts.length > 0) current.role = parts.join(" · ");
         } else if (module === "projects" && !current.name) {
-          current.name = parts.shift() ?? "";
+          if (!current.role) [current.name, current.role] = namedRole(parts.shift() ?? "");
           if (parts.length > 0) current.role = parts.join(" · ");
-        } else current.location = place;
+        } else if (parts.length > 0) current.location = place;
+        continue;
       }
-      continue;
     }
     const current = record ?? start("");
     if (!bullet && module === "projects" && isUrl(body)) {

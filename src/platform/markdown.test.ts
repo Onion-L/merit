@@ -89,10 +89,135 @@ test("a skill that is itself a list stays whole when it is read", () => {
     { name: "Git, CI/CD, end-to-end testing", level: "Tooling" },
     { name: "Figma", level: "Advanced" },
   ]);
-  expect(read.languages?.map(withoutId)).toEqual([{ name: "Chinese, Mandarin", proficiency: "Native" }]);
+  // A level as the page prints it reads back as the level the fields keep.
+  expect(read.languages?.map(withoutId)).toEqual([{ name: "Chinese, Mandarin", proficiency: "native" }]);
   expect(read.certificates?.map(withoutId)).toEqual([
     { name: "Cloud Developer Certificate", issuer: "Example Cloud", date: "2024-06" },
     { name: "First Aid", issuer: "Red Cross", date: "" },
+  ]);
+});
+
+test("a certificate keeps its issuer and its date apart, however the line divides them", () => {
+  // The app's own line; a PDF's, where the parts come apart with a dot; a date in brackets; a date alone; a Chinese year; a bold line, which reads as a heading.
+  const read = parseMarkdown(
+    "## Certificates\n\n- Cloud Developer Certificate · Example Cloud, Jun 2024\n- AWS Certified Solutions Architect · Associate\n- First Aid — Red Cross\n- PMP · 2021 年\n### Accessibility Specialist, Example Institute, Nov 2023\n- Food Handler\n",
+  );
+  expect(read.certificates?.map(withoutId)).toEqual([
+    { name: "Cloud Developer Certificate", issuer: "Example Cloud", date: "2024-06" },
+    { name: "AWS Certified Solutions Architect", issuer: "Associate", date: "" },
+    { name: "First Aid", issuer: "Red Cross", date: "" },
+    { name: "PMP", issuer: "", date: "2021" },
+    { name: "Accessibility Specialist", issuer: "Example Institute", date: "2023-11" },
+    { name: "Food Handler", issuer: "", date: "" },
+  ]);
+});
+
+test("the lines a text PDF writes a record in are read as the records they name", () => {
+  // Bold lines come out of the reader as headings; a record's name, what the person was there and when are on one line, its place on the next.
+  const pdf = [
+    "## Work Experience",
+    "### Northwind Studio, Product Engineer · Mar 2023 – Present",
+    "New York, USA · Mar 2023 – Present",
+    "- Led the design system work.",
+    "### Cloud Lab · Jan 2022 – Mar 2023",
+    "Senior Engineer",
+    "Austin, USA",
+    "- Shipped the usage dashboards.",
+    "### Acme, Inc. · 2019 – 2021",
+    "- Kept the lights on.",
+    "Acme Inc., Senior Engineer · 2018 – 2019",
+    "- Wrote the first commit.",
+    "Fabrikam Labs, Frontend Engineer · Jun 2021 – Feb 2023",
+    "Remote · Jun 2021 – Feb 2023",
+    "- Built the dashboard.",
+    "## Education",
+    "### Northgate University, Master, Computer Science · Sep 2019 – May 2021",
+    "Eastfield College, Bachelor, Software Engineering · Sep 2015 – Jun 2019",
+    "### University of California, Berkeley · 2012 – 2014",
+    "## Projects",
+    "### Planboard — Lead Developer · 2021 – 2022",
+    "### Map Maker, Designer · 2020 – 2021",
+    "## Certificates",
+    "### Cloud Developer Certificate, Example Cloud · Jun 2024",
+    "Accessibility Specialist, Example Institute · Nov 2023",
+  ].join("\n");
+  const back = coerceResume(parseMarkdown(pdf));
+  expect(back?.work.map((job) => [job.company, job.role, job.location, job.start, job.end, job.current, job.description.length])).toEqual([
+    ["Northwind Studio", "Product Engineer", "New York, USA", "2023-03", "", true, 1],
+    ["Cloud Lab", "Senior Engineer", "Austin, USA", "2022-01", "2023-03", false, 1],
+    ["Acme, Inc.", "", "", "2019", "2021", false, 1],
+    ["Acme Inc.", "Senior Engineer", "", "2018", "2019", false, 1],
+    ["Fabrikam Labs", "Frontend Engineer", "Remote", "2021-06", "2023-02", false, 1],
+  ]);
+  // A school's name keeps its comma where what follows is not called as a degree is.
+  expect(back?.education.map((school) => [school.school, school.degree, school.field, school.start, school.end])).toEqual([
+    ["Northgate University", "Master", "Computer Science", "2019-09", "2021-05"],
+    ["Eastfield College", "Bachelor", "Software Engineering", "2015-09", "2019-06"],
+    ["University of California, Berkeley", "", "", "2012", "2014"],
+  ]);
+  expect(back?.projects.map((project) => [project.name, project.role, project.start, project.end])).toEqual([
+    ["Planboard", "Lead Developer", "2021", "2022"],
+    ["Map Maker", "Designer", "2020", "2021"],
+  ]);
+  expect(back?.certificates.map(withoutId)).toEqual([
+    { name: "Cloud Developer Certificate", issuer: "Example Cloud", date: "2024-06" },
+    { name: "Accessibility Specialist", issuer: "Example Institute", date: "2023-11" },
+  ]);
+});
+
+test("a record with only a start is read as written, and a year only said is not its time", () => {
+  // The app writes a project with one date as "link · Jan 2023"; a text PDF writes a Chinese school's line and a project's line with commas.
+  const read = coerceResume(
+    parseMarkdown(
+      [
+        "## 项目经历",
+        "",
+        "### 指标中心 — 产品负责人",
+        "example.com/metrics · 2023.1",
+        "- 统一指标口径",
+        "",
+        "### 看板",
+        "2020",
+        "",
+        "指标中心, 产品负责人 · 2023.1",
+        "",
+        "## 教育经历",
+        "",
+        "江北大学, 硕士, 软件工程 · 2017.9 – 2019.6",
+        "南山学院, 学士, 信息管理 · 2013.9 – 2017.6",
+        "### University of California, Berkeley",
+        "Class of 2014",
+        "",
+        "## Work Experience",
+        "",
+        "### Northwind Studio — Product Engineer",
+        "*Remote · Mar 2023 – Present*",
+        "Won an award · 2020",
+        "Acme Inc., Senior Engineer · 2018",
+      ].join("\n"),
+    ),
+  );
+  expect(read?.projects.map((project) => [project.name, project.role, project.link, project.start, project.end])).toEqual([
+    ["指标中心", "产品负责人", "example.com/metrics", "2023-01", ""],
+    ["看板", "", "", "2020", ""],
+    ["指标中心", "产品负责人", "", "2023-01", ""],
+  ]);
+  // A school's name keeps its comma where what follows is not called as a degree is; a year said under it is only said.
+  expect(read?.education.map((school) => [school.school, school.degree, school.field, school.start, school.end, school.notes])).toEqual([
+    ["江北大学", "硕士", "软件工程", "2017-09", "2019-06", ""],
+    ["南山学院", "学士", "信息管理", "2013-09", "2017-06", ""],
+    ["University of California, Berkeley", "", "", "", "", "Class of 2014"],
+  ]);
+  // A year said under a job that has its time is a point of it; the next job's line, in one date, is a job of its own.
+  expect(read?.work.map((job) => [job.company, job.role, job.start, job.end, job.description])).toEqual([
+    ["Northwind Studio", "Product Engineer", "2023-03", "", ["Won an award · 2020"]],
+    ["Acme Inc.", "Senior Engineer", "2018", "", []],
+  ]);
+  // What the app writes for a project with one date reads back as it was.
+  const resume = createSampleResume();
+  resume.projects.push({ id: "planboard", name: "Planboard", role: "Lead Developer", link: "example.com/planboard", start: "2023-01", end: "", description: ["Made the timetable."] });
+  expect(round(resume, "en").projects.map((project) => [project.name, project.role, project.link, project.start, project.end, project.description])).toEqual([
+    ["Planboard", "Lead Developer", "example.com/planboard", "2023-01", "", ["Made the timetable."]],
   ]);
 });
 
@@ -143,7 +268,7 @@ https://example.com/notes
   expect(english.projects?.[0]).toMatchObject({ name: "Notes", link: "https://example.com/notes", description: ["Translated the memoir."] });
   expect(english.skills?.map((skill) => [skill.name, skill.level])).toEqual([["Algorithms", "advanced"], ["Mathematics", ""]]);
   expect(english.certificates?.[0]).toMatchObject({ name: "Founder's Medal", issuer: "Royal Society", date: "1843-06" });
-  expect(english.languages?.[0]).toMatchObject({ name: "English", proficiency: "Native" });
+  expect(english.languages?.[0]).toMatchObject({ name: "English", proficiency: "native" });
 
   const chinese = parseMarkdown(`
 # 王小明
@@ -191,7 +316,7 @@ https://example.com/notes
   expect(chinese.education?.[0]).toMatchObject({ school: "某某大学", degree: "本科", field: "计算机科学", start: "2015-09", end: "2019-06", notes: "保研资格" });
   expect(chinese.skills?.[0]).toMatchObject({ name: "Go", level: "精通" });
   expect(chinese.certificates?.[0]).toMatchObject({ name: "软件设计师", issuer: "工信部", date: "2020-11" });
-  expect(chinese.languages?.[0]).toMatchObject({ name: "英语", proficiency: "流利" });
+  expect(chinese.languages?.[0]).toMatchObject({ name: "英语", proficiency: "fluent" });
   expect(chinese.style?.font).toBe("system");
 });
 

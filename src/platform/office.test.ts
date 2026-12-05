@@ -1,32 +1,18 @@
 import { expect, test } from "nsh/test";
 import { deflateSync } from "zlib";
-import { DataError } from "../domain/backup";
+import { coerceResume, DataError } from "../domain/backup";
+import { templateIds } from "../domain/resume";
+import { createSampleResume } from "../domain/sample";
+import { installTranslations } from "../i18n";
+import { layoutResume } from "../layout/compose";
+import { Measurer } from "../layout/measure";
+import { bytesOf, deflated, pdfOf } from "../testing/files";
+import { parseMarkdown } from "./markdown";
 import { docxToMarkdown, pdfToMarkdown } from "./office";
+import { exportPdf } from "./pdf";
 import { zipFiles } from "./zip";
 
-/** Bytes of a text, as a file holds it. */
-const bytesOf = (text: string) => new TextEncoder().encode(text);
-
-/** A PDF written from the objects given, each with its stream where it has one. The reader only walks the objects. */
-function pdfOf(objects: { number: number; dict: string; stream?: Uint8Array }[]): Uint8Array {
-  const chunks: Uint8Array[] = [bytesOf("%PDF-1.7\n")];
-  for (const object of objects) {
-    chunks.push(bytesOf(`${object.number} 0 obj\n${object.dict}\n`));
-    if (object.stream) chunks.push(bytesOf("stream\n"), object.stream, bytesOf("\nendstream\n"));
-    chunks.push(bytesOf("endobj\n"));
-  }
-  chunks.push(bytesOf("trailer\n<< /Root 1 0 R >>\n%%EOF\n"));
-  const out = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
-  let at = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, at);
-    at += chunk.length;
-  }
-  return out;
-}
-
-/** The compressed form of a stream, as PDFs write their text. */
-const deflated = (text: string) => new Uint8Array(deflateSync(bytesOf(text)));
+installTranslations();
 
 /** A composite font that writes "Hello" in five codes, and its way back to characters. */
 const HELLO = "<00010002000300040005> Tj";
@@ -97,9 +83,11 @@ test("a PDF that wraps its dictionaries and places each glyph along the line is 
   expect(markdown.split("\n").some((line) => line.replace(/^#+\s*/, "").trim() === "Hello")).toBe(true);
 });
 
-test("runs drawn apart on one line come back as its parts", () => {
-  // A company at the left, what the person did with room between them, then when: three runs on one line.
-  const content = deflated("BT /F1 12 Tf 1 0 0 -1 72 700 Tm <0001> Tj 10 0 Td <0002> Tj ET BT /F1 12 Tf 1 0 0 -1 400 700 Tm <0003> Tj ET BT /F1 12 Tf 1 0 0 -1 72 730 Tm <0004> Tj 10 0 Td <0005> Tj ET");
+test("runs drawn apart on one line come back as its parts, by the room the last one's glyphs left", () => {
+  // A word at the left with a run touching it, then a run far to the right; then a line of two touching runs; then two with a word's
+  // room between them. The font says how wide its glyphs are — H 722, e 556, l 222, o 556, each a thousandth of an em — in the three
+  // ways `/W` writes them.
+  const content = deflated("BT /F1 12 Tf 1 0 0 -1 72 700 Tm <0001> Tj 8.664 0 Td <0002> Tj ET BT /F1 12 Tf 1 0 0 -1 400 700 Tm <0003> Tj ET BT /F1 12 Tf 1 0 0 -1 72 730 Tm <0004> Tj 2.664 0 Td <0005> Tj ET BT /F1 12 Tf 1 0 0 -1 72 760 Tm <0001> Tj 14.664 0 Td <0002> Tj ET");
   const cmap = deflated(TO_UNICODE);
   const file = pdfOf([
     { number: 1, dict: "<< /Type /Catalog /Pages 2 0 R >>" },
@@ -109,13 +97,93 @@ test("runs drawn apart on one line come back as its parts", () => {
     { number: 5, dict: "<< /Font << /F1 6 0 R >> >>" },
     { number: 6, dict: HELLO_FONT },
     { number: 7, dict: `<< /Length ${cmap.length} /Filter /FlateDecode >>`, stream: cmap },
+    { number: 8, dict: "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /AAAAAA+Inter /DW 1000 /W [1 [722] 2 [556] 3 4 222 5 556] >>" },
   ]);
-  const markdown = pdfToMarkdown(file);
-  // The run far to the right is another part of the line; the next line is a line of its own.
-  expect(markdown).toContain("He · l");
-  expect(markdown.split("\n").filter((line) => line.replace(/^#+\s*/, "").trim() === "lo").length).toBe(1);
+  // Two runs that touch are one word, and two with a word's room between them are two; the run far to the right is another part of its line.
+  expect(pdfToMarkdown(file)).toBe("# He · l\nlo\nH e\n");
 });
 
+test("a line is read in the size and weight of its first run, not of the run that follows it", () => {
+  // The name, a point in the body's size and weight, then a heading in a larger bold face.
+  const content = deflated("BT /F1 22 Tf 1 0 0 -1 72 700 Tm <0001> Tj ET BT /F1 12 Tf 1 0 0 -1 72 720 Tm <0004> Tj <0005> Tj ET BT /F2 14 Tf 1 0 0 -1 72 740 Tm <0001> Tj <0003> Tj ET");
+  const cmap = deflated(TO_UNICODE);
+  const file = pdfOf([
+    { number: 1, dict: "<< /Type /Catalog /Pages 2 0 R >>" },
+    { number: 2, dict: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>" },
+    { number: 3, dict: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources 5 0 R >>" },
+    { number: 4, dict: `<< /Length ${content.length} /Filter /FlateDecode >>`, stream: content },
+    { number: 5, dict: "<< /Font << /F1 6 0 R /F2 8 0 R >> >>" },
+    { number: 6, dict: HELLO_FONT },
+    { number: 7, dict: `<< /Length ${cmap.length} /Filter /FlateDecode >>`, stream: cmap },
+    { number: 8, dict: HELLO_FONT.replace("AAAAAA+Inter", "AAAAAA+Inter-Bold") },
+  ]);
+  // The point stays a point: the bold run that opens the next line does not make it a heading.
+  expect(pdfToMarkdown(file)).toBe("# H\nlo\n### Hl\n");
+});
+
+test("a line the page wrapped is read on with the line under it, and a word set a letter at a time is a word", () => {
+  // A page whose text runs from 48, in a font whose every glyph is half an em: a line of 99 characters at 10 points ends at 543.
+  const font = `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 32 /Widths [${new Array(96).fill(500).join(" ")}] >>`;
+  // A line of 99 characters that ends as `tail` ends, padded with a word that is no date and no mark.
+  const packed = (head: string, tail = "") => `${head}${" lo".repeat(60)}`.slice(0, 99 - tail.length).replace(/\s*l?$/, (rest) => "x".repeat(rest.length)) + tail;
+  const at = (size: number, x: number, y: number, shown: string) => `BT /F1 ${size} Tf 1 0 0 1 ${x} ${y} Tm ${shown} ET\n`;
+  const content = deflated(
+    at(20, 48, 790, "(Sam Taylor) Tj") +
+      at(10, 48, 775, "(S) Tj 7.5 0 Td (u) Tj 7.5 0 Td (m) Tj 7.5 0 Td (m) Tj 7.5 0 Td (a) Tj 7.5 0 Td (r) Tj 7.5 0 Td (y) Tj") +
+      at(10, 48, 760, `(${packed("Product engineer with five years of experience building web tools")}) Tj`) +
+      at(10, 48, 750, "(using. I care about small details.) Tj") +
+      at(10, 48, 735, `(${packed("- Cut first-load time from 3.2s to 1.1s")}) Tj`) +
+      at(10, 58, 725, "(with code splitting and edge caching.) Tj") +
+      at(10, 48, 710, `(${packed("- Mentor three engineers and keep the team design system", " shape.")}) Tj`) +
+      // The last two marks are a dash and a bullet as a font that is not embedded writes them, in the Windows way.
+      at(10, 48, 700, "<96> Tj ( Introduced end-to-end tests) Tj") +
+      at(10, 48, 690, "<95> Tj ( Shipped the dashboards.) Tj"),
+  );
+  const file = pdfOf([
+    { number: 1, dict: "<< /Type /Catalog /Pages 2 0 R >>" },
+    { number: 2, dict: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>" },
+    { number: 3, dict: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>" },
+    { number: 4, dict: `<< /Length ${content.length} /Filter /FlateDecode >>`, stream: content },
+    { number: 5, dict: font },
+  ]);
+  // A paragraph and a point that the page wrapped are one line each; a point that ran to the edge and ended its sentence is not
+  // lengthened by what follows; whatever mark a point carries, and however a heading's letters are spaced, they read as themselves.
+  expect(pdfToMarkdown(file)).toBe(
+    [
+      "# Sam Taylor",
+      "## Summary",
+      `${packed("Product engineer with five years of experience building web tools")} using. I care about small details.`,
+      `- ${packed("- Cut first-load time from 3.2s to 1.1s").slice(2)} with code splitting and edge caching.`,
+      `- ${packed("- Mentor three engineers and keep the team design system", " shape.").slice(2)}`,
+      "- Introduced end-to-end tests",
+      "- Shipped the dashboards.",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("the PDF the app writes reads back as the resume it was written from", async () => {
+  const measurer = new Measurer();
+  for (const template of templateIds) {
+    const resume = createSampleResume();
+    resume.template = template;
+    // A portrait needs a canvas to draw it, which a headless run does not have.
+    resume.basics.avatar = "";
+    const { document } = layoutResume(resume, measurer);
+    const file = await exportPdf(document.pages, measurer, resume.name);
+    const back = coerceResume({ ...parseMarkdown(pdfToMarkdown(file)), name: resume.name });
+    expect(back).not.toBeNull();
+    for (const module of ["work", "education", "projects", "skills", "certificates", "languages"] as const) {
+      const fields = ({ id, ...rest }: { id: string }) => rest;
+      expect(back?.[module].map(fields)).toEqual(resume[module].map(fields));
+    }
+    // What a reading keeps of a photo is nothing; the rest of the header comes as it was.
+    const { avatar, ...basics } = resume.basics;
+    void avatar;
+    expect(back?.basics).toEqual({ ...basics, avatar: null });
+    expect(back?.summary).toBe(resume.summary);
+  }
+});
 
 test("a Word file's paragraphs come out as the Markdown a resume is read from", () => {
   // A document as Word writes it: a title, headings, a bulleted list, a table, and plain paragraphs.

@@ -32,6 +32,9 @@ Search this file when something behaves strangely and the code looks right. Othe
 - L24 · A call into JS was interrupted after two seconds
 - L25 · Text typed by a test went in at the start of a field on a real host
 - L26 · On the macOS host in the background, a press on the header did nothing while a field had the focus
+- L28 · `硕士` matched alone and never with a `\b` after it
+- L29 · Parts of one line of a PDF came back apart, or in the size of the run after them
+- L30 · A page's reference was read as a number, and the page was not found
 
 ## When to add
 
@@ -257,3 +260,27 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Cause**: not the app. The host runs its windows in the background by default, and sends a test's input to a window that is not key; while one of its text fields has the focus, that window drops a press on the header. The same steps with `--foreground`, as a user has the app, work. Which views lose their presses, and why, was not found: a small app with the same header and one input took the press.
 - **Fix**: the tests let the field go first (`leaveField` in `src/app.test.tsx`: Escape) before a press on the header, and close a dialog with as many Escapes as it takes (`escapeCloses`).
 - **Recognize it by**: a press that resolves and changes nothing, on the macOS host only, and works once Escape was pressed. Run the test with `--foreground` before looking for the cause in the app.
+
+### L28 · `硕士` matched alone and never with a `\b` after it
+
+- **Where**: `DEGREE` in `src/platform/markdown.ts`, found 2026-12-05: a Chinese line that named a degree was not read as one, and "江北大学, 硕士, 软件工程" came back with no degree.
+- **Symptom**: `/硕士\b/` matched nothing in "计算机科学与技术硕士"; `/硕士/` matched. The Latin alternatives of the same expression, `master\b`, worked.
+- **Cause**: `\b` stands between a `\w` character and one that is not, and in JavaScript `\w` is `[A-Za-z0-9_]`. A Chinese character is not a word character, so after `硕士` there is no boundary to find.
+- **Fix**: `\b` stays on the Latin alternatives, in a group of their own; the Chinese terms follow without it (`src/platform/markdown.ts`).
+- **Recognize it by**: an expression that alternates Latin abbreviations and Chinese words, with one `\b` outside the group.
+
+### L29 · Parts of one line of a PDF came back apart, or in the size of the run after them
+
+- **Where**: `contentLines` in `src/platform/office.ts`, found 2026-12-05 with a PDF the app itself had exported: "Fabrikam Labs, Frontend Engineer" came back as "Fabrikam Labs · , Frontend Engineer", and a line in regular type as a heading.
+- **Symptom**: a separator before a comma; a company's name and its role in different sizes; a point read as a heading. Only in PDFs that kern (a `TJ` array with numbers between the runs) or set one line in several runs.
+- **Cause**: the gap before a run was judged from where the last run was thought to end, at `0.8 × size` for the run's length whatever its glyphs, and the kerning numbers in a `TJ` array were taken for points where they are thousandths of an em. And a line was written out at the next `Tf`, so it took the size and weight of the run that followed it.
+- **Fix**: a `Font` says how far its glyphs advance (`/W`, `/Widths`, else an estimate by kind of character), the pen follows them, and the `TJ` numbers are divided by a thousand. A line keeps the size and weight of its first run. The room left before the next run is measured in ems of that size: more than one is ` · `, more than a fifth a space, less nothing.
+- **Recognize it by**: a ` · ` or a space right before a comma, and only in a PDF with kerning or with several fonts on one line.
+
+### L30 · A page's reference was read as a number, and the page was not found
+
+- **Where**: `firstPage` and `contentOf` in `src/platform/office.ts`, found 2026-12-05 while the portrait reader was written; they were new, and the text reader had always gone through `reference`.
+- **Symptom**: with a page tree whose kids are a list, no first page was found and a PDF's portrait was not read; a file with one page and one content stream was right.
+- **Cause**: `Number("3 0 R")` is `NaN`. An indirect reference is two numbers and an `R`, not a number.
+- **Fix**: `firstNumber` takes the digits before the space (`src/platform/office.ts`), as `reference` does for a dictionary's value.
+- **Recognize it by**: right on the smallest file and wrong where a list holds the references.
