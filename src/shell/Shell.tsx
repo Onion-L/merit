@@ -6,6 +6,7 @@ import { findResume, librarySaveState, saveNow } from "../store/library";
 import { autoSaveChoice } from "../store/settings";
 import { activeResumeId, openTabs } from "../store/session";
 import { ConfirmHost, ToastHost } from "../ui";
+import { LinkHost } from "../editor/RichTextField";
 import { Library } from "../library/Library";
 import { TemplateChooser } from "../library/TemplateChooser";
 import { Editor } from "../editor/Editor";
@@ -71,9 +72,15 @@ function saveOnAutoSave() {
  * The keys of the whole app, on every screen and wherever the focus is:
  * starting a resume, bringing one in, and the settings. Each resume's own
  * keys (undo, save, export, the panels, the zoom) are bound by its editor.
+ * New and settings come before what a focused view binds itself
+ * (`overFocused`): a rich text field keeps every key with a modifier
+ * otherwise (L48). Bringing one in does not: in a rich text field ⌘I is
+ * italic, as it is in every editor, and the key is the field's while the
+ * field has the focus.
  */
 function appKeys() {
-  effect(() => keymap.bind({ "mod+n": newBlankResume, "mod+i": requestImport, "mod+,": () => showSettings(true) }, { when: "always" }));
+  effect(() => keymap.bind({ "mod+n": newBlankResume, "mod+,": () => showSettings(true) }, { when: "always", overFocused: true }));
+  effect(() => keymap.bind({ "mod+i": requestImport }, { when: "always" }));
 }
 
 export function Shell() {
@@ -89,6 +96,7 @@ export function Shell() {
       <TemplateChooser />
       <SettingsDialog />
       <ConfirmHost />
+      <LinkHost />
       <ToastHost />
     </View>
   );

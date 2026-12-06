@@ -181,7 +181,7 @@ test("the PDF the app writes reads back as the resume it was written from", asyn
     const { avatar, ...basics } = resume.basics;
     void avatar;
     expect(back?.basics).toEqual({ ...basics, avatar: null });
-    expect(back?.summary).toBe(resume.summary);
+    expect(back?.summary).toEqual(resume.summary);
   }
 });
 

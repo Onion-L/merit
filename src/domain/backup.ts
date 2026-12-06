@@ -1,8 +1,9 @@
 // A resume as a file: the JSON backup a user keeps and restores, and the
 // reading-back of what was saved, which may be older or damaged.
-import { tidySpans } from "./bold";
+import { emptyRich, legacyRich, richOfJson } from "./rich";
 import { createResume, fonts, orderedModules, sectionOrderOf, styleLimits, templateIds, uid } from "./resume";
-import type { Entry, OrderedModule, Resume, Span, TemplateId } from "./resume";
+import type { RichText } from "./rich";
+import type { Entry, OrderedModule, Resume, TemplateId } from "./resume";
 
 export const BACKUP_FORMAT = "merit-resume";
 export const BACKUP_VERSION = 1;
@@ -34,11 +35,12 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
 const lines = (value: unknown): string[] => (Array.isArray(value) ? value.filter((line): line is string => typeof line === "string") : []);
 const flag = (value: unknown): boolean => value === true;
 
-/** What a file says a text sets in bold: each run as two whole numbers, where it starts and where it ends. What is not that is no run. */
-const spans = (value: unknown): Span[] =>
-  Array.isArray(value)
-    ? value.filter((span): span is Span => Array.isArray(span) && span.length === 2 && span.every((at) => typeof at === "number" && Number.isInteger(at)))
-    : [];
+/**
+ * A rich text as a file or the saved library holds it. A summary from before
+ * it was one is a string, with what it set in bold beside it under
+ * `summaryBold`; both are read as the rich text they meant.
+ */
+const rich = (value: unknown, bold?: unknown): RichText => (Array.isArray(value) ? (richOfJson(value) ?? emptyRich()) : legacyRich(text(value), bold));
 
 /**
  * A module's records: each with its id, or a new one where the file lost it
@@ -91,7 +93,6 @@ export function coerceResume(value: unknown): Resume | null {
   const basics = isObject(value.basics) ? value.basics : {};
   const style = isObject(value.style) ? value.style : {};
   const avatar = typeof basics.avatar === "string" && /^data:image\//.test(basics.avatar) ? basics.avatar : null;
-  const summary = text(value.summary);
   // A font the app does not have gives way to the template's own, as an unknown template gives way to `classic`.
   const font = fonts.find((candidate) => candidate.id === style.font);
   return {
@@ -117,9 +118,7 @@ export function coerceResume(value: unknown): Resume | null {
       website: text(basics.website),
       avatar,
     },
-    summary,
-    // A file from before the summary had bold has none of it; a run that reaches past the text it was written for ends where the text does.
-    summaryBold: tidySpans(summary, spans(value.summaryBold)),
+    summary: rich(value.summary, value.summaryBold),
     work: records(value.work, (f) => ({
       company: text(f.company),
       role: text(f.role),

@@ -1,7 +1,8 @@
 import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
 import { listModules, templateIds } from "../domain/resume";
-import type { OrderedModule, Span } from "../domain/resume";
+import type { OrderedModule } from "../domain/resume";
+import { legacyRich, plainRich } from "../domain/rich";
 import type { Resume, TemplateId } from "../domain/resume";
 import { itemOverflows } from "./document";
 import type { Document, Face, Item, TextItem } from "./document";
@@ -58,7 +59,7 @@ function longResume(): Resume {
     current: false,
     description: Array.from({ length: 5 }, (__, line) => `Delivered the ${line + 1}th part of a long project with a result that can be measured, described here in a whole line of text.`),
   }));
-  return { ...resume, work: jobs, summary: "A summary that is long enough to wrap onto several lines of the page, so that the paragraph is cut between its lines where a page ends and not in the middle of one.".repeat(3) };
+  return { ...resume, work: jobs, summary: plainRich("A summary that is long enough to wrap onto several lines of the page, so that the paragraph is cut between its lines where a page ends and not in the middle of one.".repeat(3)) };
 }
 
 /** The sections' names in the order a reader meets them: page by page, down each column, the main column of two before the side one. */
@@ -184,11 +185,12 @@ for (const template of templates) {
 for (const template of templates) {
   test(`${template}: what the summary sets in bold is set in the bold face, and measured as wide as that face is`, () => {
     const text = "Built the payment platform 支付平台 with a small team, and cut p99 latency by half while the catalogue grew three times over.";
-    const bold: Span[] = ["payment platform", "支付平台", "p99 latency"].map((needle) => {
+    const bold: [number, number][] = ["payment platform", "支付平台", "p99 latency"].map((needle) => {
       const at = text.indexOf(needle);
       return [at, at + needle.length];
     });
-    const resume: Resume = { ...createSampleResume(), template, summary: text, summaryBold: bold };
+    // As a file from before the summary was a rich text kept it: the words, and what they set in bold beside them.
+    const resume: Resume = { ...createSampleResume(), template, summary: legacyRich(text, bold) };
     const measurer = new BoldIsWider(1.4);
     const { document } = layoutResume(resume, measurer);
     const said = document.pages
@@ -223,8 +225,45 @@ for (const template of templates) {
       expect(said[index].x >= said[index - 1].x + said[index - 1].width - 0.01 ? "apart" : `"${said[index - 1].text}" lies under "${said[index].text}"`).toBe("apart");
     }
     // A bold face is wider: with one 40% wider than the body's, the summary takes at least the pieces the plain text does.
-    const plain = layoutResume({ ...resume, summaryBold: [] }, measurer).document.pages.flatMap((page) => page.items).filter((item) => item.kind === "text" && item.ref.module === "summary").length;
+    const plain = layoutResume({ ...resume, summary: plainRich(text) }, measurer).document.pages.flatMap((page) => page.items).filter((item) => item.kind === "text" && item.ref.module === "summary").length;
     expect(said.length >= plain - 1 ? "as many" : `${said.length} pieces against ${plain}`).toBe("as many");
+  });
+}
+
+for (const template of templates) {
+  test(`${template}: what the summary makes of its words — bold, italic, underlined, a link — is made of them on the page`, () => {
+    const runs = [
+      { text: "Built " },
+      { text: "the payment platform 支付平台", bold: true, italic: true },
+      { text: " with " },
+      { text: "a small team", underline: true, italic: true },
+      { text: ", and wrote " },
+      { text: "about it", link: "https://example.com", bold: true },
+      { text: "。" },
+    ];
+    const resume: Resume = { ...createSampleResume(), template, summary: [{ runs }] };
+    const said = layoutResume(resume, measurer)
+      .document.pages.flatMap((page) => page.items)
+      .filter((item): item is TextItem => item.kind === "text" && item.ref.module === "summary")
+      .sort((a, b) => a.y - b.y || a.x - b.x);
+    const words: string[] = [];
+    for (const item of said) {
+      const piece = item.text.trim();
+      // The section's own name stands over the text and is not part of it.
+      if (words.length === 0 && !runs.some((run) => run.text.includes(piece))) continue;
+      if (piece === "") continue;
+      const run = runs.find((one) => one.text.includes(piece));
+      expect(run ? "found" : `"${piece}"`).toBe("found");
+      words.push(piece);
+      // Each piece is wholly in one run: a run's words are set as the run is made, and no piece holds the words of two.
+      expect(`${item.face.weight}: "${piece}"`).toBe(`${run!.bold ? 700 : 400}: "${piece}"`);
+      expect(`${item.face.italic === true}: "${piece}"`).toBe(`${run!.italic === true}: "${piece}"`);
+      // A link is under a line as every link of the page is, underlined or not.
+      expect(`${item.underline === true}: "${piece}"`).toBe(`${run!.underline === true || run!.link !== undefined}: "${piece}"`);
+      expect(`${item.link ?? ""}: "${piece}"`).toBe(`${run!.link ?? ""}: "${piece}"`);
+    }
+    // Read in order, the pieces are the words of the summary: a space that would start a line is the one the page leaves out.
+    expect(words.join("").replace(/\s+/g, "")).toBe(runs.map((run) => run.text).join("").replace(/\s+/g, ""));
   });
 }
 
@@ -315,7 +354,7 @@ test("a section's name never ends a page over a single line, wherever the page f
   for (const template of ["classic", "serif", "swiss", "minimal", "timeline"] as const) {
     // A resume whose sections start with one-line records, brought to every length a page can cut at.
     for (let length = 0; length <= 40; length++) {
-      const resume: Resume = { ...createSampleResume(), template, work: [], summary: Array.from({ length }, (_, line) => `Line ${line + 1} of what the person says of themselves.`).join("\n") };
+      const resume: Resume = { ...createSampleResume(), template, work: [], summary: plainRich(Array.from({ length }, (_, line) => `Line ${line + 1} of what the person says of themselves.`).join("\n")) };
       const { document } = layoutResume(resume, measurer);
       for (const [index, page] of document.pages.entries()) {
         const pageLines = lines(page.items);

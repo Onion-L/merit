@@ -2,9 +2,9 @@
 // the library's one way (which saves it, and keeps what it was for undo);
 // what names an edit — the field being typed in — decides which edits undo
 // together.
-import { spansAfterEdit } from "../domain/bold";
 import { emptyEntry, sectionOrderOf } from "../domain/resume";
-import type { Basics, Entry, ListModule, OrderedModule, Resume, ResumeStyle, Span, TemplateId, Work } from "../domain/resume";
+import type { Basics, Entry, ListModule, OrderedModule, Resume, ResumeStyle, TemplateId, Work } from "../domain/resume";
+import type { RichText } from "../domain/rich";
 import { redo, undo, updateResume } from "../store/library";
 
 /** A field of a record, and what it holds. */
@@ -43,10 +43,11 @@ const edit = (resumeId: string) => {
         const follows = UNTITLED.test(resume.name) || resume.name === resume.basics.name.trim();
         return { ...resume, basics, name: person && follows ? person : resume.name };
       }, `basics.${field}`),
-    /** What the person says of themselves. What of it is bold follows the text through the change, unless the change brings its own, as a paste does. */
-    summary: (text: string, bold?: Span[]) => change((resume) => ({ ...resume, summary: text, summaryBold: bold ?? spansAfterEdit(resume.summary, resume.summaryBold, text) }), "summary"),
-    /** Bold switched over a part of the summary: a step of its own in the history, so that one undo takes back one switch. */
-    summaryBold: (bold: Span[]) => change((resume) => ({ ...resume, summaryBold: bold }), undefined),
+    /**
+     * What the person says of themselves, as its field holds it now. `apart` says the words are the same and only what is made of them
+     * changed — a switch of format, a list made or unmade — which is a step of its own in the history, so that one undo takes back one switch.
+     */
+    summary: (text: RichText, apart = false) => change((resume) => ({ ...resume, summary: text }), apart ? undefined : "summary"),
     /** A step back through this resume's changes while one of its fields still has the focus: the history the header's buttons step through. */
     undo: (): boolean => undo(resumeId),
     /** A step forward again. */

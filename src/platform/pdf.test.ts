@@ -1,7 +1,8 @@
 import { expect, test } from "nsh/test";
 import { installTranslations } from "../i18n";
 import { createSampleResume } from "../domain/sample";
-import type { Resume, Span, TemplateId } from "../domain/resume";
+import type { Resume, TemplateId } from "../domain/resume";
+import { legacyRich, plainRich } from "../domain/rich";
 import { layoutResume } from "../layout/compose";
 import { Measurer } from "../layout/measure";
 import { exportPdf } from "./pdf";
@@ -152,7 +153,7 @@ test("Chinese is set in the font that holds it, and keeps its characters", async
   const { file } = await fileOf("classic", (resume) => {
     resume.basics.name = "王小明";
     resume.basics.title = "产品设计师";
-    resume.summary = "十年产品设计经验，擅长从零到一打造产品。";
+    resume.summary = plainRich("十年产品设计经验，擅长从零到一打造产品。");
   });
   const objects = objectsOf(file);
   const names = [...objects.values()].map((object) => /\/BaseFont \/MERIT[A-Z]\+([^\s/]+)/.exec(object.dict)?.[1]).filter(Boolean);
@@ -190,13 +191,13 @@ test("each template is written with its own font", async () => {
 
 test("what the summary sets in bold is set in the bold face's own glyphs, and reads back as the same words", async () => {
   const summary = "Led the team that rebuilt 支付平台 and cut latency.";
-  const bold: Span[] = ["rebuilt", "支付平台"].map((word) => {
+  const bold: [number, number][] = ["rebuilt", "支付平台"].map((word) => {
     const at = summary.indexOf(word);
     return [at, at + word.length];
   });
   const { file } = await fileOf("classic", (resume) => {
-    resume.summary = summary;
-    resume.summaryBold = bold;
+    // As a file from before the summary was a rich text kept it.
+    resume.summary = legacyRich(summary, bold);
   });
   const { contents, said } = writtenBy(file);
   // A bold word in Latin is written with the bold font file's own glyphs, and the plain words beside it with the regular ones.
@@ -215,6 +216,44 @@ test("what the summary sets in bold is set in the bold face's own glyphs, and re
   // A reader of PDFs gets the sentence back, bold words and all.
   const text = pdfToMarkdown(file);
   expect(text).toContain(summary);
+});
+
+test("what the summary makes of its words is written so in the PDF: bold in italic, italic under a line, a link to open", async () => {
+  const { file } = await fileOf("classic", (resume) => {
+    resume.summary = [
+      {
+        runs: [{ text: "Led " }, { text: "the team", bold: true, italic: true }, { text: " that rebuilt " }, { text: "支付平台", italic: true, underline: true }, { text: " and wrote " }, { text: "about it", link: "https://example.com/post" }, { text: "." }],
+      },
+    ];
+  });
+  const objects = objectsOf(file);
+  const page = [...objects.values()].find((object) => /\/Type \/Page\b/.test(object.dict))!;
+  const contents = new TextDecoder().decode(objects.get(Number(/\/Contents (\d+) 0 R/.exec(page.dict)![1]))!.data);
+  const { said } = writtenBy(file);
+  // Bold in italic is the bold face's own glyphs, and what is only italic the body's, in English as in Chinese.
+  expect(said.get("Inter-Bold")).toContain("team");
+  expect(said.get("Inter-Regular")).toContain("that rebuilt");
+  expect(said.get("NotoSansSC-Regular")).toContain("支付平台");
+  // An italic is the same glyphs, slanted by the matrix that sets them: each italic run is set with a slant, and no other is.
+  const slants = [...contents.matchAll(/\n1 0 ([\d.-]+) 1 [\d.-]+ [\d.-]+ Tm\n/g)].map((found) => Number(found[1]));
+  expect(slants.filter((slant) => slant !== 0).length >= 2 ? "slanted" : `${slants.filter((slant) => slant !== 0).length} slanted`).toBe("slanted");
+  // What is underlined has a line drawn under it, as thick as the face makes one.
+  expect(contents).toMatch(/\n[\d.-]+ [\d.-]+ [\d.-]+ 0\.75 re f\n/);
+  // A link is an annotation of the page's, over the words that open it and only over them, with the address it opens.
+  const annots = /\/Annots \[([\s\S]*?)\]\s*>>/.exec(page.dict);
+  expect(annots ? "annotations" : "no annotations on the page").toBe("annotations");
+  const links = annots![1].split(/<<\s*\/Type \/Annot/).slice(1);
+  const mine = links.find((link) => link.includes("/URI (https://example.com/post)"));
+  expect(mine ? "the link" : annots![1]).toBe("the link");
+  expect(mine).toContain("/Subtype /Link");
+  // Over the words that open it and only over them: a rectangle as wide as "about it" and no more.
+  const [left, bottom, right, top] = /\/Rect \[([\d.-]+) ([\d.-]+) ([\d.-]+) ([\d.-]+)\]/.exec(mine!)!.slice(1).map(Number);
+  const words = [...said.keys()].length;
+  void words;
+  expect(right - left > 20 && right - left < 80 && top - bottom < 20 ? "over its words" : `${right - left} by ${top - bottom}`).toBe("over its words");
+  // A reader of PDFs gets the sentence back, as it was written.
+  const text = pdfToMarkdown(file);
+  expect(text).toContain("Led the team that rebuilt 支付平台 and wrote about it.");
 });
 
 /** A PNG from its pixels' rows, as they would be before filtering. */

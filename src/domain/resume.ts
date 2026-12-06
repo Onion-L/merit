@@ -1,6 +1,8 @@
 // A resume: what the user writes, how it looks, and the rules of its shape.
 // Nothing here knows about screens or storage, so the layout, the exports and
 // the imports all work on the same thing.
+import { emptyRich, richEmpty, textOf } from "./rich";
+import type { RichText } from "./rich";
 
 export type TemplateId = "classic" | "serif" | "twocolumn" | "swiss" | "minimal" | "timeline";
 export const templateIds: readonly TemplateId[] = ["classic", "serif", "twocolumn", "swiss", "minimal", "timeline"];
@@ -97,9 +99,6 @@ export interface Language {
   proficiency: string;
 }
 
-/** A run of a text set in bold, from `start` to `end` in the text's own units (those of a string's indexes). */
-export type Span = [number, number];
-
 /** One record of a module that holds several: an id, so lists keep each record's identity, and its fields. */
 export type Entry<T> = T & { id: string };
 
@@ -123,9 +122,8 @@ export interface Resume {
   template: TemplateId;
   style: ResumeStyle;
   basics: Basics;
-  summary: string;
-  /** What the summary sets in bold. It stands apart from the text, so that everything which reads the text as words still can. */
-  summaryBold: Span[];
+  /** What the person says of themselves: paragraphs of words that may be set in bold, in italic, underlined or linked (D21). */
+  summary: RichText;
   work: Entry<Work>[];
   education: Entry<Education>[];
   projects: Entry<Project>[];
@@ -219,8 +217,7 @@ export function createResume(options: { name: string; template: TemplateId; styl
     template: options.template,
     style: { ...defaultStyle, font: defaults.font, accent: defaults.accent, ...options.style },
     basics: emptyBasics(),
-    summary: "",
-    summaryBold: [],
+    summary: emptyRich(),
     work: [],
     education: [],
     projects: [],
@@ -250,7 +247,7 @@ export function isModuleEmpty(resume: Resume, module: ModuleKey): boolean {
     case "basics":
       return Object.values(resume.basics).every((value) => value === null || blank(value));
     case "summary":
-      return blank(resume.summary);
+      return richEmpty(resume.summary);
     default:
       return resume[module].every((entry) => isEntryEmpty(module, entry));
   }
@@ -326,7 +323,7 @@ export function dateStyleOf(resume: Resume): "zh" | "en" {
   const text = [
     resume.basics.name,
     resume.basics.title,
-    resume.summary,
+    textOf(resume.summary),
     ...resume.work.flatMap((entry) => [entry.company, entry.role, ...entry.description]),
   ].join(" ");
   return /[\u3400-\u9fff]/.test(text) ? "zh" : "en";

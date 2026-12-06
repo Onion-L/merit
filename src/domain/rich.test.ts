@@ -1,0 +1,159 @@
+// A rich text as the app keeps it, and as the editor's document: each made
+// from the other, and a place in one found in the other.
+import { expect, test } from "nsh/test";
+import type { RichNodeJSON } from "nsh/base";
+import { bulletRich, docOf, emptyRich, legacyRich, offsetOfPos, placeAfter, plainRich, posOfOffset, richEmpty, richOfDoc, richOfJson, safeLink, sameRich, selectionAfter, textOf, tidyRich } from "./rich";
+import type { RichText } from "./rich";
+
+test("a rich text is kept tidy: runs made the same way are one, nothing empty stays, and a bullet goes only one deep", () => {
+  expect(tidyRich([{ runs: [{ text: "a", bold: true }, { text: "b", bold: true }, { text: "" }, { text: "c" }] }, { runs: [] }, { runs: [{ text: "d" }] }])).toEqual([{ runs: [{ text: "ab", bold: true }, { text: "c" }] }, { runs: [{ text: "d" }] }]);
+  // A run's unset marks are not written, so two texts made the same way read the same.
+  expect(sameRich([{ runs: [{ text: "a", bold: false }] }], [{ runs: [{ text: "a" }] }])).toBe(true);
+  expect(sameRich([{ runs: [{ text: "a", bold: true }] }], [{ runs: [{ text: "a" }] }])).toBe(false);
+  // Nothing in it is one empty paragraph, and not no paragraph at all.
+  expect(tidyRich([])).toEqual([{ runs: [] }]);
+  expect(tidyRich([{ runs: [] }])).toEqual(emptyRich());
+  expect(richEmpty(emptyRich())).toBe(true);
+  expect(richEmpty([{ runs: [{ text: "  " }] }])).toBe(true);
+  expect(richEmpty(plainRich("a"))).toBe(false);
+  // A deep bullet with nothing to be deep in is a bullet, and none goes deeper than a list in an item.
+  const deep: RichText = [{ runs: [{ text: "a" }], bullet: true, level: 1 }, { runs: [{ text: "b" }], bullet: true, level: 1 }, { runs: [{ text: "c" }], bullet: true, level: 5 }, { runs: [{ text: "d" }], bullet: true, level: 1 }];
+  expect(tidyRich(deep).map((block) => block.level)).toEqual([0, 1, 1, 1]);
+});
+
+test("a plain text and a list of lines are rich texts, and the words of a rich text are its text", () => {
+  expect(plainRich("One\n\nTwo")).toEqual([{ runs: [{ text: "One" }] }, { runs: [] }, { runs: [{ text: "Two" }] }]);
+  expect(textOf(plainRich("One\nTwo"))).toBe("One\nTwo");
+  expect(textOf(bulletRich(["Lead", "Ship"]))).toBe("Lead\nShip");
+  expect(bulletRich(["Lead"])).toEqual([{ runs: [{ text: "Lead" }], bullet: true, level: 0 }]);
+  // A line broken inside a paragraph is a line break in its run.
+  expect(textOf([{ runs: [{ text: "One\nTwo", bold: true }] }])).toBe("One\nTwo");
+});
+
+const mixed: RichText = [
+  { runs: [{ text: "One" }] },
+  { runs: [{ text: "a", bold: true, link: "https://example.com" }, { text: "b", italic: true, underline: true }] },
+  { runs: [{ text: "c" }], bullet: true, level: 0 },
+  { runs: [{ text: "d\n e" }], bullet: true, level: 1 },
+  { runs: [{ text: "f" }], bullet: true, level: 0 },
+  { runs: [{ text: "Last" }] },
+];
+
+test("a rich text is a document of paragraphs and of bullet lists, an item deep, and is read back as it was", () => {
+  const doc = docOf(mixed);
+  expect(doc).toEqual({
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: "One" }] },
+      { type: "paragraph", content: [{ type: "text", text: "a", marks: [{ type: "bold" }, { type: "link", attrs: { href: "https://example.com" } }] }, { type: "text", text: "b", marks: [{ type: "italic" }, { type: "underline" }] }] },
+      {
+        type: "bulletList",
+        content: [
+          {
+            type: "listItem",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "c" }] },
+              { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "d" }, { type: "hardBreak" }, { type: "text", text: " e" }] }] }] },
+            ],
+          },
+          { type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "f" }] }] },
+        ],
+      },
+      { type: "paragraph", content: [{ type: "text", text: "Last" }] },
+    ],
+  });
+  expect(richOfDoc(doc)).toEqual(mixed);
+  // Empty, the document holds one empty paragraph, and it is an empty rich text again.
+  expect(docOf(emptyRich())).toEqual({ type: "doc", content: [{ type: "paragraph", content: [] }] });
+  expect(richOfDoc(docOf(emptyRich()))).toEqual([{ runs: [] }]);
+});
+
+test("a document the app would not have made is read for what it holds: each paragraph is a block, and a list in an item is one deeper", () => {
+  const doc: RichNodeJSON = {
+    type: "doc",
+    content: [
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Title", marks: [{ type: "bold" }] }] },
+      { type: "blockquote", content: [{ type: "paragraph", content: [{ type: "text", text: "Quoted", marks: [{ type: "italic" }, { type: "strike" }] }] }] },
+      { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [] }, { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "Deep" }] }] }] }] }] },
+    ],
+  };
+  // The empty item the deep one is in is kept: it is what makes the deep one deep.
+  expect(richOfDoc(doc)).toEqual([{ runs: [{ text: "Title", bold: true }] }, { runs: [{ text: "Quoted", italic: true }] }, { runs: [], bullet: true, level: 0 }, { runs: [{ text: "Deep" }], bullet: true, level: 1 }]);
+});
+
+test("a place in a document is a place in its words, and back: a block a line, a hard break a character", () => {
+  const doc = docOf(mixed);
+  // As ProseMirror counts (L51): a node's content begins one past where the node begins, and the first paragraph begins at 0.
+  // "One" at 1, "ab" at 6, "c" at 12, "d\n e" at 17, "f" at 27 and "Last" at 32.
+  expect([1, 6, 12, 17, 27, 32].map((pos) => offsetOfPos(doc, pos).offset)).toEqual([0, 0, 0, 0, 0, 0]);
+  expect([4, 8, 13, 21, 28, 36].map((pos) => offsetOfPos(doc, pos).offset)).toEqual([3, 2, 1, 4, 1, 4]);
+  // After "a" in the second paragraph, and at the end of the deep item's.
+  expect(offsetOfPos(doc, 7)).toEqual({ block: 1, offset: 1, flat: 5 });
+  expect(offsetOfPos(doc, 21)).toEqual({ block: 3, offset: 4, flat: 13 });
+  const within = [1, 2, 3, 4, 6, 7, 8, 12, 13, 17, 18, 19, 20, 21, 27, 28, 32, 33, 34, 35, 36];
+  for (const pos of within) {
+    expect(posOfOffset(mixed, offsetOfPos(doc, pos).flat)).toBe(pos);
+  }
+  // Past the end is the end.
+  expect(posOfOffset(mixed, 999)).toBe(36);
+});
+
+test("a place in a text stands where it should once the text has changed", () => {
+  // Before a change typed later on, it does not move.
+  expect(placeAfter("Led the team", "Led the teams", 4)).toBe(4);
+  // After what was taken away before it, it moves back with the words.
+  expect(placeAfter("I led the team", "Led the team", 14)).toBe(12);
+  // Where something was typed and is taken back, it stands where the words now end.
+  expect(placeAfter("Led the teams", "Led the team", 13)).toBe(12);
+  // Where words are put back, or put in, it stands after them.
+  expect(placeAfter("Led the", "Led the team", 7)).toBe(12);
+  expect(placeAfter("Led team", "Led the team", 4)).toBe(8);
+  // Inside a character of two halves, it falls to the whole character.
+  expect(placeAfter("a😀b", "ab", 2)).toBe(1);
+  expect(placeAfter("ab", "a😀b", 1)).toBe(3);
+});
+
+test("the selection of a document is the selection of the text an undo gives back", () => {
+  const typed: RichText = [{ runs: [{ text: "Led the team" }] }];
+  // Typing taken back: the caret, at the end of twelve characters (one past the paragraph's last), stands where the words now end.
+  expect(selectionAfter(docOf(typed), [{ runs: [{ text: "Led the" }] }], 13, 13)).toEqual({ from: 8, to: 8 });
+  // A caret told past the end is the end.
+  expect(selectionAfter(docOf(typed), [{ runs: [{ text: "Led the" }] }], 99, 99)).toEqual({ from: 8, to: 8 });
+  // A deletion taken back: the caret stands after the words put back.
+  expect(selectionAfter(docOf([{ runs: [{ text: "Led the" }] }]), typed, 8, 8)).toEqual({ from: 13, to: 13 });
+  // A format switched over a selection, here "the": the words are the same, and so is the selection.
+  expect(selectionAfter(docOf(typed), [{ runs: [{ text: "Led " }, { text: "the", bold: true }, { text: " team" }] }], 5, 8)).toEqual({ from: 5, to: 8 });
+  // A block taken away before the caret, or put before it: the caret goes with the words it stands after.
+  const two: RichText = [{ runs: [{ text: "One" }] }, { runs: [{ text: "Two" }] }];
+  expect(selectionAfter(docOf(two), [{ runs: [{ text: "Two" }] }], 9, 9)).toEqual({ from: 4, to: 4 });
+  expect(selectionAfter(docOf(two), [{ runs: [{ text: "Zero" }] }, ...two], 9, 9)).toEqual({ from: 15, to: 15 });
+  // Over a list, where the paragraphs sit deeper.
+  expect(selectionAfter(docOf(mixed), mixed, 21, 21)).toEqual({ from: 21, to: 21 });
+  expect(selectionAfter(docOf(mixed), [{ runs: [{ text: "One" }] }, { runs: [{ text: "ab" }] }], 15, 15)).toEqual({ from: 8, to: 8 });
+});
+
+test("a link is kept where it leads somewhere the app opens, and nowhere else", () => {
+  expect(safeLink("https://example.com/a?b=c")).toBe("https://example.com/a?b=c");
+  expect(safeLink("  mailto:me@example.com ")).toBe("mailto:me@example.com");
+  // Written bare, a web page opens over https and a mail address over mailto.
+  expect(safeLink("example.com/post")).toBe("https://example.com/post");
+  expect(safeLink("me@example.com")).toBe("mailto:me@example.com");
+  expect(safeLink("tel:+15550100")).toBeUndefined();
+  expect(safeLink("javascript:alert(1)")).toBeUndefined();
+  expect(safeLink("example")).toBeUndefined();
+  expect(safeLink(42)).toBeUndefined();
+});
+
+test("a rich text is read from what a file holds, and from what a file from before held", () => {
+  // What is not a boolean is not a mark, a level is a whole number, and a first bullet is one of a list's own: a level is read only in a bullet after a bullet.
+  expect(richOfJson([{ runs: [{ text: "a" }, { text: "b", bold: "yes" }, "x"], bullet: true, level: 1.7 }, { runs: [] }, { runs: [{ text: "c" }], bullet: true, level: 1.7 }])).toEqual([
+    { runs: [{ text: "ab" }], bullet: true, level: 0 },
+    { runs: [{ text: "c" }], bullet: true, level: 1 },
+  ]);
+  // Only what is a boolean set is made of the words; a link that leads nowhere the app opens is no link.
+  expect(richOfJson([{ runs: [{ text: "ok", italic: true, underline: true, link: "example.com" }, { text: "no", bold: 1, link: "ftp://x.y/z" }] }])).toEqual([{ runs: [{ text: "ok", italic: true, underline: true, link: "https://example.com" }, { text: "no" }] }]);
+  expect(richOfJson("summary")).toBeNull();
+  expect(richOfJson([])).toEqual(emptyRich());
+  expect(legacyRich("", [])).toEqual(emptyRich());
+  expect(legacyRich("one\ntwo", [[0, 7]])).toEqual([{ runs: [{ text: "one", bold: true }] }, { runs: [{ text: "two", bold: true }] }]);
+});

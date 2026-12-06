@@ -1,0 +1,390 @@
+// A text that can be set in bold, in italic, underlined or linked, in
+// paragraphs and in bullets: what the summary, a description and a note are
+// kept as (D21). It is the app's own shape. The editor works on a document
+// of its own, and that document is made from this and read back into this
+// here, so that nothing else in the app knows of the editor's. A file from
+// before is read into this too: a summary that was one string, with what it
+// set in bold beside it.
+import type { RichNodeJSON } from "nsh/base";
+
+/** A stretch of words and what is made of them. What is not set is not made of them. */
+export interface RichRun {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  /** Where the words lead, as it was written. */
+  link?: string;
+}
+
+/** A block of a rich text: a paragraph, or an item of a bullet list `level` items deep (0 or 1). */
+export interface RichBlock {
+  runs: RichRun[];
+  bullet?: boolean;
+  level?: number;
+}
+
+/** A text in blocks, each made of runs. */
+export type RichText = RichBlock[];
+
+/** How deep a bullet goes: an item of a list, or of a list in an item. */
+export const DEPTH = 2;
+
+/** A rich text with nothing in it: one empty paragraph. */
+export const emptyRich = (): RichText => [{ runs: [] }];
+
+/** A plain text as a rich text: a block a line. */
+export function plainRich(text: string): RichText {
+  return text.split("\n").map((line) => ({ runs: line === "" ? [] : [{ text: line }] }));
+}
+
+/** Lines as bullets: a block a line, each the item of a list. */
+export function bulletRich(lines: readonly string[]): RichText {
+  return lines.map((line) => ({ runs: line === "" ? [] : [{ text: line }], bullet: true, level: 0 }));
+}
+
+/** The words of a rich text: a line a block. */
+export function textOf(rich: RichText): string {
+  return rich.map((block) => block.runs.map((run) => run.text).join("")).join("\n");
+}
+
+/** Whether nothing is written in a rich text. */
+export const richEmpty = (rich: RichText): boolean => textOf(rich).trim() === "";
+
+/**
+ * The address a link opens, as a link is kept: a web page or a mail address,
+ * as it was written with its scheme, or a bare name of a web page or a mail
+ * address with the scheme it stands for. Anything else is no link: nothing a
+ * file or a paste brings makes the app open what its capability does not
+ * (`openUrl` in `nsh.json`).
+ */
+export function safeLink(href: unknown): string | undefined {
+  if (typeof href !== "string") return undefined;
+  const value = href.trim();
+  if (/^(?:https?:\/\/|mailto:)\S+$/i.test(value)) return value;
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return `mailto:${value}`;
+  if (/^[\w-]+(?:\.[\w-]+)+(?:[/?#]\S*)?$/.test(value)) return `https://${value}`;
+  return undefined;
+}
+
+/** Whether two runs are made the same way. */
+const alike = (a: RichRun, b: RichRun): boolean => !!a.bold === !!b.bold && !!a.italic === !!b.italic && !!a.underline === !!b.underline && (a.link ?? "") === (b.link ?? "");
+
+/** The run as it is kept: only what is made of it is written down, and a link only where it leads somewhere the app opens. */
+const lean = (run: RichRun): RichRun => {
+  const link = safeLink(run.link);
+  return {
+    text: run.text,
+    ...(run.bold ? { bold: true } : {}),
+    ...(run.italic ? { italic: true } : {}),
+    ...(run.underline ? { underline: true } : {}),
+    ...(link ? { link } : {}),
+  };
+};
+
+/**
+ * A rich text as it is kept: runs with nothing in them are left out, runs
+ * made the same way are one, a bullet goes no deeper than `DEPTH`, a deep
+ * bullet with nothing to be deep in is a bullet, and a block with nothing in
+ * it is left out, but for the one of an empty text and for an empty bullet a
+ * deeper bullet stands in. The page shows nothing of an empty block, so
+ * keeping it would only tell two texts apart that read the same.
+ */
+export function tidyRich(rich: RichText): RichText {
+  const tidy: RichText = [];
+  for (const [index, block] of rich.entries()) {
+    const runs: RichRun[] = [];
+    for (const run of block.runs ?? []) {
+      if (typeof run?.text !== "string" || run.text === "") continue;
+      const last = runs.at(-1);
+      if (last && alike(last, run)) last.text += run.text;
+      else runs.push(lean(run));
+    }
+    if (runs.length === 0) {
+      // The empty bullet a deeper bullet stands in is what gives the depth its place.
+      const after = rich[index + 1];
+      if (!(block.bullet === true && after?.bullet && (after.level ?? 0) > 0)) continue;
+      tidy.push({ runs: [], bullet: true, level: 0 });
+      continue;
+    }
+    const bullet = block.bullet === true;
+    // A bullet deeper than the one before it is one deeper at most: a list is made in the item of a list.
+    const level = bullet ? (block.level && tidy.at(-1)?.bullet ? Math.min(block.level, DEPTH - 1, (tidy.at(-1)?.level ?? 0) + 1) : 0) : 0;
+    tidy.push({ runs, ...(bullet ? { bullet: true, level } : {}) });
+  }
+  return tidy.length > 0 ? tidy : emptyRich();
+}
+
+/** Whether two rich texts are the same text, made the same way. */
+export const sameRich = (a: RichText, b: RichText): boolean => JSON.stringify(tidyRich(a)) === JSON.stringify(tidyRich(b));
+
+/** The marks of a run, in the order they are kept. */
+const MARKS = ["bold", "italic", "underline"] as const;
+
+/** The nodes of a block's runs: text with its marks, and a hard break where a run breaks its line. */
+const inlines = (runs: readonly RichRun[]): RichNodeJSON[] => {
+  const nodes: RichNodeJSON[] = [];
+  for (const run of runs) {
+    const marks: { type: string; attrs?: Record<string, unknown> }[] = [];
+    for (const mark of MARKS) if (run[mark]) marks.push({ type: mark });
+    if (run.link) marks.push({ type: "link", attrs: { href: run.link } });
+    run.text.split("\n").forEach((part, at) => {
+      if (at > 0) nodes.push({ type: "hardBreak" });
+      if (part !== "") nodes.push(marks.length > 0 ? { type: "text", text: part, marks } : { type: "text", text: part });
+    });
+  }
+  return nodes;
+};
+
+const paragraphOf = (block: RichBlock): RichNodeJSON => ({ type: "paragraph", content: inlines(block.runs) });
+
+/**
+ * A rich text as the editor's document: a paragraph for each block, and one
+ * bullet list for the bullets in a row, a deeper bullet being an item of a
+ * list inside the item before it.
+ */
+export function docOf(rich: RichText): RichNodeJSON {
+  const content: RichNodeJSON[] = [];
+  let list: RichNodeJSON[] | null = null;
+  let item: RichNodeJSON | null = null;
+  for (const block of tidyRich(rich)) {
+    if (!block.bullet) {
+      list = null;
+      item = null;
+      content.push(paragraphOf(block));
+      continue;
+    }
+    if (block.level && list && item) {
+      let nested = item.content!.find((node) => node.type === "bulletList");
+      if (!nested) {
+        nested = { type: "bulletList", content: [] };
+        item.content!.push(nested);
+      }
+      nested.content!.push({ type: "listItem", content: [paragraphOf(block)] });
+      continue;
+    }
+    if (!list) {
+      list = [];
+      content.push({ type: "bulletList", content: list });
+    }
+    item = { type: "listItem", content: [paragraphOf(block)] };
+    list.push(item);
+  }
+  return { type: "doc", content: content.length > 0 ? content : [paragraphOf({ runs: [] })] };
+}
+
+/** The runs of a block's nodes: text under the same marks is one run, a hard break is a line break in it. */
+const runsOf = (nodes: readonly RichNodeJSON[]): RichRun[] => {
+  const runs: RichRun[] = [];
+  for (const node of nodes) {
+    const marks = node.marks ?? [];
+    const run: RichRun = {
+      text: node.type === "hardBreak" ? "\n" : typeof node.text === "string" ? node.text : "",
+      ...(marks.some((mark) => mark.type === "bold") ? { bold: true } : {}),
+      ...(marks.some((mark) => mark.type === "italic") ? { italic: true } : {}),
+      ...(marks.some((mark) => mark.type === "underline") ? { underline: true } : {}),
+    };
+    const href = safeLink(marks.find((mark) => mark.type === "link")?.attrs?.href);
+    if (href) run.link = href;
+    const last = runs.at(-1);
+    if (last && alike(last, run)) last.text += run.text;
+    else runs.push(run);
+  }
+  return runs;
+};
+
+/**
+ * The editor's document as a rich text. Each paragraph is a block, in a list
+ * where the document has it, a list in an item being one deeper. What is not
+ * a paragraph, a list or an item is read for what it holds.
+ */
+export function richOfDoc(doc: RichNodeJSON): RichText {
+  const rich: RichText = [];
+  const read = (node: RichNodeJSON, bullet: boolean, level: number): void => {
+    if (node.type === "bulletList") {
+      for (const item of node.content ?? []) {
+        for (const child of item.content ?? []) read(child, true, child.type === "bulletList" ? Math.min(level + 1, DEPTH - 1) : level);
+      }
+    } else if (node.type === "listItem") {
+      for (const child of node.content ?? []) read(child, bullet, level);
+    } else if (node.text !== undefined || node.type === "hardBreak") {
+      // Words straight in a container: kept as a paragraph of their own.
+      rich.push({ runs: runsOf([node]), ...(bullet ? { bullet: true, level } : {}) });
+    } else if (node.type === "paragraph" || node.type === "heading" || (node.content ?? []).some((child) => child.text !== undefined || child.type === "hardBreak")) {
+      // A block whose children are words, whatever it is called, were it empty.
+      rich.push({ runs: runsOf(node.content ?? []), ...(bullet ? { bullet: true, level } : {}) });
+    } else {
+      // Any other container: each block in it is a block.
+      for (const child of node.content ?? []) read(child, bullet, level);
+    }
+  };
+  for (const node of doc.content ?? []) read(node, false, 0);
+  return tidyRich(rich);
+}
+
+/** How many positions a node takes up in its document: its text, a hard break's one, or its children's and the two that open and close it. */
+const sizeOf = (node: RichNodeJSON): number => (node.text !== undefined ? node.text.length : node.type === "hardBreak" ? 1 : 2 + (node.content ?? []).reduce((sum, child) => sum + sizeOf(child), 0));
+
+/**
+ * Where each paragraph of a document begins and how long its text is, in the
+ * document's positions, as ProseMirror counts them: a node's content begins
+ * one past where the node begins, and the document's at 0 (L51).
+ */
+const paragraphsOf = (doc: RichNodeJSON): { from: number; length: number }[] => {
+  const found: { from: number; length: number }[] = [];
+  /** `at` is where the node's content begins. */
+  const walk = (node: RichNodeJSON, at: number): void => {
+    let inner = at;
+    for (const child of node.content ?? []) {
+      if (child.type === "paragraph") {
+        found.push({ from: inner + 1, length: sizeOf(child) - 2 });
+        inner += sizeOf(child);
+      } else {
+        // Another container begins where this one's next child does, and its content one past that.
+        walk(child, inner + 1);
+        inner += sizeOf(child);
+      }
+    }
+  };
+  // The document's content begins at 0.
+  walk(doc, 0);
+  return found;
+};
+
+/** Whether `at` falls between the two halves of one character. */
+const splits = (text: string, at: number): boolean => at > 0 && at < text.length && high(text.charCodeAt(at - 1)) && low(text.charCodeAt(at));
+const high = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
+const low = (unit: number): boolean => unit >= 0xdc00 && unit <= 0xdfff;
+
+/** A place in a rich text as a place in its words: a block a line. */
+const flatOf = (rich: RichText, block: number, offset: number): number => rich.slice(0, block).reduce((sum, one) => sum + one.runs.reduce((n, run) => n + run.text.length, 0) + 1, 0) + offset;
+
+/**
+ * Where a place in a document stands in the words of it: a block a line. The
+ * place is in the document's positions; the answer counts the characters of
+ * its blocks and a line break for each block's end.
+ */
+export function offsetOfPos(doc: RichNodeJSON, pos: number): { block: number; offset: number; flat: number } {
+  const rich = richOfDoc(doc);
+  const found = paragraphsOf(doc);
+  for (const [block, span] of found.entries()) {
+    if (pos <= span.from + span.length) return { block, offset: Math.max(0, pos - span.from), flat: flatOf(rich, block, Math.max(0, pos - span.from)) };
+  }
+  const block = found.length - 1;
+  return { block, offset: found.at(-1)?.length ?? 0, flat: flatOf(rich, block, found.at(-1)?.length ?? 0) };
+}
+
+/** A place in the words of a rich text as a place in the document made of it. */
+export function posOfOffset(rich: RichText, flat: number): number {
+  const found = paragraphsOf(docOf(rich));
+  let at = 0;
+  for (const span of found) {
+    if (flat <= at + span.length) return span.from + (flat - at);
+    at += span.length + 1;
+  }
+  return found.at(-1) ? found.at(-1)!.from + found.at(-1)!.length : 1;
+}
+
+/**
+ * Where a place in a text stands once the text has changed: where it was
+ * before the change, moved on with what comes after it, after words put
+ * where it stood, and where the new words end when the change took the place
+ * itself. A line is counted for each block, as the words of a rich text are.
+ */
+export function placeAfter(before: string, after: string, at: number): number {
+  let lead = 0;
+  while (lead < before.length && lead < after.length && lead < at && before.charCodeAt(lead) === after.charCodeAt(lead)) lead++;
+  if (splits(before, lead)) lead--;
+  let tail = 0;
+  while (tail < before.length - lead && tail < after.length - lead && before.charCodeAt(before.length - 1 - tail) === after.charCodeAt(after.length - 1 - tail)) tail++;
+  if (splits(after, after.length - tail)) tail--;
+  // Words put where the place stood, and nothing taken: it stands after them, as it would had they been typed.
+  if (at === lead && before.length - tail === lead && after.length - tail > lead) return after.length - tail;
+  if (at <= lead) return at;
+  if (at >= before.length - tail) return at + after.length - before.length;
+  return after.length - tail;
+}
+
+/**
+ * The selection of a document, as the selection of the document the text has
+ * become: each end is placed where the words it stood by stand now. What the
+ * undo of the app's history gives back is another text, not a step the
+ * editor could follow, so the place is found from the words (D21).
+ */
+export function selectionAfter(before: RichNodeJSON, after: RichText, from: number, to: number): { from: number; to: number } {
+  const was = richOfDoc(before);
+  const words = textOf(was);
+  const now = textOf(tidyRich(after));
+  const start = offsetOfPos(before, from);
+  const end = offsetOfPos(before, to);
+  return { from: posOfOffset(after, placeAfter(words, now, start.flat)), to: posOfOffset(after, placeAfter(words, now, end.flat)) };
+}
+
+/** A run of a text set in bold, as a file from before the summary was a rich text writes it: from `start` to `end` in the characters of its string. */
+type Span = [number, number];
+
+/** What such a file says a text sets in bold: each run as two whole numbers, where it starts and where it ends. What is not that is no run. */
+const spansOf = (value: unknown): Span[] =>
+  Array.isArray(value)
+    ? value.filter((span): span is Span => Array.isArray(span) && span.length === 2 && span.every((at) => typeof at === "number" && Number.isInteger(at)))
+    : [];
+
+/**
+ * A summary as a file from before the summary was a rich text kept it: its
+ * words, with the runs it set in bold beside them. A run that reaches past
+ * the text ends where the text does, and one that ends in the line break
+ * between two paragraphs ends where its paragraph does.
+ */
+export function legacyRich(text: string, bold: unknown): RichText {
+  const runs: Span[] = [];
+  for (const [first, last] of spansOf(bold)) {
+    const start = Math.max(0, first);
+    const end = Math.min(text.length, last);
+    if (start < end) runs.push([start, end]);
+  }
+  runs.sort((a, b) => a[0] - b[0]);
+  const rich: RichText = [];
+  let at = 0;
+  for (const line of text.split("\n")) {
+    const from = at;
+    at += line.length + 1;
+    const block: RichRun[] = [];
+    let word = 0;
+    for (const [start, end] of runs) {
+      // Only what of the run is in this line is this line's.
+      const lead = Math.max(start, from, from + word);
+      const tail = Math.min(end, from + line.length);
+      if (lead >= tail) continue;
+      if (lead > from + word) block.push({ text: line.slice(word, lead - from) });
+      block.push({ text: line.slice(lead - from, tail - from), bold: true });
+      word = tail - from;
+    }
+    if (word < line.length || block.length === 0) block.push({ text: line.slice(word) });
+    rich.push({ runs: block });
+  }
+  return tidyRich(rich);
+}
+
+/** A block as a file holds it, or `null` where it holds none. */
+const blockOf = (value: unknown): RichBlock | null => {
+  if (typeof value !== "object" || value === null || !Array.isArray((value as { runs?: unknown }).runs)) return null;
+  const block = value as { runs: unknown[]; bullet?: unknown; level?: unknown };
+  const runs = block.runs.filter((run): run is RichRun => typeof run === "object" && run !== null && typeof (run as { text?: unknown }).text === "string");
+  const level = block.level;
+  return {
+    // Only what is set as a boolean is made of the words.
+    runs: runs.map((run) => lean({ text: run.text, ...(run.bold === true ? { bold: true } : {}), ...(run.italic === true ? { italic: true } : {}), ...(run.underline === true ? { underline: true } : {}), ...(run.link !== undefined ? { link: run.link } : {}) })),
+    ...(block.bullet === true ? { bullet: true, level: typeof level === "number" && Number.isFinite(level) ? Math.trunc(level) : 0 } : {}),
+  };
+};
+
+/**
+ * A rich text as a file holds it. What is not a block is left out, a run that
+ * is not one is left out, and a link that leads somewhere the app does not
+ * open is no link. `null` where the file holds no rich text at all: a summary
+ * that was one string, as files from before kept it.
+ */
+export function richOfJson(value: unknown): RichText | null {
+  if (!Array.isArray(value)) return null;
+  return tidyRich(value.map(blockOf).filter((block): block is RichBlock => block !== null));
+}

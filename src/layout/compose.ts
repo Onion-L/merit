@@ -2,9 +2,9 @@
 // way, into one column or two, and each column is cut into A4 pages. The page
 // the preview shows and the page the PNG export draws both come from here,
 // which is what keeps them the same.
-import { runsOf, within } from "../domain/bold";
 import { dateStyleOf, fontFamily, formatMonth, isEntryEmpty, isProficiency, isUrl, listModules, sectionOrderOf, showsSection, toUrl } from "../domain/resume";
 import type { ListModule, OrderedModule, Resume } from "../domain/resume";
+import type { RichBlock } from "../domain/rich";
 import { sectionTitleIn, txIn } from "../i18n";
 import { A4, luminance, paper } from "./document";
 import type { BlockRef, Document, Item, Page, PlacedBlock } from "./document";
@@ -366,22 +366,34 @@ function heading(flow: Flow, kit: Kit, title: string, ref: BlockRef, look: Look,
 /** The weight the page sets what the user made bold in: the boldest face the fonts are kept in. */
 const BOLD = 700;
 
-/** What the person says of themselves. What they set in bold is set in the bold face, and measured as wide as that face is. */
+/**
+ * A rich text's block as the page sets it: what is bold in the bold face, what is italic in the italic, what is underlined under a
+ * line, and a link under a line too, as every link of the page is, one to open from the page and from the PDF. `style` is what
+ * the block's place sets for all of it.
+ */
+function richRuns(kit: Kit, block: RichBlock, style: { scale?: number; color?: string } = {}): Run[] {
+  // A run of nothing but space is kept: it is the room between two words, whichever run it is made in (L50).
+  return block.runs.map((run) =>
+    kit.run(run.text, {
+      ...style,
+      ...(run.bold ? { weight: BOLD } : {}),
+      ...(run.italic ? { italic: true } : {}),
+      ...(run.underline || run.link ? { underline: true } : {}),
+      ...(run.link ? { link: run.link } : {}),
+    }),
+  );
+}
+
+/** What the person says of themselves: a paragraph for each of its blocks. */
 function summary(flow: Flow, kit: Kit, look: Look, open: Open): void {
   const ref: BlockRef = { module: "summary" };
   const align = look.centered ? "center" : "left";
   open("summary", ref);
-  const { summary: text, summaryBold } = kit.resume;
   flow.group({ ref, top: 6, breakable: true }, (group) => {
-    let at = 0;
     let shown = 0;
-    for (const paragraph of text.split("\n")) {
-      // Where the paragraph starts in the whole summary is where its bold is told from.
-      const from = at;
-      at += paragraph.length + 1;
-      if (!paragraph.trim()) continue;
-      const runs = runsOf(paragraph, within(summaryBold, from, from + paragraph.length)).map((run) => kit.run(run.text, run.bold ? { weight: BOLD } : {}));
-      group.para(runs, { ref, top: shown++ === 0 ? 0 : 4, align });
+    for (const block of kit.resume.summary) {
+      if (block.runs.every((run) => run.text.trim() === "")) continue;
+      group.para(richRuns(kit, block), { ref, top: shown++ === 0 ? 0 : 4, align });
     }
   });
 }

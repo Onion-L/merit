@@ -141,14 +141,23 @@ test("a backup keeps the order, the hiding and the names a resume gives its sect
   expect(rough?.sectionTitles).toEqual({ skills: "工具" });
 });
 
-test("a backup keeps what the summary sets in bold, and one from before the summary had bold has none", () => {
-  const bold: Resume = { ...createSampleResume(), summary: "Led the team", summaryBold: [[0, 3]] };
-  expect(parseBackup(toBackup(bold))).toEqual(bold);
-  const { summaryBold, ...before } = bold;
-  void summaryBold;
-  expect(coerceResume(before)?.summaryBold).toEqual([]);
+test("a backup keeps the summary as it was made, and one from before the summary was a rich text reads as it meant", () => {
+  const made: Resume = {
+    ...createSampleResume(),
+    summary: [{ runs: [{ text: "Led " }, { text: "the team", bold: true, italic: true, underline: true, link: "https://example.com" }] }, { runs: [{ text: "More." }] }],
+  };
+  expect(parseBackup(toBackup(made))).toEqual(made);
+  // Before: one string, with what it set in bold beside it.
+  expect(coerceResume({ summary: "Led the team", summaryBold: [[0, 3]] })?.summary).toEqual([{ runs: [{ text: "Led", bold: true }, { text: " the team" }] }]);
   // A run is two whole numbers: what is not that is no run. One that reaches past the text ends where the text does, and ones that touch are one.
-  const rough = coerceResume({ summary: "abcdef", summaryBold: [[3, 99], [1], ["a", 2], [2.5, 4], [0, 1], [1, 2], "x", null] });
-  expect(rough?.summaryBold).toEqual([[0, 2], [3, 6]]);
-  expect(coerceResume({ summary: "abc", summaryBold: "bold" })?.summaryBold).toEqual([]);
+  expect(coerceResume({ summary: "abcdef", summaryBold: [[3, 99], [1], ["a", 2], [2.5, 4], [0, 1], [1, 2], "x", null] })?.summary).toEqual([{ runs: [{ text: "ab", bold: true }, { text: "c" }, { text: "def", bold: true }] }]);
+  expect(coerceResume({ summary: "abc", summaryBold: "bold" })?.summary).toEqual([{ runs: [{ text: "abc" }] }]);
+  // A run is told in the characters of the string, the line break among them.
+  expect(coerceResume({ summary: "ab\ncd", summaryBold: [[1, 4]] })?.summary).toEqual([{ runs: [{ text: "a" }, { text: "b", bold: true }] }, { runs: [{ text: "c", bold: true }, { text: "d" }] }]);
+  // What the file holds that is no block, and no run, is left out; a link that leads where the app does not open is no link, and one written bare gets its scheme.
+  expect(
+    coerceResume({ summary: [{ runs: [{ text: "ok" }, "x", { text: 3 }, { text: "site", link: "javascript:alert(1)" }, { text: "mail", link: "me@example.com" }] }, "no", { bullet: true, level: 99 }] })?.summary,
+  ).toEqual([{ runs: [{ text: "oksite" }, { text: "mail", link: "mailto:me@example.com" }] }]);
+  // A summary that is nothing at all is the empty rich text, not nothing.
+  expect(coerceResume({})?.summary).toEqual([{ runs: [] }]);
 });

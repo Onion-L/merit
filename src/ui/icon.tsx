@@ -34,6 +34,7 @@ import gripVertical from "../../assets/icons/grip-vertical.svg";
 import image from "../../assets/icons/image.svg";
 import imagePlus from "../../assets/icons/image-plus.svg";
 import info from "../../assets/icons/info.svg";
+import italic from "../../assets/icons/italic.svg";
 import languages from "../../assets/icons/languages.svg";
 import layoutGrid from "../../assets/icons/layout-grid.svg";
 import layoutTemplate from "../../assets/icons/layout-template.svg";
@@ -48,12 +49,14 @@ import pen from "../../assets/icons/pen.svg";
 import phone from "../../assets/icons/phone.svg";
 import plus from "../../assets/icons/plus.svg";
 import redo2 from "../../assets/icons/redo-2.svg";
+import removeFormatting from "../../assets/icons/remove-formatting.svg";
 import search from "../../assets/icons/search.svg";
 import settings2 from "../../assets/icons/settings-2.svg";
 import sparkles from "../../assets/icons/sparkles.svg";
 import squarePen from "../../assets/icons/square-pen.svg";
 import trash2 from "../../assets/icons/trash-2.svg";
 import undo2 from "../../assets/icons/undo-2.svg";
+import underline from "../../assets/icons/underline.svg";
 import user from "../../assets/icons/user.svg";
 import x from "../../assets/icons/x.svg";
 import zoomIn from "../../assets/icons/zoom-in.svg";
@@ -89,6 +92,7 @@ const icons = {
   "image": image,
   "image-plus": imagePlus,
   "info": info,
+  "italic": italic,
   "languages": languages,
   "layout-grid": layoutGrid,
   "layout-template": layoutTemplate,
@@ -103,12 +107,14 @@ const icons = {
   "phone": phone,
   "plus": plus,
   "redo-2": redo2,
+  "remove-formatting": removeFormatting,
   "search": search,
   "settings-2": settings2,
   "sparkles": sparkles,
   "square-pen": squarePen,
   "trash-2": trash2,
   "undo-2": undo2,
+  "underline": underline,
   "user": user,
   "x": x,
   "zoom-in": zoomIn,

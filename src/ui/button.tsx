@@ -81,6 +81,8 @@ export interface IconButtonProps {
   icon: IconName;
   /** What screen readers say: an icon-only control has no text of its own. */
   label: string;
+  /** What activating the button does, for screen readers: what the icon alone does not say. */
+  hint?: string;
   /** The icon's side, in points. */
   iconSize?: number;
   /** The button's side, in points. */
@@ -124,6 +126,7 @@ export function IconButton(props: IconButtonProps) {
       class={`group flex-row items-center justify-center rounded-lg ${iconButtonBoxes[variant]} ${feedback} active:scale-95 ${props.class ?? ""}`}
       style={{ width: props.box ?? 26, height: props.box ?? 26 }}
       accessibilityLabel={props.label}
+      accessibilityHint={props.hint}
       disabled={props.disabled}
       selected={props.selected}
       onPress={props.onPress}
@@ -131,45 +134,6 @@ export function IconButton(props: IconButtonProps) {
       testID={props.testID}
     >
       <Icon name={props.icon} size={props.iconSize ?? 15} class={iconButtonIcons[variant]} />
-    </BaseButton>
-  );
-}
-
-export interface ToolButtonProps {
-  /** The icon before the tool's name. */
-  icon: IconName;
-  /** The tool's name, written out: what a user who does not know the icon reads. */
-  label: string;
-  /** The tool is on: what it works on already has it, and a press takes it off. Screen readers are told so. */
-  on?: boolean;
-  /** What activating the tool does, for screen readers. */
-  hint?: string;
-  disabled?: boolean;
-  onPress?: () => void;
-  /** What the pointer learns by resting on the button; a key's name, such as `keymap.label("mod+z")`, is added to it. */
-  tooltip?: string;
-  /** A key the tool also has, shown with its tooltip. */
-  shortcut?: string;
-  class?: string;
-  testID?: string;
-}
-
-/** A tool with its name beside its icon, on or off: the one way a panel offers a switch that works on what is selected. */
-export function ToolButton(props: ToolButtonProps) {
-  const tip = props.tooltip ? withKey(props.tooltip, props.shortcut) : undefined;
-  return (
-    <BaseButton
-      class={`group h-6 flex-row items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground active:scale-95 selected:bg-primary selected:text-primary-foreground selected:hover:bg-primary disabled:opacity-40 ${feedback} ${props.class ?? ""}`}
-      accessibilityLabel={props.label}
-      accessibilityHint={props.hint}
-      selected={props.on}
-      disabled={props.disabled}
-      onPress={props.onPress}
-      tooltip={tip ? <TextTooltip text={tip} /> : undefined}
-      testID={props.testID}
-    >
-      <Icon name={props.icon} size={13} class="tint-muted-foreground group-hover:tint-foreground group-selected:tint-primary-foreground" />
-      <Text>{props.label}</Text>
     </BaseButton>
   );
 }

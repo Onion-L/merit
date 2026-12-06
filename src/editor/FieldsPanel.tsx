@@ -12,6 +12,7 @@ import { dateStyleOf, formatMonth, isHidden, isProficiency, proficiencies, secti
 import type { Entry, ListModule, OrderedModule } from "../domain/resume";
 import { moduleTitle, moduleTitleIn, tx } from "../i18n";
 import type { MessageKey, UiLanguage } from "../i18n";
+import { historyOf } from "../store/library";
 import { uiLanguage } from "../store/settings";
 import { sameBlock } from "../layout/document";
 import { base64 } from "../platform/files";
@@ -23,7 +24,7 @@ import { BulletsInput, Field, LineInput, PeriodInput, problemOf } from "./inputs
 import type editWith from "./edit";
 import { sectionDrag } from "./reorder";
 import type { SectionDrag } from "./reorder";
-import { BoldTextArea } from "./rich";
+import { RichTextField } from "./RichTextField";
 import { Count, DropdownMenu, FieldControl, Icon, IconButton, TextField } from "../ui";
 import type { IconName, MenuEntry } from "../ui";
 import { motion } from "../ui/motion";
@@ -508,20 +509,21 @@ function Basics(props: { state: EditorState; edit: Edit }) {
   );
 }
 
-/** What the person says of themselves, with what they set in bold. */
+/** What the person says of themselves, with what they made of its words. */
 function Summary(props: { tools: Tools; landing: Landing }) {
-  const { state } = props.tools;
+  const { state, edit } = props.tools;
   const folded = () => isFolded(state, "summary");
+  const history = () => historyOf(state.resume().id);
   return (
     <Section icon="align-left" title={nameOf(state, "summary")} count={0} folded={folded} onToggle={() => foldSection(state, "summary", !folded())} id="summary" section="summary" tools={props.tools} landing={props.landing}>
       <Card dim={isHidden(state.resume(), "summary")}>
-        <BoldTextArea
-          text={() => state.resume().summary}
-          bold={() => state.resume().summaryBold}
-          edit={props.tools.edit}
+        <RichTextField
+          value={() => state.resume().summary}
+          onChange={(next, apart) => edit.summary(next, apart)}
           placeholder={tx("field.summaryPlaceholder")}
           minHeight={96}
           onFocus={() => state.lit.set(blockOf("summary"))}
+          history={{ undo: () => edit.undo(), redo: () => edit.redo(), canUndo: () => history().canUndo, canRedo: () => history().canRedo }}
           accessibilityLabel={tx("field.summary")}
           testID="input-summary"
         />

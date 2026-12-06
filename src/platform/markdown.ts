@@ -1,10 +1,12 @@
 // A resume as Markdown, and Markdown as a resume: the plain-text way to keep
 // a resume's content, and the common ground of most tools that make one.
-import { asMarkdown, fromMarkdown, within } from "../domain/bold";
 import { DataError } from "../domain/backup";
 import { dateStyleOf, defaultStyle, emptyBasics, formatMonth, isEntryEmpty, isUrl, proficiencies, sectionOrderOf, showsSection, uid } from "../domain/resume";
-import type { ListModule, OrderedModule, Resume, Span } from "../domain/resume";
+import type { ListModule, OrderedModule, Resume } from "../domain/resume";
+import { richEmpty, tidyRich } from "../domain/rich";
+import type { RichBlock } from "../domain/rich";
 import { sectionTitleIn, txIn } from "../i18n";
+import { blockAsMarkdown, markdownRuns } from "./inline";
 
 /** What a section is called in Markdown, in both languages an importer meets. */
 const sectionTitles: Record<string, readonly string[]> = {
@@ -66,10 +68,9 @@ export function toMarkdown(resume: Resume, language: "zh" | "en" = dateStyleOf(r
   /** What each section writes of itself, under its own heading. */
   const sections: Record<OrderedModule, () => void> = {
     summary: () => {
-      // What the summary sets in bold is written as Markdown's `**`, told from where the written text begins.
-      const text = resume.summary.trim();
-      const lead = resume.summary.length - resume.summary.replace(/^\s+/, "").length;
-      out.push("", title("summary", 2), "", asMarkdown(text, within(resume.summaryBold, lead, lead + text.length)));
+      // Each paragraph is a line of its own, apart from the others by an empty line, its words in the marks Markdown writes them in.
+      const lines = resume.summary.filter((block) => block.runs.some((run) => run.text.trim() !== "")).map(blockAsMarkdown);
+      out.push("", title("summary", 2), "", lines.join("\n\n"));
     },
     work: () => {
       const work = filled("work");
@@ -287,16 +288,11 @@ export function parseMarkdown(source: string): Partial<Resume> {
       break;
     }
   }
-  const summary: string[] = [];
-  const summaryBold: Span[] = [];
-  let told = 0;
-  /** A line of the summary, its `**` read as bold: what they set bold is told from where the line stands in the whole summary. */
+  const summary: RichBlock[] = [];
+  /** A line of the summary, its marks read out of it. A line with nothing in it is no paragraph. */
   const say = (marked: string) => {
-    const read = fromMarkdown(marked);
-    const at = summary.length === 0 ? 0 : told + 2;
-    for (const [start, end] of read.bold) summaryBold.push([at + start, at + end]);
-    summary.push(read.text);
-    told = at + read.text.length;
+    const runs = markdownRuns(marked);
+    if (runs.some((run) => run.text.trim() !== "")) summary.push({ runs });
   };
   const lists: Record<ListModule, Record<string, unknown>[]> = { work: [], education: [], projects: [], skills: [], certificates: [], languages: [] };
   let module: string | null = null;
@@ -489,8 +485,7 @@ export function parseMarkdown(source: string): Partial<Resume> {
   const written = /[\u3400-\u9fff]/.test(source) ? "zh" : "en";
   return {
     basics,
-    summary: summary.join("\n\n").trim(),
-    summaryBold,
+    summary: tidyRich(summary),
     // Shaped by hand above; the importer reads it back through `coerceResume`, which checks every field.
     work: lists.work as unknown as Resume["work"],
     education: lists.education as unknown as Resume["education"],
@@ -508,7 +503,9 @@ export function parseMarkdown(source: string): Partial<Resume> {
 export function assertReadable(content: Partial<Resume>): void {
   const something = (value: unknown): boolean =>
     typeof value === "string" ? value.trim() !== "" : Array.isArray(value) ? value.length > 0 : value !== null && value !== undefined;
-  if (![content.basics?.name, content.summary, content.work, content.education, content.projects, content.skills, content.certificates, content.languages].some(something)) {
+  // A summary is kept as blocks, one of them even where nothing is written: what has nothing in it is nothing.
+  const said = content.summary === undefined ? undefined : richEmpty(content.summary) ? undefined : content.summary;
+  if (![content.basics?.name, said, content.work, content.education, content.projects, content.skills, content.certificates, content.languages].some(something)) {
     throw new DataError("scanned");
   }
 }

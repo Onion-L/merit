@@ -4,6 +4,8 @@
 import { expect, test } from "nsh/test";
 import { Storage } from "nsh";
 import { createSampleResume } from "../domain/sample";
+import { plainRich } from "../domain/rich";
+import type { RichText } from "../domain/rich";
 import { installTranslations } from "../i18n";
 import { chooseAutoSave } from "./settings";
 import { addResume, discardChanges, duplicateResume, historyOf, library, librarySaveState, loadLibrary, redo, removeResume, renameResume, restoreResume, saveNow, undo, uniqueName, unsavedResumes, updateResume } from "./library";
@@ -24,7 +26,7 @@ async function device(resumes: unknown[]): Promise<void> {
 }
 
 /** What the device holds, by resume: its name and its summary. */
-const onDevice = async (): Promise<{ id: string; name: string; summary: string }[]> => (JSON.parse((await Storage.getItem(KEY)) ?? "{}").resumes ?? []);
+const onDevice = async (): Promise<{ id: string; name: string; summary: RichText }[]> => (JSON.parse((await Storage.getItem(KEY)) ?? "{}").resumes ?? []);
 
 /** Sees the write a change waits for through, to the moment the library says where saving stands. */
 async function untilWritten(): Promise<void> {
@@ -115,7 +117,7 @@ test("a change to the library reaches the device without the changes of a resume
   await device(named(["One", "Two"]));
   const [one, two] = library();
   chooseAutoSave(false);
-  updateResume(one.id, (resume) => ({ ...resume, summary: "Kept in memory" }));
+  updateResume(one.id, (resume) => ({ ...resume, summary: plainRich("Kept in memory") }));
   expect(unsavedResumes()).toEqual([one.id]);
   // Another resume is named again: the library is written at once, and "One" as the device holds it.
   renameResume(two.id, "Two, named again");
@@ -130,7 +132,7 @@ test("a change to the library reaches the device without the changes of a resume
   renameResume(one.id, "One, named again");
   await untilWritten();
   expect((await onDevice())[0]).toMatchObject({ name: "One, named again", summary: createSampleResume(1000).summary });
-  expect(library()[0].summary).toBe("Kept in memory");
+  expect(library()[0].summary).toEqual(plainRich("Kept in memory"));
   expect(unsavedResumes()).toEqual([one.id]);
   // Given up: the resume is what the device holds, name and all, with nothing left to step back to.
   expect(historyOf(one.id).canUndo).toBe(true);
@@ -147,7 +149,7 @@ test("a resume thrown away with changes not written, and taken back, waits to be
   await device(named(["One", "Two"]));
   const [one] = library();
   chooseAutoSave(false);
-  updateResume(one.id, (resume) => ({ ...resume, summary: "Kept in memory" }));
+  updateResume(one.id, (resume) => ({ ...resume, summary: plainRich("Kept in memory") }));
   const removed = removeResume(one.id)!;
   await untilWritten();
   expect((await onDevice()).map((resume) => resume.name)).toEqual(["Two"]);
@@ -155,14 +157,14 @@ test("a resume thrown away with changes not written, and taken back, waits to be
   await untilWritten();
   // Back in the list as it was thrown away, its changes still off the device.
   expect(library().map((resume) => [resume.name, resume.summary])).toEqual([
-    ["One", "Kept in memory"],
+    ["One", plainRich("Kept in memory")],
     ["Two", createSampleResume(1001).summary],
   ]);
-  expect((await onDevice())[0].summary).toBe(createSampleResume(1000).summary);
+  expect((await onDevice())[0].summary).toEqual(createSampleResume(1000).summary);
   expect(unsavedResumes()).toEqual([one.id]);
   expect(librarySaveState()).toBe("dirty");
   await saveNow();
-  expect((await onDevice())[0].summary).toBe("Kept in memory");
+  expect((await onDevice())[0].summary).toEqual(plainRich("Kept in memory"));
   expect(unsavedResumes()).toEqual([]);
 });
 
@@ -171,12 +173,12 @@ test("a resume changed before its first write reaches the device as it was added
   chooseAutoSave(false);
   const added = { ...createSampleResume(1005), id: "resume-added", name: "Added" };
   addResume(added);
-  updateResume(added.id, (resume) => ({ ...resume, summary: "Changed at once" }));
+  updateResume(added.id, (resume) => ({ ...resume, summary: plainRich("Changed at once") }));
   // The resume's change says "not saved" before the library's write is due: the wait is for the device to hold the resume.
   for (let waited = 0; waited < 5000 && (await onDevice()).length < 2; waited += 20) await new Promise((done) => setTimeout(done, 20));
-  expect((await onDevice()).find((resume) => resume.id === added.id)?.summary).toBe(createSampleResume(1005).summary);
+  expect((await onDevice()).find((resume) => resume.id === added.id)?.summary).toEqual(createSampleResume(1005).summary);
   expect(unsavedResumes()).toEqual([added.id]);
   expect(librarySaveState()).toBe("dirty");
   await saveNow();
-  expect((await onDevice()).find((resume) => resume.id === added.id)?.summary).toBe("Changed at once");
+  expect((await onDevice()).find((resume) => resume.id === added.id)?.summary).toEqual(plainRich("Changed at once"));
 });

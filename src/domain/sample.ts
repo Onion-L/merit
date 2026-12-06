@@ -6,6 +6,7 @@
 // ways to reach them are the ones set aside for examples — the domain
 // `example.com`, and the 555 numbers that are never given to a phone.
 import { createResume, templateDefaults, uid } from "./resume";
+import { plainRich } from "./rich";
 import type { Resume, TemplateId } from "./resume";
 import { samplePortrait } from "./samplePortrait";
 
@@ -32,7 +33,7 @@ export function createSampleResume(now = Date.now()): Resume {
       website: "example.com/sam-taylor",
       avatar: samplePortrait,
     },
-    summary: "Product engineer with five years of experience building web tools that people enjoy using. I care about small details, fast interfaces and clear code.",
+    summary: plainRich("Product engineer with five years of experience building web tools that people enjoy using. I care about small details, fast interfaces and clear code."),
     work: [
       entry({
         company: "Northwind Studio",
