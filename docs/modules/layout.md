@@ -8,9 +8,7 @@ A résumé passes through four stages. This document follows that order: measuri
 
 - **One `Document` for everything.** `layoutResume(resume, measurer)` returns `{ document }`. Nothing downstream lays text out again; it draws `document.pages[i].items`.
 - **Everything is in points.** A4 is 595.276 × 841.89. A style's numbers are points, with no conversion.
-- **Hidden and empty sections, and empty records, never reach a page.** `section` asks `showsSection` before it draws a section; what it draws of a section that holds records is what `isEntryEmpty` keeps.
 - **The page's colors are the print's** (`paper` in `src/layout/document.ts`). A dark page is a screen's remapping, never a change to the items (D4).
-- **The résumé's own language decides its dates and its section titles** (`txIn`, `sectionTitleIn`), not the UI's; a title the user gave a section is printed as written, whatever the language.
 
 ## Measuring text (`measure.ts`)
 
@@ -24,27 +22,18 @@ The `Measurer` (one shared instance, `measurer`), `fontVersion`, `settleFonts` a
 
 ## Lines and pages (`flow.ts`, `paginate.ts`)
 
-`Flow`, `Group` and `wrap` break the text and gather it; `paginate` cuts a column into pages.
+`Flow`, `Group` and `wrap` break the text and gather it. `paginate` cuts a column into pages. The [layout tests](../../src/layout/compose.test.ts) specify page cuts, template order, the résumé language and how rich text is placed.
 
 - **A line breaks at a word's end, or between characters for Chinese, Japanese kana and Korean.** `TOKEN` makes one Han, kana or hangul character a token, and a Latin word with its inner punctuation one token.
 - **A line never starts with a closing mark or ends with an opening one** (`NO_START`, `NO_END`: CJK punctuation, quotes, brackets, dashes).
-- **Each token is measured in the face of its run.** A paragraph's runs may differ in weight (`Run.weight`): what is set in bold is measured as wide as the bold face is, so a line breaks where the bold words end and not where the plain ones would.
 - **A line is as tall as its tallest text**: the column's line height for the body's size, scaled once for a paragraph's own size (L3).
 - **Content is gathered into clusters**, and a cluster says two things: `keepWithNext` (a title needs what it titles on the same page) and `breakable` (a list or a long paragraph may be cut between its lines).
-- **A page cut follows `paginate`.** A cluster that does not fit moves whole to the next page unless it is breakable. A title takes the first lines of what it titles with it, following the `keepWithNext` chain, and goes on gathering lines until `KEPT` stand under it: a one-line record (a school and its degree) does not leave it at the foot of a page. A cut never leaves one line alone at either edge (`KEPT` is 2). A cluster's `top` is dropped when the cluster starts a page.
-- **What a cut leaves for the next page starts that page where the cluster started the one before.** The rest of a cut cluster is measured from its own first line (`from` in `paginate`), never from the cluster's top: a list cut at a page's foot goes on at the next page's margin, and none of it falls off the page (L20).
-- **A mark that runs down a record's lines is cut with them.** The timeline's rail (`railed`) is one rule beside the whole record; at a cut each side keeps its own length of it, and the dot at the record's head goes with its line.
-- **Lists of single lines (skills, languages, certificates) are one cluster**, so a heading is never left with one line at a page's edge.
 
 ## Templates and pages (`compose.ts`)
 
 - **A template is a look and a way of filling columns.** `classic` is one column with ruled headings and a hairline under the head; `serif` is centered serif type with a rule at either side of a heading; `twocolumn` lays what the person knows beside what they did, on a tinted band; `swiss` sets bold headings under an accent rule; `minimal` is light type with quiet headings and a hairline between records; `timeline` runs a rail with an accent dot down the work, education and project records. Each one-column look is a `Look` in `looks`.
-- **Every template draws every section the résumé shows, in the résumé's order** (`sectionOrderOf`), each through `section`: the one place that leaves out what is hidden or has nothing in it, then draws the section after its heading (`recordSections`, `summary`). A template changes the look, never what is on the page.
-- **A rich text is set as its words are made** (`richRuns`, D21): what is bold in the bold face (`BOLD` is 700), what is italic slanted, a link under a line and open from the page and from the PDF, a run's own underline too. The summary is a paragraph for each of its blocks (`summary`). A record's points (`points`) are a line under the template's mark for each block that is a point, a paragraph for each that is not one, a deeper point standing twelve points further in (`point`, `level`), and nothing for a block with no word in it. A run of nothing but space is kept (L50).
-- **In the two-column template the order holds in each column on its own.** The sections in `beside` (skills, languages, certificates) keep to the side column wherever the user put them, and the others to the main one; each column lists its own sections in the résumé's order. The name and the title open the main column, written before the loop over the sections: the head is always first.
+- **Rich text is drawn through `richRuns`** (D21). On the page and in the PDF, links are underlined and can be opened. `summary` draws a paragraph per block. `points` draws a bullet for list blocks and a paragraph for other blocks. The layout tests cover the marks, the nested indent and spaces between runs.
 - **Each section, record and field is a `BlockRef`** (`blockKey(ref)`), and the `PlacedBlock`s in `document.blocks` say which page each is on and where, and what each is called to assistive technology when it is pressed (`entryTitle`, else the section's title). The block lit on the page and press-to-edit read these.
-- **An accent too light to read on paper is darkened** until it stands from the paper (`readableAccent`, 4.5:1 or better). One that already reads is kept as the user wrote it. The dark preview lifts it back (`screenColor`).
-- **Section titles are what the résumé calls them** (`Kit.sectionName`): the user's name where there is one, else the section's own in the résumé's language; and its dates follow that language too.
 
 ### Adding a template
 
@@ -68,16 +57,10 @@ It touches, in one change: `TemplateId` and `templateIds` in `src/domain/resume.
 - A width is computed from the estimate and kept: the page is laid out twice, to two different answers.
 - A new kind of block is added without saying `keepWithNext` and `breakable`: the paginator decides for it, and headings are left alone at the bottom of a page.
 - A change is tried on one template only. The tests in `src/layout/compose.test.ts` run per template: overflow, overlap, page cuts and lost words.
-- An accent that is not `#rrggbb` reaches `readableAccent`: it comes back as the ink color.
 - A new item kind is added to `Item` and drawn by one painter only.
 - A color is remapped in `paint.ts`: the PNG export turns dark.
 - Something positions a page's content with logic of its own instead of the items' coordinates: the preview and the exports drift apart.
-- A cut is measured from the cluster's top: the rest of a record goes on lower down the next page, and then off it.
 - A new mark is added to a breakable cluster without saying which line it belongs to: a dot that is not within a line's span, or a rule that runs past the lines under it, is cut from them.
-- A section is drawn from somewhere else than `section`: what the résumé hides is printed there, as the two-column side column once printed the languages.
-- The name stands under a column's sections: what writes it comes after the loop over them (L38).
-- A text that can be bold in part is drawn as one run, or its bold is measured in the body's weight: a line runs past the margin, or breaks before it should.
-- The runs of a rich text's block are made by anything but `richRuns`, or a block is left out by its runs one at a time and not as a whole: a mark is lost on the page, or the room between two words with it (L50).
 
 ## When to update
 

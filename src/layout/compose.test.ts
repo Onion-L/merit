@@ -11,7 +11,7 @@ import { layoutResume, readableAccent } from "./compose";
 import { wrap } from "./flow";
 import { Measurer } from "./measure";
 import type { TextMetrics } from "./measure";
-import { installTranslations } from "../i18n";
+import { installTranslations, showLanguage } from "../i18n";
 
 const measurer = new Measurer();
 
@@ -233,7 +233,8 @@ for (const template of templates) {
 for (const template of templates) {
   test(`${template}: what the summary makes of its words — bold, italic, underlined, a link — is made of them on the page`, () => {
     const runs = [
-      { text: "Built " },
+      { text: "Built" },
+      { text: " " },
       { text: "the payment platform 支付平台", bold: true, italic: true },
       { text: " with " },
       { text: "a small team", underline: true, italic: true },
@@ -246,6 +247,10 @@ for (const template of templates) {
       .document.pages.flatMap((page) => page.items)
       .filter((item): item is TextItem => item.kind === "text" && item.ref.module === "summary")
       .sort((a, b) => a.y - b.y || a.x - b.x);
+    const built = said.findIndex((item) => item.text === "Built");
+    expect(built).toBeGreaterThanOrEqual(0);
+    expect(said[built + 1].text).toBe(" ");
+    expect(said[built + 1].width).toBeGreaterThan(0);
     const words: string[] = [];
     for (const item of said) {
       const piece = item.text.trim();
@@ -454,6 +459,26 @@ test("a style change moves the layout: bigger type and wider margins make more p
   expect(body?.kind === "text" ? body.face.size : 0).toBe(14);
 });
 
+test("the page uses the resume's language for dates and default headings, and keeps a custom heading as written", () => {
+  const resume = createSampleResume();
+  resume.template = "classic";
+  resume.sectionTitles = { work: "Selected work" };
+  const onPage = (cv: Resume) => layoutResume(cv, measurer).document.pages.flatMap((page) => page.items.flatMap((item) => item.kind === "text" ? [item.text] : []));
+
+  showLanguage("zh");
+  const english = onPage(resume);
+  showLanguage("en");
+  const chinese = onPage({ ...resume, basics: { ...resume.basics, name: "林澄" } });
+  showLanguage(null);
+
+  expect(english).toContain("Education");
+  expect(english).toContain("Jun 2021 – Feb 2023");
+  expect(english).toContain("Selected work");
+  expect(chinese).toContain("教育经历");
+  expect(chinese).toContain("2021.6 – 2023.2");
+  expect(chinese).toContain("Selected work");
+});
+
 test("lines break where a reader expects", () => {
   const column = { family: "Inter, sans-serif", size: 12, lineHeight: 16, color: "#111", width: 120 };
   const ref = { module: "test" };
@@ -463,10 +488,10 @@ test("lines break where a reader expects", () => {
   // no line starts with a space or ends with one
   for (const line of latin) for (const part of line.parts) expect(part.text === part.text.trim() || /^[\s\S]*\S$/.test(part.text)).toBe(true);
 
-  const chinese = wrap(measurer, [{ text: "负责大规模分布式系统的设计与实现，保证高可用与可扩展性，并与团队协作交付。" }], column, { ref });
+  const chinese = wrap(new BoldIsWider(1), [{ text: "负责大规模分布式系统的设计与实现，保证高可用（核心链路）与可扩展性，并与团队协作交付。" }], column, { ref });
   expect(chinese.length).toBeGreaterThan(2);
   for (const line of chinese) {
-    expect(line.width <= column.width + 0.5 || true).toBe(true);
+    expect(line.width).toBeLessThanOrEqual(column.width + 0.5);
     for (const part of line.parts) {
       expect(/^[，。、；：）]/.test(part.text)).toBe(false);
       expect(/[（「]$/.test(part.text)).toBe(false);

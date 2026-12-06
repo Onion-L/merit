@@ -3,6 +3,7 @@
 import { expect, open, test } from "nsh/test";
 import type { App } from "nsh/test";
 import { toBackup } from "./domain/backup";
+import { templateIds } from "./domain/resume";
 import type { Resume } from "./domain/resume";
 import { bulletRich, emptyRich, legacyRich, plainRich, textOf } from "./domain/rich";
 import type { RichRun, RichText } from "./domain/rich";
@@ -366,6 +367,26 @@ test("a template is switched to without losing a word, and so is each style sett
   await settled(app, () => saved(app)[0].style.lineHeight === 1.7);
 });
 
+test("both new-resume menus offer every template, and choosing one opens a blank resume in its style", async () => {
+  const app = await start();
+  await choose(app, "id:new-tab", "template");
+  await app.waitUntil(() => app.shows("id:template-chooser"), { timeout: 5000 });
+  for (const template of templateIds) expect(app.shows(`id:choose-${template}`)).toBe(true);
+  await escapeCloses(app, "id:template-chooser");
+
+  await choose(app, "id:library-new", "template");
+  await app.waitUntil(() => app.shows("id:choose-serif"), { timeout: 5000 });
+  await app.press("id:choose-serif");
+  await settled(app, () => saved(app).some((resume) => resume.template === "serif"));
+  const created = saved(app).find((resume) => resume.template === "serif")!;
+  await app.waitUntil(() => app.shows(`id:tab-${created.id}`) && app.shows("id:input-basics-name"), { timeout: 5000 });
+  expect(app.value("id:input-basics-name")).toBe("");
+  expect(created.work).toEqual([]);
+  expect(textOf(created.summary)).toBe("");
+  expect(created.style.font).toBe("georgia");
+  expect(created.style.accent).toBe("#2F5D50");
+});
+
 test("a resume is started, named again, copied and deleted, and a deletion can be taken back", async () => {
   const app = await start();
   await choose(app, "id:library-new", "blank");
@@ -533,17 +554,14 @@ test("what was written is there again when the app opens next", async () => {
 
 test("a file becomes a new resume, and a file that is not one says why", async () => {
   const app = await start();
+  // The host's system picker cannot be answered by onPick (L17).
+  if (await draws(app)) return;
   const backup = toBackup(createSampleResume());
   app.onPick(() => [{ name: "Grace.json", type: "application/json", data: new TextEncoder().encode(backup.replaceAll("Sam Taylor", "Grace Hopper")) }]);
   await app.press("id:import");
   await app.waitUntil(() => app.shows("id:import-dialog"), { timeout: 3000 });
   await app.press("id:import-pick");
-  // Only a headless run stands in for the picker; a real platform shows its own, which no test can answer.
-  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 6000 }).catch(() => undefined);
-  if (!app.texts().includes("导出")) {
-    app.dispose();
-    return;
-  }
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 6000 });
   expect(saved(app).length).toBe(2);
   expect(saved(app).some((resume) => resume.name === "Grace Hopper — Resume")).toBe(true);
   // An import opens what it made; the library is gone back to for the next.
@@ -563,6 +581,7 @@ test("a file becomes a new resume, and a file that is not one says why", async (
   expect(graces.length).toBe(2);
   expect(new Set(graces.map((resume) => resume.id)).size).toBe(2);
   await back();
+  const before = app.storage()[LIBRARY_KEY];
   // A Word file of the old kind.
   app.onPick(() => [{ name: "old.doc", type: "application/msword", data: new Uint8Array([1, 2, 3]) }]);
   await app.press("id:import");
@@ -570,11 +589,12 @@ test("a file becomes a new resume, and a file that is not one says why", async (
   await app.press("id:import-pick");
   await app.waitUntil(() => app.texts().includes("无法导入这个文件"), { timeout: 6000 });
   expect(app.texts()).toContain("只支持文本型 PDF、DOCX、Markdown 和 JSON 备份文件。");
-  expect(saved(app).length).toBe(3);
+  expect(app.storage()[LIBRARY_KEY]).toBe(before);
   // A PDF with no text in it.
   app.onPick(() => [{ name: "scan.pdf", type: "application/pdf", data: new TextEncoder().encode("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF") }]);
   await app.press("id:import-again");
   await app.waitUntil(() => app.texts().includes("没有读到文字"), { timeout: 6000 });
+  expect(app.storage()[LIBRARY_KEY]).toBe(before);
   await app.press("id:import-failed-cancel");
   await app.waitUntil(() => !app.shows("id:import-dialog"), { timeout: 3000 });
   // Markdown with a Chinese name in it.
@@ -590,25 +610,36 @@ test("a file becomes a new resume, and a file that is not one says why", async (
   expect(imported?.skills[0].name).toBe("Figma");
 });
 
+test("the picker refuses imports over 20 MiB and the library stays as it was", async () => {
+  const app = await start();
+  if (await draws(app)) return;
+  const before = app.storage()[LIBRARY_KEY];
+  const limit = 20 * 1024 * 1024;
+  app.onPick(() => [{ name: "large.md", type: "text/markdown", data: new Uint8Array(limit + 1) }]);
+  await app.press("id:import");
+  await app.waitUntil(() => app.shows("id:import-pick"), { timeout: 3000 });
+  await app.press("id:import-pick");
+  await app.waitUntil(() => app.texts().includes("文件太大了。"), { timeout: 6000 });
+  expect(app.picks().at(-1)?.maxSize).toBe(limit);
+  expect(app.storage()[LIBRARY_KEY]).toBe(before);
+  expect(saved(app).length).toBe(1);
+});
+
 test("a PDF's portrait comes in with its words as the resume's photo", async () => {
   const app = await start();
+  if (await draws(app)) return;
   // A page with a name on it, and six pixels by eight drawn where a portrait is printed.
   app.onPick(() => [{ name: "Ada.pdf", type: "application/pdf", data: pageWith(imageOf(5, 6, 8, (x, y) => [40 * x, 30 * y, 120])) }]);
   await app.press("id:import");
   await app.waitUntil(() => app.shows("id:import-pick"), { timeout: 3000 });
   await app.press("id:import-pick");
-  // Only a headless run stands in for the picker; a real platform shows its own, which no test can answer.
-  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 6000 }).catch(() => undefined);
-  if (!app.texts().includes("导出")) {
-    app.dispose();
-    return;
-  }
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 6000 });
   const ada = saved(app).find((resume) => resume.basics.name === "Ada Lovelace");
   expect(ada?.basics.avatar?.startsWith("data:image/")).toBe(true);
   app.dispose();
 });
 
-test("the preview is dark while the app is, and turns back with it; exports keep the print's white", async () => {
+test("the preview is dark while the app is, and turns back with it", async () => {
   const app = await start({ "merit.settings.v1": JSON.stringify({ language: "zh", appearance: "dark" }) });
   await app.press("text:Sam Taylor — Resume");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
@@ -669,6 +700,52 @@ test("exporting says what it made, or that it could not", async () => {
     await app.waitUntil(() => !app.shows("id:export-dialog"), { timeout: 3000 });
   }
   expect(saved(app).length).toBe(1);
+});
+
+test("a failed browser download can be retried with the same backup and no changes to the library", async () => {
+  const downloads: unknown[] = [];
+  const app = await open("../App.tsx", {
+    platform: "web",
+    width: 1440,
+    height: 900,
+    storage: { "merit.settings.v1": CHINESE },
+    host: {
+      handlers: {
+        "files.download": (request: unknown) => {
+          downloads.push(request);
+          if (downloads.length === 1) throw new Error("Download failed");
+          return true;
+        },
+      },
+    },
+  }).catch((error: unknown) => {
+    // The test supplies the browser bridge; a real host owns its own handlers.
+    if ((error as { code?: string })?.code === "ERR_NSH_TEST_UNSUPPORTED") return null;
+    throw error;
+  });
+  if (!app) return;
+
+  await settled(app, () => saved(app).length === 1);
+  const before = app.storage()[LIBRARY_KEY];
+  const [resume] = saved(app);
+  await openSample(app);
+  await app.press("id:export");
+  await app.waitUntil(() => app.shows("id:export-json"), { timeout: 3000 });
+  await app.press("id:export-json");
+  await app.waitUntil(() => app.shows("id:export-failed"), { timeout: 6000 });
+  expect(app.texts()).toContain("没有生成任何文件，简历本身没有受影响。");
+  expect(app.storage()[LIBRARY_KEY]).toBe(before);
+
+  await app.press("id:export-retry");
+  await app.waitUntil(() => !app.shows("id:export-dialog") && app.texts().includes("已导出"), { timeout: 6000 });
+  expect(downloads.length).toBe(2);
+  expect(downloads[1]).toEqual(downloads[0]);
+  const request = downloads[1] as { name: string; type: string; base64: string };
+  expect(request.name).toBe("Sam Taylor — Resume.json");
+  expect(request.type).toBe("application/json");
+  const bytes = Uint8Array.from(atob(request.base64), (char) => char.charCodeAt(0));
+  expect(JSON.parse(new TextDecoder().decode(bytes))).toEqual({ format: "merit-resume", version: 1, resume });
+  expect(app.storage()[LIBRARY_KEY]).toBe(before);
 });
 
 /** Opens the sample resume, the only one the tests start with, and waits for its editor. */
@@ -845,6 +922,47 @@ test("the fields panel is as wide as the user drags its handle, within its limit
   expect(app.layout("id:left-column")!.width).toBeGreaterThanOrEqual(220);
   // The page takes what the panel gives back.
   expect(app.layout("id:preview-column")!.width).toBeGreaterThan(200);
+});
+
+test("a tab keeps its zoom, field width and folds through tab switches and a compact window", async () => {
+  const app = await start();
+  await openSample(app);
+  const resume = saved(app)[0];
+  const work = resume.work[0].id;
+  await app.press("id:section-work-toggle");
+  await app.waitUntil(() => !app.shows(`id:entry-${work}-toggle`), { timeout: 3000 });
+  const originalWidth = app.layout("id:left-column")!.width;
+  await app.drag("label:内容栏宽度", { x: 60 });
+  const chosenWidth = app.layout("id:left-column")!.width;
+  expect(chosenWidth).toBeGreaterThan(originalWidth);
+  await app.press("id:zoom-in");
+  expect(app.texts()).toContain("110%");
+
+  await choose(app, "id:new-tab", "blank");
+  await settled(app, () => saved(app).length === 2);
+  await app.waitUntil(() => app.value("id:input-basics-name") === "", { timeout: 3000 });
+  expect(app.texts()).not.toContain("110%");
+  await app.press(`id:tab-${resume.id}`);
+  await app.waitUntil(() => app.value("id:input-basics-name") === "Sam Taylor", { timeout: 3000 });
+  expect(app.texts()).toContain("110%");
+  expect(app.layout("id:left-column")?.width).toBe(chosenWidth);
+  expect(app.shows(`id:entry-${work}-toggle`)).toBe(false);
+
+  await app.setViewport(900, 700);
+  await app.waitUntil(() => app.shows("id:toggle-fields"), { timeout: 3000 });
+  await app.press("id:toggle-fields");
+  await app.waitUntil(() => app.shows("id:sheet-left-panel"), { timeout: 3000 });
+  expect(app.shows(`id:entry-${work}-toggle`)).toBe(false);
+  await app.press("id:sheet-backdrop");
+  await app.waitUntil(() => !app.shows("id:sheet-left-panel"), { timeout: 3000 });
+  await app.press(`id:block-work-${work}`);
+  await app.waitUntil(() => app.shows("id:sheet-left-panel") && app.shows(`id:input-${work}-company`), { timeout: 3000 });
+  expect(app.value(`id:input-${work}-company`)).toBe("Northwind Studio");
+
+  await app.setViewport(1440, 900);
+  await app.waitUntil(() => !app.shows("id:toggle-fields") && app.shows(`id:input-${work}-company`), { timeout: 3000 });
+  expect(app.layout("id:left-column")?.width).toBe(chosenWidth);
+  expect(app.texts()).toContain("110%");
 });
 
 /** The summary as the device holds it. */

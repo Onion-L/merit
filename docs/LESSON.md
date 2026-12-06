@@ -118,19 +118,11 @@ Search this file when something behaves strangely and the code looks right. Othe
 
 ### L5 · The ZIP the browser downloaded would not open
 
-- **Where**: `src/platform/zip.ts` (fixed in 9a9ab28).
-- **Symptom**: several pages exported as PNG from the browser came as one archive that no reader opened.
-- **Cause**: the archive's fields were written big-endian. Every field of a ZIP is little-endian, whatever the machine writing it.
-- **Fix**: every `DataView` write passes `true` for little-endian (`const little = true` at the top of the file says why).
-- **Recognize it by**: a binary format written by hand. `DataView` writes big-endian by default. Look the byte order up in the format's specification, and open the file in something you did not write.
+ZIP fields are little-endian. `DataView` writes big-endian by default. The [archive test](../src/platform/files.test.ts) opens the result and checks the checksum's byte order.
 
 ### L6 · A restored backup twinned a résumé
 
-- **Where**: `src/platform/importer.tsx` (fixed in 9a9ab28).
-- **Symptom**: importing a backup of a résumé already in the library did not make a second résumé. The copy carried the original's id, so the two were one.
-- **Cause**: `parseBackup` returns the résumé as it was written, id and all, and the import added it as it came.
-- **Fix**: an imported résumé takes a new id, its own times and a name nothing else has (`uniqueName`), as the requirements say a recovery does (D8).
-- **Recognize it by**: anything that re-adds stored data without giving it a new identity.
+A parsed backup retains the original ID. Import assigns a new identity before adding it to the library (D8). The [import test](../src/app.test.tsx) opens the same backup twice.
 
 ### L7 · The license file was a saved error page
 
@@ -142,11 +134,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 
 ### L8 · A skill that is itself a list lost all but its first word
 
-- **Where**: `src/platform/markdown.ts` (fixed in bbbb30c).
-- **Symptom**: a Markdown résumé's "Git, CI/CD" came in as "Git".
-- **Cause**: list items were cut at commas as well as at dashes, so a skill or a language that is itself a list kept only its first part.
-- **Fix**: skills and languages are cut at the dash only.
-- **Recognize it by**: a parser that splits on more than one separator. A separator inside an item is data.
+A comma inside a skill name is data. The [Markdown test](../src/platform/markdown.test.ts) checks that the whole list item survives import.
 
 ### L9 · A real person was in the sample and the tests
 
@@ -217,7 +205,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Where**: `src/app.test.tsx` (written into the test's own comment).
 - **Symptom**: on `nsh test --target macos` or `--target web`, a test that presses the import button waits for a file that never comes.
 - **Cause**: a real platform opens its own file picker, and no test can answer it. Only a headless run stands in for the picker (`app.onPick`).
-- **Fix**: a test that needs the picker accepts either ending. It waits with a timeout, and returns when the editor did not open.
+- **Fix**: check whether the run draws before launching the picker. On a headless run, require the picker result and the expected screen.
 - **Recognize it by**: a test that is green headless and times out on a target. Pixels are the same: a headless run draws nothing, and `app.screenshot()` throws there.
 
 ### L18 · React habits in NSH
@@ -230,43 +218,23 @@ Search this file when something behaves strangely and the code looks right. Othe
 
 ### L19 · The header's actions went off the window when many tabs were open
 
-- **Where**: `src/shell/AppHeader.tsx` (found and fixed 2026-11-28, in the change that opened the header up, D13).
-- **Symptom**: with seven résumés open, the strip's tabs ran past the window's right edge and took the actions with them: no import, no export, no settings. With one or two tabs everything was in place.
-- **Cause**: the list of tabs was sized to its content and gave up nothing. In NSH a flex item keeps its size unless its class says `shrink`: `min-w-0` alone does not make it give up anything, where a browser's items shrink by default. The container it replaced had `flex-1`, which shrinks. Measured headless: the same list was 1405 points wide with `min-w-0` alone and 1289 with `shrink`.
-- **Fix**: the list is `min-w-0 shrink` with `overflow-hidden`, so it gives up its width to the actions and cuts only past its tabs' narrowest. A tab that can close is `shrink` too, with a floor of 96 points. `src/app.test.tsx` lays seven tabs out at both widths of the window.
-- **Recognize it by**: a row whose content can outgrow the window. A container with neither `shrink` nor `flex-1` overflows beside its siblings, where the same classes in a browser would shrink. Open more of them than fit before calling a row done.
+An NSH flex item needs `shrink` or `flex-1` to give up room. `min-w-0` alone leaves crowded tabs pushing actions out of the window. The [app tests](../src/app.test.tsx) measure both window widths.
 
 ### L20 · A list cut at a page's edge went on lower down the next page, and then off it
 
-- **Where**: `src/layout/paginate.ts` (fixed 2026-12-05).
-- **Symptom**: a résumé with ninety skills had the second page's lines starting a third of the way down, and the third page's below the paper, where nothing shows them. A record that straddled a page break began the next page lower than the margin, by the height of what had stayed behind.
-- **Cause**: `place(items, top, from)` took a `from` to measure the rest of a cut cluster from, and every call passed 0. The rest kept the coordinates of the whole cluster, and asked for the room of the lines left on the page before as well as its own.
-- **Fix**: the rest is measured from its own first line: `from` is the top of the first row left, and each further cut starts from the next one.
-- **Recognize it by**: a page after a cut that starts lower than its margin, or holds less than the page before it. A parameter that every caller fills with the same constant. The tests checked that nothing overlapped or overflowed; they now check where each page starts (`src/layout/compose.test.ts`).
+A continuation needs coordinates relative to its first remaining line. The [pagination tests](../src/layout/compose.test.ts) check that continuations start at the margin and keep every line.
 
 ### L21 · A press on the page threw "an effect keeps changing what it reads"
 
-- **Where**: `src/editor/FieldsPanel.tsx` (fixed 2026-12-05).
-- **Symptom**: pressing a record on the résumé page did not bring its fields into view. The press threw `Error: potential infinite loop: an effect keeps changing what it reads`.
-- **Cause**: the effect that opens the record's section wrote `state.folded.set({ ...state.folded(), ... })`. It read the signal it wrote, so its own write ran it again, without end, until the runtime stopped it.
-- **Fix**: the writes go through `foldSection`, which reads untracked (`untracked`), and the effect is told only by `state.toFields`.
-- **Recognize it by**: an effect that spreads a signal into its own `set`. Nothing showed it for days, because no test pressed a block on the page; `src/app.test.tsx` does now.
+An effect that spreads a signal into its own setter tracks its own write. The [preview interaction test](../src/app.test.tsx) opens a record in a folded section and checks that its fields appear.
 
 ### L22 · The sample came back after the last résumé was deleted
 
-- **Where**: `src/store/library.ts` (fixed 2026-12-05).
-- **Symptom**: a user who deleted every résumé, and was shown the empty library, found the sample in it again at the next start.
-- **Cause**: the store could not tell a library that was empty from no library at all. Both came to "no résumé could be read", and that started the sample.
-- **Fix**: the library is kept as the device has it when the stored value is a list, an empty one included. Only no value, or one in which nothing can be read, starts the sample.
-- **Recognize it by**: a default applied to "nothing came back", where "the user made it empty" is a state of its own. A screen that draws an empty state (`library-empty`) is a state the store has to keep.
+An empty stored list represents a library the user emptied. The [library test](../src/store/library.test.ts) distinguishes it from a device with no saved library.
 
 ### L23 · A dialog moved while it was being typed into
 
-- **Where**: the rename dialog in `src/library/Library.tsx` (fixed 2026-12-05).
-- **Symptom**: in a headless test, `app.type` into the rename field typed one character, once the field's reason had been shown. Typed key by key with the keyboard, the field took every one.
-- **Cause**: the reason's line came and went with the reason. The dialog's height changed with it and, centered as it is, everything in it moved under the pointer the moment the first character made the line go. The test types from where the field was.
-- **Fix**: the line is always there (`rename-problem`), empty when there is nothing to say, and the dialog stays where it is.
-- **Recognize it by**: a dialog that grows around its own validation. Keep the room a message takes, so that nothing moves when it comes or goes.
+Keep space for rename validation errors. The centered dialog otherwise moves the field during a typing step. The [rename test](../src/app.test.tsx) corrects a duplicate name in the same dialog.
 
 ### L24 · A call into JS was interrupted after two seconds
 
@@ -302,27 +270,15 @@ Search this file when something behaves strangely and the code looks right. Othe
 
 ### L28 · `硕士` matched alone and never with a `\b` after it
 
-- **Where**: `DEGREE` in `src/platform/markdown.ts`, found 2026-12-05: a Chinese line that named a degree was not read as one, and "江北大学, 硕士, 软件工程" came back with no degree.
-- **Symptom**: `/硕士\b/` matched nothing in "计算机科学与技术硕士"; `/硕士/` matched. The Latin alternatives of the same expression, `master\b`, worked.
-- **Cause**: `\b` stands between a `\w` character and one that is not, and in JavaScript `\w` is `[A-Za-z0-9_]`. A Chinese character is not a word character, so after `硕士` there is no boundary to find.
-- **Fix**: `\b` stays on the Latin alternatives, in a group of their own; the Chinese terms follow without it (`src/platform/markdown.ts`).
-- **Recognize it by**: an expression that alternates Latin abbreviations and Chinese words, with one `\b` outside the group.
+In JavaScript, the Chinese alternatives in the degree expression need to stand outside the group ending in `\b`. The [Markdown tests](../src/platform/markdown.test.ts) check that the degree survives import.
 
 ### L29 · Parts of one line of a PDF came back apart, or in the size of the run after them
 
-- **Where**: `contentLines` in `src/platform/office.ts`, found 2026-12-05 with a PDF the app itself had exported: "Fabrikam Labs, Frontend Engineer" came back as "Fabrikam Labs · , Frontend Engineer", and a line in regular type as a heading.
-- **Symptom**: a separator before a comma; a company's name and its role in different sizes; a point read as a heading. Only in PDFs that kern (a `TJ` array with numbers between the runs) or set one line in several runs.
-- **Cause**: the gap before a run was judged from where the last run was thought to end, at `0.8 × size` for the run's length whatever its glyphs, and the kerning numbers in a `TJ` array were taken for points where they are thousandths of an em. And a line was written out at the next `Tf`, so it took the size and weight of the run that followed it.
-- **Fix**: a `Font` says how far its glyphs advance (`/W`, `/Widths`, else an estimate by kind of character), the pen follows them, and the `TJ` numbers are divided by a thousand. A line keeps the size and weight of its first run. The room left before the next run is measured in ems of that size: more than one is ` · `, more than a fifth a space, less nothing.
-- **Recognize it by**: a ` · ` or a space right before a comma, and only in a PDF with kerning or with several fonts on one line.
+A PDF run's end follows glyph advances and kerning in thousandths of an em. Keep the line's first size and weight. The [PDF reader tests](../src/platform/office.test.ts) check both.
 
 ### L30 · A page's reference was read as a number, and the page was not found
 
-- **Where**: `firstPage` and `contentOf` in `src/platform/office.ts`, found 2026-12-05 while the portrait reader was written; they were new, and the text reader had always gone through `reference`.
-- **Symptom**: with a page tree whose kids are a list, no first page was found and a PDF's portrait was not read; a file with one page and one content stream was right.
-- **Cause**: `Number("3 0 R")` is `NaN`. An indirect reference is two numbers and an `R`, not a number.
-- **Fix**: `firstNumber` takes the digits before the space (`src/platform/office.ts`), as `reference` does for a dictionary's value.
-- **Recognize it by**: right on the smallest file and wrong where a list holds the references.
+A PDF indirect reference has an object number, a generation and an `R`. Parse the object number when walking the page tree. The [portrait reader test](../src/platform/office.test.ts) exercises that path.
 
 ### L31 · A test looked for two words on a card that said them, and found nothing
 
@@ -383,11 +339,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 
 ### L38 · In the two-column template the name came after the sections
 
-- **Where**: `twoColumns` in `src/layout/compose.ts`, reported by the user 2026-12-05, after the sections were made reorderable.
-- **Symptom**: in 双栏现代 the name and the title stood under 个人简介 and 工作经历, and sank further as more was added to them. The other five templates were right.
-- **Cause**: the rewrite that draws the sections in the résumé's order put its loop above the two lines that write the name and the title into the main column. The test of the order met it and passed: its helper leaves out everything of `basics` (`sectionNames` in `src/layout/compose.test.ts`), so it compared the sections with each other and never with the head.
-- **Fix**: the name and the title are written before the loop. Each template has a test that nothing of a section is above the name, on a resume longer than a page (the name is at the top of the page).
-- **Recognize it by**: a rewrite that moves a loop and leaves what stood before it after it; a test helper that filters out the one part whose place was not to change.
+The section-order helper excludes the header, so it missed a regression that put the name under the two-column sections. A [layout test](../src/layout/compose.test.ts) now checks the name's position in every template.
 
 ### L39 · On the Mac, text typed into the input kept the line height of its font
 
@@ -488,11 +440,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 
 ### L51 · A position in the editor's document was counted from where a node begins
 
-- **Where**: `src/domain/rich.ts`, 2026-12-06, `paragraphsOf`.
-- **Symptom**: a selection placed after an undo stood a character off, more in a second paragraph and more again in a list.
-- **Cause**: the document was walked as though a node's content began where the node begins. As ProseMirror counts, a node takes one position to open and one to close: the document's content begins at 0, and a paragraph's one past where the paragraph begins.
-- **Fix**: the walk is told where each node's content begins, and a container's content begins one past where the container begins.
-- **Recognize it by**: positions that agree in the first paragraph and drift after it; a count by hand that forgets the two positions of a node.
+ProseMirror counts a node's content from one position after its start, with document content at zero. The [position tests](../src/domain/rich.test.ts) cover paragraphs and nested list items.
 
 ### L52 · Escape took the selection with it, and a tool pressed after it met a caret
 
@@ -528,11 +476,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 
 ### L56 · A mark's tool was unlit over a range bold in part, and took the bold off
 
-- **Where**: `src/editor/RichTextField.tsx`, 2026-12-06, `activeOf` (D21); headless, the macOS target and the web target.
-- **Symptom**: with "Led **the** *team*" all selected, the tools for bold and for italic were unlit, and a press on the unlit bold tool took the bold off "the". The hint of each tool says what it does — set the mark, or take it off all where any was — so the light alone was wrong.
-- **Cause**: the light was read from `session.isActive`, which says a mark is active where *all* of the selection is in it; the key and the tool toggle by ProseMirror-commands' rule, which takes the mark off where *any* of the selection is in it and sets it on all where none is. It was taken for two rules at first, the toolbar's and the keys': they are one, and a probe on the target showed it.
-- **Fix**: over a range of text the light follows the rule of the press. It is lit where any of the range is in the mark (`runsBetween`, `src/domain/rich.ts`); with a caret it is as the editor reports it.
-- **Recognize it by**: a toggle whose state is read by one rule and switched by another. Ask of a toolbar lit or unlit what a press does to a selection that is half in the state.
+ProseMirror's `isActive` requires the entire selection to have a mark. A toggle removes it when any part has it. The [selection tests](../src/app.test.tsx) check that the toolbar's selected state follows the toggle.
 
 ### L57 · The bold was said to be wider than the word, and the selection was
 
@@ -544,11 +488,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 
 ### L58 · An empty paragraph above the selection moved it to the end of the text after an undo
 
-- **Where**: `src/domain/rich.ts`, 2026-12-06, `offsetOfPos` and `selectionAfter` (D21); found by reading while L56 was fixed, and shown by a unit test run on the committed file.
-- **Symptom**: a Return at the start of the summary, a word selected and set in bold, ⌘Z: the selection stood at the end of the text, and what was typed next went there.
-- **Cause**: the place in the words was counted over the rich text, which keeps no empty paragraph, with the place's paragraph counted among all the document's: one line more for each empty paragraph above it. One document was walked twice, and the two walks disagreed about what a block is.
-- **Fix**: one walk, `placedOfDoc`, gives every textblock of a document its runs and the place its content begins, an empty paragraph too; the rich text, the places and `runsBetween` are read from it. An empty paragraph at either end of the document is no line, as a rich text keeps none; one in the middle is.
-- **Recognize it by**: two walks of one document that count the same thing; a place right in the first paragraph and wrong after a paragraph with nothing in it.
+Use the same walk to find document positions and text. Empty paragraphs count for positions even where the saved rich text drops them. The [selection tests](../src/domain/rich.test.ts) check where undo puts the selection.
 
 ### L59 · Two presses of a test were no double press on the web, and a real target refuses a touch and a held key
 

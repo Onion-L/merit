@@ -8,7 +8,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 
 - D1 · Build merit on NSH
 - D2 · PDFs are written in the app, not by the host or a native library
-- D3 · One layout for the preview and every export
+- D3 · One layout for the preview and paginated exports
 - D4 · Dark paper is a remap on screen only
 - D5 · Style belongs to the résumé, not to its template
 - D6 · Simplified Chinese is the source of every message
@@ -66,7 +66,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Alternatives**: a Rust extension with a PDF library; an embedded WebView with the print clone. Both were set aside. The reasoning was not recorded.
 - **Consequences**: the font and file-format code in four files to maintain (`pdf.ts`, `truetype.ts`, `kerning.ts`, `pdfFonts.ts`). System fonts stand in with Inter. Characters outside the app's fonts are pictures. A canvas is needed (L11). `pages.print` is still declared in `nsh.json`, from the first approach. 2026-12-05: `pages.print` is removed from `nsh.json`; nothing had called it.
 
-### D3 · One layout for the preview and every export
+### D3 · One layout for the preview and paginated exports
 
 - **Status**: active.
 - **When**: 2026-11-28, in 7b1b91c and 535af3b. Recorded the same day from those commits and the header comments of `src/layout/`.

@@ -53,13 +53,10 @@ The interface: the component kit screens are built with, the design it is styled
 - **A format takes its language as an argument**, and the current time too when it needs one (`now = Date.now()`), so a test can pin both.
 - **The device's language is decided once, by `deviceLanguage()`**: any Chinese variant is `zh`, everything else is `en`.
 - **A résumé's dates follow its own text, not the UI.** `dateStyleOf` reads the name, the title, the summary and the work entries: with a Chinese character anywhere, dates are written as Chinese writes them (`2024.6`); otherwise as English does (`Jun 2024`).
-- **A day drops its year when it is this year's**, in both languages.
-- **`relativeTime` steps through just now, minutes, hours, yesterday and days, then a date.** Each step is its own message key.
 
 ## Breaks when
 
 - An icon file lands in `assets/icons/` without its line in `icon.tsx`: `IconName` has no word for it.
-- An icon-only trigger names no icon where its menu differs from its neighbors': it shows the ellipsis, and a way to start something reads as "more".
 - A second filled `primary` action shares a screen with the first.
 - A screen builds a dialog of its own to offer a third answer: `choose()` has it, and a second host answers one question twice.
 - A key is shown on a control and never bound: the user presses it and nothing happens.
@@ -71,10 +68,9 @@ The interface: the component kit screens are built with, the design it is styled
 - A control a test looks for has no `testID`.
 - A component is styled from outside: a caller's `class` that restyles it makes two screens disagree.
 - A message key is kept after what said it is gone: it is translated ever after, for nothing.
-- A `md:` or `lg:` class decides a layout: right in a browser, stuck at one width on the Mac.
+- A Tailwind breakpoint replaces one of the app's window thresholds. `viewport()` and `responsive()` follow the app's own thresholds on both hosts (L4).
 - A color is typed into a screen, or a token is added to `light` and not to `dark`.
 - An animation picks its own duration, and the app stops feeling like one hand.
-- A key is added to one dictionary alone: `nsh check` stops it.
 - `tx()` is called in a component's body or at the top level of a module: the words do not follow a language switch.
 - A user-facing string is typed directly into a component. `nsh check` cannot see these; they are found by searching.
 - A date is formatted with `toLocaleDateString` or by hand: the two languages drift apart, and `src/i18n/index.test.ts` no longer covers it.
