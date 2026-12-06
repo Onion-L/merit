@@ -142,12 +142,12 @@ export function sectionDrag(options: { order: Accessor<OrderedModule[]>; move: (
     clock = setInterval(tick, TICK);
   };
 
-  /** The drag ends where the pan let go: the section takes the place the pointer marked. */
+  /** A pan cancels the grip's press at the start. Only the pan reports where the pointer let go. */
   const end = (e: PanEvent): void => {
     const under = module();
     if (under === null) return;
     clearInterval(clock);
-    // Where the pan let go is where the pointer is: the panel hears a mouse as it moves, but not every pointer, nor after it has left the panel.
+    // Pointer moves drive the floating title. The pan provides the release position even when the last pointer move was missed.
     const place = placeAt(e.origin.y + e.translation.y);
     const goes = place !== after(under);
     // The drag is over: what it still has to measure is dropped.

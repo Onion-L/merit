@@ -199,7 +199,11 @@ const timeline: Look = {
   rail: true,
 };
 
-/** The look of each one-column template. */
+/**
+ * The one-column looks. Register a new template in the résumé's template list
+ * and defaults, both message dictionaries, and the gallery. The layout and
+ * PDF tests exercise the template list.
+ */
 const looks: Record<Exclude<Resume["template"], "twocolumn">, Look> = { classic, serif, swiss, minimal, timeline };
 
 /** What a template lays the resume out with: its measures, colors and words. */
@@ -373,7 +377,7 @@ const BOLD = 700;
  * the block's place sets for all of it.
  */
 function richRuns(kit: Kit, block: RichBlock, style: { scale?: number; color?: string } = {}): Run[] {
-  // A run of nothing but space is kept: it is the room between two words, whichever run it is made in (L50).
+  // A run of nothing but space is kept: it is the room between two words, whichever run it is made in.
   return block.runs.map((run) =>
     kit.run(run.text, {
       ...style,

@@ -160,7 +160,7 @@ export function Editor(props: { resumeId: string }) {
         { when: "notEditing" },
       ),
       // Saving is the one key that also works while a field is being typed in, and it comes before what the field binds: a rich text
-      // field keeps every key with a modifier that does not come before its own (L48).
+      // field keeps every key with a modifier that does not come before its own.
       keymap.bind({ "mod+s": here(() => void saveNow()) }, { when: "always", overFocused: true }),
     ];
     return () => stops.forEach((stop) => stop());

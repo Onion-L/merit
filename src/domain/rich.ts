@@ -207,7 +207,7 @@ const sizeOf = (node: RichNodeJSON): number => (node.text !== undefined ? node.t
 /**
  * A block of a document as the document holds it, at its place: where its
  * content begins, as ProseMirror counts positions (a node's content begins
- * one past where the node begins, and the document's at 0, L51), its runs,
+ * one past where the node begins, and the document's at 0), its runs,
  * and its place in a list.
  */
 interface Placed {

@@ -83,7 +83,7 @@ test("a document the app would not have made is read for what it holds: each par
 
 test("a place in a document is a place in its words, and back: a block a line, a hard break a character", () => {
   const doc = docOf(mixed);
-  // As ProseMirror counts (L51): a node's content begins one past where the node begins, and the first paragraph begins at 0.
+  // As ProseMirror counts: a node's content begins one past where the node begins, and the first paragraph begins at 0.
   // "One" at 1, "ab" at 6, "c" at 12, "d\n e" at 17, "f" at 27 and "Last" at 32.
   expect([1, 6, 12, 17, 27, 32].map((pos) => offsetOfPos(doc, pos).offset)).toEqual([0, 0, 0, 0, 0, 0]);
   expect([4, 8, 13, 21, 28, 36].map((pos) => offsetOfPos(doc, pos).offset)).toEqual([3, 2, 1, 4, 1, 4]);
@@ -105,7 +105,7 @@ const gapped: RichNodeJSON = { type: "doc", content: [para(), para({ type: "text
 
 test("an empty paragraph is a place in the editor's document, though a rich text keeps none of it", () => {
   expect(richOfDoc(gapped)).toEqual([{ runs: [{ text: "ab" }] }, { runs: [{ text: "cd" }] }]);
-  // As ProseMirror counts (L51): the first paragraph's place at 1, "ab" at 3, the empty paragraph's at 7, "cd" at 9, the last place at 13. A caret in an empty
+  // As ProseMirror counts: the first paragraph's place at 1, "ab" at 3, the empty paragraph's at 7, "cd" at 9, the last place at 13. A caret in an empty
   // paragraph at the start of the document is the start of the words, and one at its end is their end.
   expect(offsetOfPos(gapped, 1)).toEqual({ block: 0, offset: 0, flat: 0 });
   expect(offsetOfPos(gapped, 4)).toEqual({ block: 0, offset: 1, flat: 1 });
@@ -117,7 +117,7 @@ test("an empty paragraph is a place in the editor's document, though a rich text
 
 test("the selection of a document with empty paragraphs is placed by its words once they have changed, as an undo changes them", () => {
   const after = richOfDoc(gapped);
-  // The words the same and the empty paragraphs gone: each place stands by the words it stood by. It was moved on before, by a line for each empty paragraph above it (L58).
+  // The words the same and the empty paragraphs gone: each place stands by the words it stood by. It was moved on before, by a line for each empty paragraph above it.
   expect(selectionAfter(gapped, after, 4, 4)).toEqual({ from: 2, to: 2 });
   expect(selectionAfter(gapped, after, 10, 10)).toEqual({ from: 6, to: 6 });
   expect(selectionAfter(gapped, after, 9, 11)).toEqual({ from: 5, to: 7 });

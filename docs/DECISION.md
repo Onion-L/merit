@@ -1,6 +1,6 @@
 # Decisions
 
-The choices the code cannot explain: what was decided, why, what was set aside, and what follows from it. A decision is a fork with real alternatives. It is not a rule (those are in the modules' documents) and not a bug (those are in `LESSON.md`).
+The choices the code cannot explain: what was decided, why, what was set aside, and what follows from it.
 
 Read the entry for an area before proposing to change how it works. A proposal that reverses one gets a new entry, and the old one is marked superseded. Entries are never deleted. Other documents point here as `D<n>`.
 
@@ -28,6 +28,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - D20 · The summary's bold is runs beside its words, and in the field it is a text drawn over the input (superseded by D21)
 - D21 · A rich text is the résumé's own shape, and its field is `nsh/base`'s `RichEditor` under the résumé's one history
 - D22 · The app is on NSH 0.8.1, and shares through `nsh-extra`
+- D23 · Tests specify observable behavior
 
 ## When to add
 
@@ -42,19 +43,19 @@ Read the entry for an area before proposing to change how it works. A proposal t
 
 ## How to write an entry
 
-`### D<n> · <the decision in a line>`, then **Status**, **When**, **Context**, **Decision**, **Why**, **Alternatives** and **Consequences**. A few sentences each. Where a field is unknown, because the alternatives were never written down, say "not recorded" rather than guess.
+`### D<n> · <the decision in a line>`, then **Status**, **When**, **Context**, **Decision**, **Why**, **Alternatives** and **Consequences**. A few sentences each. Where a field is unknown, because the alternatives were never written down, say "not recorded" rather than guess. A `REQ-<n>` names a requirement of the PRD, which is not in the repository (D11): say in the entry what the requirement asks.
 
 ---
 
 ### D1 · Build merit on NSH
 
 - **Status**: active.
-- **When**: 2026-11-27, in the spike. Recorded 2026-11-28 from `docs/spike-verification.md`.
+- **When**: 2026-11-27, in the spike. Recorded 2026-11-28 from `docs/spike-verification.md`, removed 2026-12-06.
 - **Context**: a local-first résumé editor needs three hard things: text measured exactly enough to cut A4 pages, a real PDF export, and a native macOS app, with the web as a second target.
 - **Decision**: build on NSH (Native Shell) 0.7.2. TSX over signals, in a QuickJS sandbox, rendered natively.
 - **Why**: the spike proved the two risks. A canvas measures with the platform's own text engine (CoreText on macOS), so what is measured is what is drawn. A page's unscaled DOM can be reached from the page that hosts it. No blocker was found.
 - **Alternatives**: not recorded.
-- **Consequences**: one code base for macOS and the web, and no npm dependency. Everything in the NSH model applies (L1, L4, L14, L18). NSH has no printing API, which led to D2.
+- **Consequences**: one code base for macOS and the web, and no npm dependency. Everything in the NSH model applies. NSH has no printing API, which led to D2.
 
 ### D2 · PDFs are written in the app, not by the host or a native library
 
@@ -64,7 +65,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Decision**: a PDF writer in TypeScript inside the app. It draws the same `Document` the preview shows, and embeds the app's own fonts as subsets.
 - **Why**: a real text PDF on every platform from one code base, with no native code to build for each. The pages read the same on every machine, because the fonts travel in the file. The text can be found and read by the systems that sort applications (REQ-14), which a print dialog's output does not promise.
 - **Alternatives**: a Rust extension with a PDF library; an embedded WebView with the print clone. Both were set aside. The reasoning was not recorded.
-- **Consequences**: the font and file-format code in four files to maintain (`pdf.ts`, `truetype.ts`, `kerning.ts`, `pdfFonts.ts`). System fonts stand in with Inter. Characters outside the app's fonts are pictures. A canvas is needed (L11). `pages.print` is still declared in `nsh.json`, from the first approach. 2026-12-05: `pages.print` is removed from `nsh.json`; nothing had called it.
+- **Consequences**: the font and file-format code in four files to maintain (`pdf.ts`, `truetype.ts`, `kerning.ts`, `pdfFonts.ts`). System fonts stand in with Inter. Characters outside the app's fonts are pictures. A canvas is needed. `pages.print` is still declared in `nsh.json`, from the first approach. 2026-12-05: `pages.print` is removed from `nsh.json`; nothing had called it.
 
 ### D3 · One layout for the preview and paginated exports
 
@@ -74,7 +75,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Decision**: one engine turns a résumé into a `Document` of positioned items (`layoutResume`). Every renderer draws those items, and lays out nothing itself.
 - **Why**: there is one place for a line break or a page cut to be right or wrong. A second layout is a second thing to keep in step, and the first difference is a résumé that prints otherwise than the user approved.
 - **Alternatives**: not recorded.
-- **Consequences**: text is measured by the platform's engine, so measuring has to wait for the fonts (L2). A new kind of item is a change in three painters. Dark paper is a remap, never a second layout (D4).
+- **Consequences**: text is measured by the platform's engine, so measuring has to wait for the fonts. A new kind of item is a change in three painters. Dark paper is a remap, never a second layout (D4).
 
 ### D4 · Dark paper is a remap on screen only
 
@@ -120,7 +121,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 
 - **Status**: active.
 - **When**: 2026-11-28. 9a9ab28 made it true for backups. Recorded from REQ-13, REQ-17 and that commit.
-- **Context**: files come in from other tools and from the app's own backups. The recovery of a résumé still in the library used to give the copy the original's id (L6).
+- **Context**: files come in from other tools and from the app's own backups. The recovery of a résumé still in the library used to give the copy the original's id.
 - **Decision**: whatever comes in becomes a new résumé: its own id, its own times, and a name nothing else has. The file is never modified, and no résumé already there changes.
 - **Why**: REQ-17, a recovery creates a new résumé and never overwrites an existing one. REQ-13, a file that cannot be read changes nothing.
 - **Alternatives**: not recorded.
@@ -130,7 +131,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 
 - **Status**: active.
 - **When**: 2026-11-28, in bbbb30c and ca79cb8. Recorded from those commits.
-- **Context**: the sample every new library starts with carried a real person's details, and a stock photo of a third party (L9).
+- **Context**: the sample every new library starts with carried a real person's details, and a stock photo of a third party.
 - **Decision**: everything in the sample, the portrait and every test fixture is made up. A person who is nobody in particular, companies and schools that are not real, `example.com`, 555 numbers.
 - **Why**: a résumé is among the most personal documents there are. The repository is public. The sample reaches every user's device and every screenshot.
 - **Alternatives**: not recorded.
@@ -148,23 +149,30 @@ Read the entry for an area before proposing to change how it works. A proposal t
 
 ### D11 · The working documents stay out of git; the agent documents go in
 
-- **Status**: active. It narrows the decision of 2026-11-28, in d256ff2, to ignore all of `docs/`.
-- **When**: recorded 2026-11-28, when the agent's documents were added under `docs/`.
-- **Context**: `docs/` holds the PRD, the implementation record and the spike notes. They are kept out of the repository; the reason was not recorded. The agent's documents have to travel with the code they describe.
-- **Decision**: `.gitignore` ignores everything in `docs/` but `docs/modules/`, `docs/LESSON.md` and `docs/DECISION.md`. The working documents stay local. `AGENTS.md` and those three are versioned.
+- **Status**: active. Updated 2026-12-06.
+- **When**: recorded 2026-11-28, when the agent's documents were added under `docs/`. Updated 2026-12-06, when the user gave the reason and the PRD moved under `.workflow/`.
+- **Context**: The repository is public. The PRD may say things that do not belong in an open-source repository, and whether or not it does, the user does not publish it. The agent's documents have to travel with the code they describe.
+- **Decision**: `.gitignore` ignores everything in `docs/` but `docs/modules/` and `docs/DECISION.md`, and everything in `.workflow/`. `AGENTS.md`, the module documents and the decision record are versioned. The PRD is not, and is never committed: V1's is `.workflow/v1.0/prd.md`, V1.1's is `.workflow/v1.1/PRD.md`.
 - **Why**: a document updated "in the same change" as the code has to be in the same commit. And a pointer in `AGENTS.md` to a file outside the repository dangles on every other machine.
-- **Alternatives**: leaving the agent documents unversioned too, which leaves the pointers dangling elsewhere. Or putting them in a second folder for docs, away from the working documents.
-- **Consequences**: nothing else under `docs/` can be relied on by an agent. On another machine it is not there.
+- **Alternatives**: versioning the PRD with the code, so that a `REQ-<n>` can be looked up (set aside: the user does not publish the PRD). Leaving the agent documents unversioned too, which leaves the pointers dangling elsewhere. Or putting them in a second folder for docs, away from the working documents.
+- **Consequences**: nothing under `docs/` or `.workflow/` but the module documents and this record can be relied on by an agent; on another machine it is not there. A `REQ-<n>` cannot be looked up from the repository; how an entry cites one is under How to write an entry. The spike note and the implementation record were removed on 2026-12-06. A working document may be out of date; agents rely on tests for current behavior.
 
-### D12 · The agent's documentation is layered
+### D12 · Documentation is layered: decisions, module docs, and tests
 
-- **Status**: active.
-- **When**: 2026-11-28. Recorded the same day, from the discussion that produced it.
-- **Context**: one instruction file held everything. It was loaded into every session whether or not the task needed it, and it fell behind the code.
-- **Decision**: `AGENTS.md` holds what does not change (what the project is, its commands, the NSH model) and one line per document and per module. Everything else is a document read when a task needs it. Each document says at its top what it is for and when to update it.
-- **Why**: context is a finite resource and degrades as it grows, so what is loaded for every task costs every task. Research on instruction files finds that agents follow instructions but are not helped by overviews of the repository (arXiv:2602.11988), and that the common faults are a file too large, instructions for one task in the file every task loads, and pointers that do not say when to read them (arXiv:2606.15828).
-- **Alternatives**: one file, kept up to date by hand, which was tried first. A folder per module, each with an index of its own, which was tried next and set aside: it made an index for every module. Or a file per source folder with no index, which leaves the choice of what to read to the reader.
-- **Consequences**: three levels: `AGENTS.md`, the one index at `docs/modules/INDEX.md`, and the module documents. A document is found through the index, so an index line that does not say when to read a document is a broken pointer.
+- **Status**: active. Updated 2026-12-06.
+- **When**: recorded 2026-11-28, updated 2026-12-06.
+- **Context**: One instruction file held everything. It was loaded into every session whether or not the task needed it, and it fell behind the code.
+- **Decision**: 
+  - `AGENTS.md` holds what does not change (what the project is, its commands, the NSH model).
+  - `docs/DECISION.md` holds architectural decisions with rationales.
+  - `docs/modules/` holds module-specific guides with test references.
+  - Tests specify observable behavior.
+- **Why**: 
+  - Context is a finite resource and degrades as it grows.
+  - Agents follow instructions but are not helped by overviews of the repository (arXiv:2602.11988).
+  - Documentation should explain *why* and *when*, not *what* (that's what tests are for).
+- **Alternatives**: one file, kept up to date by hand, which was tried first. A folder per module, each with an index of its own, which was tried next and set aside: it made an index for every module.
+- **Consequences**: use `AGENTS.md` (which indexes the module guides), `DECISION.md`, and linked sources. Tests are the source of truth for behavior.
 
 ### D13 · The header's rows are one surface, and the tab strip has room
 
@@ -243,8 +251,8 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Context**: REQ-20 asks for bold seen in the field as it is on the page, with the caret, the selection, the input method and the keys of a field of the platform's. `nsh` 0.7.2's `Input` takes plain text. The page already broke a line by measuring each run in its own face, and the PDF writer already had a bold file for each Latin face.
 - **Decision**: what the summary sets in bold is kept beside the words, as `summaryBold`: runs of the résumé, as its style is (D5). `summary` stays one string. In the field the input's own text is transparent and a text is drawn over it with the same words, in the same font and at the same line height; a bold run is drawn in the page's bold face and tracked back to the width the input's text has. On the page, in the PNG and in the PDF a bold run is `weight: 700`. The Markdown writes it as `**…**` and reads that back; a paste of rich text or of Markdown brings its bold in; asterisks that are typed are characters. Bold is switched over the selection by ⌘B or by a named button, and each switch is a step of the store's history of its own.
 - **Why**: everything that reads the summary as words goes on reading one string, a résumé from before reads as plain (REQ-27), and the page and the exports needed runs at a weight and nothing more. The caret, the selection and the input method are the platform's own, which is what makes the field feel like every other one; they cannot be drawn by the app to that standard.
-- **Alternatives**: the marks kept in the string, as `**` (set aside: everything that reads the summary would parse it, the sample and old files would have to be told apart from it, and typed asterisks would make bold). `nsh/base`'s `RichEditor`, whose document has marks (set aside without a trial: the summary would be a second model, of nodes and marks, to keep equal to `summary` and `summaryBold` in every export, with a history of its own to keep equal to the store's; it is the way to look at first if more texts come to be set in bold). A bold made by a shadow, which changes no width (set aside: a text inside a text ignores `textShadow`, L41). A caret and a selection drawn by the app over an input that draws nothing (set aside: they would follow no input method).
-- **Consequences**: the field's line height is 15 points, the font's own, and cannot follow a style (L39). In the field a bold run is the bold face squeezed to the width of the plain one, a hair tighter than on the page, where it takes its own width: a line may break at another word on the page than in the field. On macOS, in a window that is not in front, the selection is the platform's opaque gray and the selected words are under it until the window is in front again (L40); a picture of the selection on that target can be taken only with `--foreground`. ⌘B no longer toggles the fields panel. While an input method is at work the field shows what it is making where the composition stands, and the summary takes it only when it is committed on macOS (L44); a browser reports each step of it as typed, so there the summary holds the text of a composition in progress, as every other field of the app does. Asterisks in the other fields are characters, the Markdown drops `**` in the records, and a PDF's bold words are not read as bold.
+- **Alternatives**: the marks kept in the string, as `**` (set aside: everything that reads the summary would parse it, the sample and old files would have to be told apart from it, and typed asterisks would make bold). `nsh/base`'s `RichEditor`, whose document has marks (set aside without a trial: the summary would be a second model, of nodes and marks, to keep equal to `summary` and `summaryBold` in every export, with a history of its own to keep equal to the store's; it is the way to look at first if more texts come to be set in bold). A bold made by a shadow, which changes no width (set aside: a text inside a text ignores `textShadow`). A caret and a selection drawn by the app over an input that draws nothing (set aside: they would follow no input method).
+- **Consequences**: the field's line height is 15 points, the font's own, and cannot follow a style. In the field a bold run is the bold face squeezed to the width of the plain one, a hair tighter than on the page, where it takes its own width: a line may break at another word on the page than in the field. On macOS, in a window that is not in front, the selection is the platform's opaque gray and the selected words are under it until the window is in front again; a picture of the selection on that target can be taken only with `--foreground`. ⌘B no longer toggles the fields panel. While an input method is at work the field shows what it is making where the composition stands, and the summary takes it only when it is committed on macOS; a browser reports each step of it as typed, so there the summary holds the text of a composition in progress, as every other field of the app does. Asterisks in the other fields are characters, the Markdown drops `**` in the records, and a PDF's bold words are not read as bold.
 
 ### D21 · A rich text is the résumé's own shape, and its field is `nsh/base`'s `RichEditor` under the résumé's one history
 
@@ -254,7 +262,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Decision**: a rich text is `RichText` (`src/domain/rich.ts`): blocks of runs, a run words with `bold`, `italic`, `underline` and `link`, a block a paragraph or an item of a bullet list up to two levels deep. It is the résumé's own shape. The summary, a record's `description` and a school's `notes` are one, and the editor's document is made from it and read back into it in that file alone. The field is `RichTextField` over `nsh/base`'s `RichEditor`, cut to paragraphs and the four marks, with bullet lists where the text is one of points; the starter kit's rules that make marks as they are typed are off, so what is typed is typed (D20's rule, kept). The editor has no history: while the field has the focus, ⌘Z and ⇧⌘Z are the store's undo and redo, and the editor's document follows them, its selection going with the words. A change whose words are the same — a mark, a list, a level — is a step apart from the typing. A link is kept only where the `openUrl` capability opens one: `https`, `http` and `mailto`.
 - **Why**: a user undoes one résumé, not a field: two histories, the editor's and the store's, step over each other, whichever is merged into which. The app's own shape keeps the layout, the files and the importer out of the editor, and a file from before reads into it: a string with `summaryBold` beside it, a list of strings, a note that was a string.
 - **Alternatives**: D20's field, drawn on for an italic, a line and a link (set aside by the plan: a caret cannot follow a slant, and a link is not a glyph). The editor's own history, finer while the field has the focus and given to the résumé's when it loses it or after a pause (set aside without a trial: the plan asked for a prototype first, and the one way that was tried holds the caret and the selection through an undo made outside the field). The marks kept in the string, as `**` (set aside, as in D20).
-- **Consequences**: an editor that has the focus takes every key with a modifier: the app's save, new and settings are bound `overFocused` to come before it, and the rest of the app's keys wait for the field to lose the focus; in the field ⌘I is italic, not import (L48). A tool acts on the selection the field kept, its press having taken the focus off the field, and gives the focus back; Escape is another way out, and it takes the selection with it (L52). Over a range of text the key and the tool take a mark off where any of the range is in it, and set it on all of the range where none is; the tool is lit by that same rule, where it was lit only while all of the selection was in the mark, so that a tool unlit took the mark off (L56). An empty paragraph the editor holds — a Return at the start of the text makes one — is a line in the words a place is found by, so that a selection placed after an undo stands by its own words (L58). A paste is cut to what the editor can make, and a paste of plain Markdown brings bold and italic, not a link or `<u>`. In the Markdown a record's points are bullets, a block that is no point too. On the macOS host a burst of typing with Return in it, as a test's one step makes, puts a Return before the last characters of a line (L54), and a drag ended at the start of a wrapped line reports the selection a space wider than a key sets (L53): both the engine's. On the web the field gives each list a step of room, as the host indents none (L55). The field's line height is the `text-xs` class's own, and no longer the font's.
+- **Consequences**: the [app tests](../src/app.test.tsx) cover editing, paste, selection, formatting and shortcuts. The host-specific indentation is in `classesOf` in `RichTextField.tsx`. Position and selection mapping are exercised in [the rich-text tests](../src/domain/rich.test.ts).
 
 ### D22 · The app is on NSH 0.8.1, and shares through `nsh-extra`
 
@@ -264,4 +272,24 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Decision**: the toolchain is 0.8.1, the patch on 0.8.0, installed with the official installer and the version named (`NSH_VERSION=v0.8.1`). The app depends on `nsh-extra` for `share` alone: `nsh add nsh-extra --features share` wrote `nsh.json`'s `dependencies` and `nsh.lock`, and `Share` is imported from `nsh-extra`, its JS API being unchanged.
 - **Why**: `RichEditor` is what D21 builds on. Of what 0.8.0 breaks, one is an import in a file, and the others are a window's close and a dialog's focus, which the tests ask of a real host.
 - **Alternatives**: staying on 0.7.2 with the text drawn over an input (D20; set aside by the plan: it cannot follow an italic, a link or a list, and it locks the line height to the font's own). `nsh-extra` with more turned on than `share` (set aside: `share` is all the app reaches, and `"share": true` in `capabilities` says the same).
-- **Consequences**: the app has one dependency besides the modules of NSH itself, and it has Rust: `nsh check` builds the crate, and a host is built to hold it the first time a real target is tested or the app is packaged, which takes minutes once. The declarations in `.nsh/types/` are those of 0.8.1, with `nsh-extra.d.ts` beside them. A headless run makes a selection with `mod+a` since 0.8.1, and moves no caret still: a test cannot tell a headless run from a real host by a selection any more, only by `draws` (L45). The module stays in `src/platform/share.ts` alone: a unit test that reaches it cannot be loaded by a real host (L46). The web runtime is built from source, which needs the wasm target, `llvm-ar` and the `wasm-bindgen` tool of the Rust toolchain (L47).
+- **Consequences**: `nsh check` builds the crate. Real targets build a host that contains the module. Only `src/platform/share.ts` imports it so standalone tests can load the rest of the platform module. Build prerequisites are in [AGENTS.md](../AGENTS.md).
+
+### D23 · Tests specify observable behavior; docs explain why
+
+- **Status**: active. Updated 2026-12-06.
+- **When**: 2026-12-06, after the documentation and test audit. Updated to reflect the new balance.
+- **Context**: the regression journal and layout overview repeated rules that NSH tests could verify. Module docs described implementation details that tests already covered.
+- **Decision**: 
+  - **Tests** verify *what* the code does: behavior, edge cases, regression prevention.
+  - **Docs** explain *why* it works that way: design rationale, alternatives considered, consequences, when to change.
+- **Why**: 
+  - Assertions run against the current app. A duplicate description can stay unchanged through a regression.
+  - Developers need to understand design intent, not just behavior.
+  - Document duplication creates maintenance burden and drift.
+- **Alternatives**: keep a separate journal and overview alongside the same tests.
+- **Consequences**: 
+  - Module docs reference tests for behavioral verification.
+  - `DECISION.md` holds architectural rationale.
+  - `implementation.md` holds current status without behavioral detail.
+  - 2026-12-06: `implementation.md` is removed. Its figures had fallen behind the code on the day it was last updated, and nothing pointed to it but the line above. The tests are the status.
+  - Agents learn from `DECISION.md` and code comments; verify from tests.

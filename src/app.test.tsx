@@ -42,19 +42,19 @@ const settled = (app: App, condition: () => boolean) => app.waitUntil(condition,
 /**
  * Puts `text` in the input `selector` names, the whole of it. `type` alone
  * writes where the caret is, and a real host leaves it at the start of a
- * field the test focused, where the headless engine puts it at the end (L25).
+ * field the test focused, where the headless engine puts it at the end.
  */
 async function write(app: App, selector: string, text: string) {
   await app.clear(selector);
   await app.type(selector, text);
 }
 
-/** Lets the field go that has the focus, before a press on the header: the macOS host, run in the background, drops such a press while a field has it (L26). */
+/** The background macOS host drops some header presses while a field has focus. Compare with `--foreground` when debugging it. */
 async function leaveField(app: App) {
   await app.keyboard.press("escape");
 }
 
-/** Closes what `selector` names with Escape. On the macOS host in the background the field behind a dialog takes the first Escape: a second one reaches the dialog (L26). */
+/** Closes what `selector` names with Escape. On the macOS host in the background the field behind a dialog takes the first Escape: a second one reaches the dialog. */
 async function escapeCloses(app: App, selector: string) {
   for (let press = 0; press < 2 && app.shows(selector); press++) {
     await app.keyboard.press("escape");
@@ -471,6 +471,19 @@ test("a record pressed on the page brings its fields into view, opening a sectio
   expect(app.value(`id:input-${id}-company`)).toBe("Northwind Studio");
 });
 
+test("a link on the preview opens its address over the editable block", async () => {
+  const resume = createSampleResume();
+  const address = "https://example.com/guide";
+  resume.summary = [{ runs: [{ text: "Read the guide", link: address }] }];
+  const app = await start({ [LIBRARY_KEY]: JSON.stringify({ version: 1, resumes: [resume] }) });
+  if (await draws(app)) return;
+  await openSample(app);
+  await app.waitUntil(() => app.shows("label:Read the guide"), { timeout: 3000 });
+  expect(app.accessibility("label:Read the guide")?.role).toBe("link");
+  await app.press("label:Read the guide");
+  expect(app.openedUrls()).toEqual([address]);
+});
+
 test("undo and redo say what the resume in front can step through, not the one changed last", async () => {
   const first = { ...createSampleResume(), id: "first", name: "First — Resume" };
   const second = { ...createSampleResume(), id: "second", name: "Second — Resume", basics: { ...createSampleResume().basics, name: "Second Person" } };
@@ -554,7 +567,7 @@ test("what was written is there again when the app opens next", async () => {
 
 test("a file becomes a new resume, and a file that is not one says why", async () => {
   const app = await start();
-  // The host's system picker cannot be answered by onPick (L17).
+  // The host's system picker cannot be answered by onPick.
   if (await draws(app)) return;
   const backup = toBackup(createSampleResume());
   app.onPick(() => [{ name: "Grace.json", type: "application/json", data: new TextEncoder().encode(backup.replaceAll("Sam Taylor", "Grace Hopper")) }]);
@@ -924,6 +937,17 @@ test("the fields panel is as wide as the user drags its handle, within its limit
   expect(app.layout("id:preview-column")!.width).toBeGreaterThan(200);
 });
 
+test("the editor opens with the inspector width for the window's medium or wide layout", async () => {
+  for (const [width, inspector] of [[1200, 268], [1360, 300]]) {
+    const app = await start();
+    await app.setViewport(width, 900);
+    await app.waitUntil(() => Math.abs((app.layout("id:app")?.width ?? 0) - width) < 1, { timeout: 3000 });
+    await openSample(app);
+    expect(app.layout("id:right-column")?.width).toBe(inspector);
+    app.dispose();
+  }
+});
+
 test("a tab keeps its zoom, field width and folds through tab switches and a compact window", async () => {
   const app = await start();
   await openSample(app);
@@ -948,6 +972,9 @@ test("a tab keeps its zoom, field width and folds through tab switches and a com
   expect(app.layout("id:left-column")?.width).toBe(chosenWidth);
   expect(app.shows(`id:entry-${work}-toggle`)).toBe(false);
 
+  await app.setViewport(1024, 700);
+  await app.waitUntil(() => (app.layout("id:app")?.width ?? 0) <= 1024, { timeout: 3000 });
+  expect(app.shows("id:toggle-fields")).toBe(false);
   await app.setViewport(900, 700);
   await app.waitUntil(() => app.shows("id:toggle-fields"), { timeout: 3000 });
   await app.press("id:toggle-fields");
@@ -1000,7 +1027,7 @@ const made = (text: string, pieces: Pieces): RichText => {
 /**
  * The summary in Chinese with English words in it. As the field lays it out, a line holds nineteen Chinese characters, so the third line begins with the nine
  * characters before `个`: the middle of the field, where a drag starts, is in the right half of that character, and its height's middle is on that line. The
- * word after `session` is English: where that line ends does not depend on how wide the host's font makes the English (L57).
+ * word after `session` is English: where that line ends does not depend on how wide the host's font makes the English.
  */
 const MIXED = "负责后端服务的架构设计与技术选型，并推" + "动了支付系统的重构，把交易延迟降低三成" + "当时我在其中负责一个project里的session documentation，并把接口文档补齐";
 
@@ -1075,7 +1102,7 @@ test("the summary field grows with its text, a line for each paragraph, and is n
   const paragraphs = (count: number) => Array.from({ length: count }, (_, line) => `Line ${line + 1} of the summary.`).join("\n");
   const put = async (count: number) => {
     // A line at a time, each followed by its Return: on the macOS host a burst of typing with Return in it, all in one step, can put a
-    // Return before the last characters of a line once some three hundred characters are in (L52).
+    // Return before the last characters of a line once some three hundred characters are in.
     await app.clear("id:input-summary");
     for (let line = 0; line < count; line++) {
       await app.type("id:input-summary", `Line ${line + 1} of the summary.`);
@@ -1093,7 +1120,8 @@ test("the summary field grows with its text, a line for each paragraph, and is n
   await put(21);
   await app.waitUntil((): boolean => height() > twenty, { timeout: 3000 });
   const ofLine = height() - twenty;
-  expect(ofLine >= 10 && ofLine <= 30 ? `a line is ${ofLine}` : `a line is ${ofLine}`).toBe(`a line is ${ofLine}`);
+  expect(ofLine).toBeGreaterThanOrEqual(10);
+  expect(ofLine).toBeLessThanOrEqual(30);
   // What is left of twenty lines once their lines are counted is the room around the text, as it is of twenty-one.
   const room = twenty - 20 * ofLine;
   expect(room >= 0 && room <= 60 && height() - 21 * ofLine === room ? "a line each" : `${twenty} and ${height()}, a line ${ofLine}`).toBe("a line each");
@@ -1321,7 +1349,7 @@ test("a link's address is changed for all of its words, with the caret in one of
   await comesTo(app, line(text, 0, text.length, { link: "https://example.org/new" }));
 });
 
-test("while the summary has the focus, the keys of the app that work over a field still work: saving and the settings. In the field, ⌘I is italic", async () => {
+test("while the summary has the focus, save, settings and new resume still work, and ⌘I is italic", async () => {
   const app = await start({ "merit.settings.v1": BY_HAND });
   await openSample(app);
   const text = "Kept until saved.";
@@ -1329,7 +1357,7 @@ test("while the summary has the focus, the keys of the app that work over a fiel
   // Kept in memory until the user saves: the device holds the sample's summary still.
   await app.waitUntil(() => app.texts().includes("未保存"), { timeout: 3000 });
   expect(app.value("id:input-summary")).toBe(text);
-  // An editor that has the focus takes every key with a modifier: the app's keys are bound to come before it (L48).
+  // An editor that has the focus takes every key with a modifier: the app's keys are bound to come before it.
   await app.keyboard.press("mod+s");
   await settled(app, () => app.texts().includes("已保存"));
   // In a rich text field ⌘I is italic, as it is in every editor, and not the import.
@@ -1344,6 +1372,12 @@ test("while the summary has the focus, the keys of the app that work over a fiel
   await app.keyboard.press("mod+,");
   await app.waitUntil(() => app.shows("id:settings-dialog"), { timeout: 3000 });
   await escapeCloses(app, "id:settings-dialog");
+  await app.type("id:input-summary", "x");
+  expect(app.value("id:input-summary")).toContain("x");
+  await app.keyboard.press("mod+n");
+  await settled(app,  () => saved(app).length === 2);
+  await app.waitUntil(() => app.value("id:input-basics-name") === "", { timeout: 3000 });
+  expect(saved(app).some((resume) => textOf(resume.summary) === text)).toBe(true);
 });
 
 test("text of the summary is selected with the mouse and set in bold with the key: undo takes that back, and the tool takes it off and puts it on again", async () => {
@@ -1360,7 +1394,7 @@ test("text of the summary is selected with the mouse and set in bold with the ke
   const box = app.layout("id:input-summary")!;
   // From the middle of the field, 80 points to the left: the words the pointer passes are selected, as in any text field. Not as far as the
   // left edge: where a drag ends at the start of one of its wrapped lines, the macOS host reports the selection a space wider — the wrap's
-  // own — than the range the key sets in bold, and the tool does not light for it (L53).
+  // own — than the range the key sets in bold, and the tool does not light for it.
   await app.drag("id:input-summary", { x: -80 });
   await app.keyboard.press("mod+b");
   await settled(app, () => !holds(app, plainRich(text)));
@@ -1411,7 +1445,7 @@ test("over a range of the text made in a mark in part, the tool for the mark is 
     return;
   }
   // The range is in bold in part and in italic in part: each tool is lit, where the editor would say of the range that it is in neither. A tool shown as made
-  // takes the mark off: it was unlit, and took it off all the same (L56). What is made the same way is one run again.
+  // takes the mark off: it was unlit, and took it off all the same. What is made the same way is one run again.
   expect([lit("bold"), lit("italic"), lit("underline")]).toEqual([true, true, true]);
   await app.press(`${field}-bold`);
   const noBold = [{ runs: [{ text: "Led the ", underline: true }, { text: "team", italic: true, underline: true }] }];
@@ -1454,12 +1488,12 @@ test("in Chinese and English text, a selection made with the pointer is what the
   // The pointer rests between two of its steps: two presses at one point in quick succession are a double press.
   const rest = () => app.wait(1300);
   // Thirteen points to the left of the middle is the right half of the character before it, a character being twelve points wide: the drag ends at the
-  // character's start, and what it swept is that character alone — not the English word after it, and not the character before it (L57).
+  // character's start, and what it swept is that character alone — not the English word after it, and not the character before it.
   await app.drag(field, { x: -13, y: 0 });
   await app.wait(200);
   await app.press(`${field}-bold`);
   await comesTo(app, made(MIXED, [["个", { bold: true }]]));
-  // Over one character in bold and one not in it, the tool for bold is lit: a press takes the bold off both (L56). Italic is asked of the same range.
+  // Over one character in bold and one not in it, the tool for bold is lit: a press takes the bold off both. Italic is asked of the same range.
   await rest();
   await app.drag(field, { x: -25, y: 0 });
   await app.wait(200);
@@ -1483,7 +1517,7 @@ test("in Chinese and English text, a selection made with the pointer is what the
   const toTheEnd: Pieces = [...toTheStart, ["project里的session", { bold: true }]];
   await comesTo(app, made(MIXED, toTheEnd));
   // Two presses at the middle: the English word between two Chinese characters, alone. A harness that sends them as two single presses leaves a caret, and
-  // the tool changes nothing (L59): that is said of a host whose agent reads no window's state, as the web's does not, and fails anywhere else.
+  // the tool changes nothing: that is said of a host whose agent reads no window's state, as the web's does not, and fails anywhere else.
   await rest();
   await app.drag(field, { x: 0, y: 0 });
   await app.drag(field, { x: 0, y: 0 });
@@ -1526,7 +1560,7 @@ test("a Return at the start of the summary makes a paragraph the résumé does n
     app.dispose();
     return;
   }
-  // One step back: the selection is over the same words, so that what is typed replaces them. It was at the end of the text before, moved on by the paragraph above it (L58).
+  // One step back: the selection is over the same words, so that what is typed replaces them. It was at the end of the text before, moved on by the paragraph above it.
   await app.keyboard.press("mod+z");
   await comesTo(app, plainRich(MIXED));
   await app.type("id:input-summary", "x");

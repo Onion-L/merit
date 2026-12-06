@@ -1,4 +1,8 @@
 import { expect, test } from "nsh/test";
+import interLicense from "../../assets/fonts/LICENSE?url";
+import gelasioLicense from "../../assets/fonts/pdf/Gelasio-OFL.txt?url";
+import notoLicense from "../../assets/fonts/pdf/NotoSansSC-OFL.txt?url";
+import tinosLicense from "../../assets/fonts/pdf/Tinos-OFL.txt?url";
 import { installTranslations } from "../i18n";
 import { createSampleResume } from "../domain/sample";
 import type { Resume, TemplateId } from "../domain/resume";
@@ -12,6 +16,29 @@ import { TrueTypeFont } from "./truetype";
 
 installTranslations();
 const measurer = new Measurer();
+
+test("the bundled font licenses contain their copyright and license text", async () => {
+  for (const [url, owner] of [
+    [interLicense, "The Inter Project Authors"],
+    [gelasioLicense, "The Gelasio Project Authors"],
+    [notoLicense, "Adobe"],
+    [tinosLicense, "The Tinos Project Authors"],
+  ] as const) {
+    const response = await fetch(url);
+    expect(response.ok).toBe(true);
+    const license = await response.text();
+    expect(license.split("\n")[0]).toContain(owner);
+    expect(license).toContain("SIL OPEN FONT LICENSE");
+    expect(license).toContain("PERMISSION & CONDITIONS");
+  }
+});
+
+test("the PDF writer reports a missing canvas instead of dropping a character outside its fonts", async () => {
+  const failure = await fileOf("classic", (resume) => {
+    resume.summary = plainRich("𝄞");
+  }).then(() => null, (error: unknown) => error as { code?: string });
+  expect(failure?.code).toBe("ERR_FEATURE_UNAVAILABLE_ON_PLATFORM");
+});
 
 /** The objects of a PDF by their number, with any stream inflated. */
 function objectsOf(file: Uint8Array): Map<number, { dict: string; data: Uint8Array }> {
@@ -219,7 +246,7 @@ test("what the summary sets in bold is set in the bold face's own glyphs, and re
 });
 
 test("an English word set in bold between Chinese words is the bold face's own glyphs there, and nothing around it is made bold", async () => {
-  // A selection's mark is its own: the Chinese on either side of the word is not stroked for the word's being bold (L57).
+  // A selection's mark is its own: the Chinese on either side of the word is not stroked for the word's being bold.
   const summary = "当时我在其中负责一个project里的session";
   const { file } = await fileOf("classic", (resume) => {
     resume.summary = [{ runs: [{ text: "当时我在其中负责一个" }, { text: "project", bold: true }, { text: "里的session" }] }];

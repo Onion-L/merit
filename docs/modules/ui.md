@@ -1,85 +1,55 @@
 # ui
 
-The interface: the component kit screens are built with, the design it is styled from, and the app's words in the user's language. Starts at `src/ui/index.ts`, which lists what the kit exports; the words start at `src/i18n/zh-CN.ts`.
+The design system and localization rules for the app: visual tokens (`theme.json`, `nsh.json`), the component kit (`src/ui/`), and copy/formatting (`src/i18n/`). Starts at `src/ui/index.ts` for shared controls and `src/i18n/zh-CN.ts` for copy.
 
 ## Rules of the module
 
-- **Each component wraps an `nsh/base` element or a primitive.** `nsh/base` owns the behavior (press, keyboard, focus, the modal state) and the kit owns the look (D7).
-- **Screens build from the kit**, through `src/ui` or the component's own file. `nsh/base` is imported outside `src/ui/` only where the kit has no wrapper (`TitleBar`, `Collapsible`, `Select`), or for a press target dressed with `buttonLook()`.
-- **A component takes a `variant`, a `size`, states and slots, and its look from the tokens.** A caller's `class` adds layout; it does not restyle the component.
-- **The UI's language and the résumé's language are different things** (REQ-01). The interface follows the user's choice; a résumé's own dates follow its own text. `tx` asks in the first, `txIn` in the second.
-- **A language's name is never translated.** "简体中文" and "English" are written as they are, because a language's name is how its speakers find it.
+- **`nsh/base` owns behavior; `src/ui/` owns look** ([D7](../DECISION.md#d7--the-interface-kit-is-the-app-s-own-over-nsh-base)). Screens build from `src/ui/` (or `buttonLook()` for custom press targets) and import `nsh/base` directly only where no kit wrapper exists (`TitleBar`, `Collapsible`, `Select`).
+- **Callers lay out; components style.** A component takes `variant`, `size`, states and slots; a caller's `class` adds spacing, sizing or positioning and must not restyle the component's visual tokens.
+- **UI language and résumé language are independent.** Use `tx` for interface copy and `txIn` for résumé content; never translate language autonyms (`"简体中文"`, `"English"`).
+- **Look up messages when rendered, never at module load** (language changes live). Formatters (`formatDay`, `relativeTime`, `formatMonth`) take `language` and `now = Date.now()` explicitly so tests can pin both.
 
-## The kit (`src/ui/`)
+See tests for behavioral verification:
+- [language and time format](../../src/i18n/index.test.ts)
+- [app-level behavior and layout](../../src/app.test.tsx)
+- [visual tour](../../src/dev/tour.test.tsx)
 
-`button.tsx`, `field.tsx`, `tabs.tsx`, `menu.tsx`, `dialog.tsx`, `toast.tsx`, `surface.tsx`, `misc.tsx` and `icon.tsx`, exported through `index.ts`.
+## Design tokens (`theme.json`, `nsh.json`, `src/ui/`)
 
-- **A labeled action is a `Button`; an icon-only one is an `IconButton`.** Both wrap `nsh/base`'s press target, which owns press, keyboard, focus and accessibility. A screen has one filled `primary` action; the others are `secondary`, `outline` or `ghost`. An `IconButton` may be `selected` (lit, as a tool is for a selection it is on about — a mark's tool where any of the selection is in the mark, as a press then takes the mark off it, L56), and takes a `tooltip`, an accessibility `label` and a `hint` that says what a press does to the selection.
-- **A press target of your own wraps `nsh/base`'s `Button` and dresses it with `buttonLook(variant, size)`**: a menu's trigger, a tab that acts, the portrait in the editor's basics.
-- **A menu's trigger that is an icon alone shows the icon it was given** (`icon`, or an ellipsis when it names none) and says its label to the pointer that rests on it. Every tooltip of the app has `TextTooltip`'s look, in `button.tsx`.
-- **A `shortcut` is a label, and what it names is bound.** On a menu item and an `IconButton` it shows the keys as `keymap.label` writes them (`⌘N`, not `mod+n`). The app binds keys itself, with `keymap.bind`: the shell binds the app's (new, import, settings; D15), `src/editor/Editor.tsx` each résumé's, and a rich field its own while it has the focus (`screens.md`). A key shown and not bound is a promise the app does not keep.
-- **Icons are Lucide, one family, and each is shown somewhere.** An icon is an SVG in `assets/icons/` and a line in the table in `icon.tsx`; the two change together, and an icon nothing shows is not kept. An icon takes its color from its context through `tint-*` classes.
-- **A screen's heading is `Heading`**, the one text preset in `typography.tsx`. The rest of a screen's text is set where it is, in the design's sizes (15 for a heading, 13 for a row, 12 for a control, 11 for a caption); a preset is added when more than one screen shares a role.
-- **The kit exports what screens use.** A component, a type or a message nothing calls is removed with what called it, not left in `src/ui/index.ts`: a kit half of which is unused is two kits, one of them wrong.
-- **`Dialog`, `confirm()` and `choose()`** wrap `nsh/base`'s dialog, which owns the modal state, the focus and Escape. A question with two answers is `confirm()`; with three it is `choose()`, whose third (`asideLabel`) stands apart at the left — the way out that neither confirms nor goes back, as 不保存 stands between 保存 and 取消. The answer is a promise.
-- **A toast says how something went**, briefly, at the bottom of the window, and can carry the one action that follows from it: undoing what was just done.
-- **The events are `onPress`, `onOpenChange`, `onSelect` and `onChange`**; the attributes are `class` and `testID`. A drag is the one other: a pan on a view (`onPanStart`, `onPanEnd`) and, around it, the pointer's moves (`onMouseMove`), as a section's title is dragged.
+- **Colors and surfaces**: use semantic tokens from `theme.json` (`bg-*`, `text-*`, `border-*`), never raw hex values in screens. Define every new token in both `light` and `dark`.
+  - Surface hierarchy (back to front): `background` / `home-background` (window canvas) → `sidebar` (persistent panels) → `card` / `surface` (elevated containers and controls) → `well` / `well-muted` (recessed tracks and wells).
+  - Text contrast tiers: `foreground` → `soft-foreground` → `muted-foreground` → `faint-foreground`.
+  - Semantic accents: `primary` (main emphasis), `secondary` / `muted` / `accent` (quiet fills and hover states), `destructive` / `success` / `info` (status and feedback), `ring` (focus), plus `border` / `card-border` / `input`.
+  - `paper-*` and `sheet-*` tokens belong exclusively to the résumé page canvas and template previews so paper stays decoupled from the app theme ([D4](../DECISION.md#d4--dark-paper-is-a-remap-on-screen-only)).
+- **Shape and elevation**: follow a consistent border-radius scale instead of ad-hoc pixel values:
+  - Controls, buttons, inputs and toolbar items: `--radius` (`6px` in `theme.json`, via `rounded-(--radius)` or `rounded-md`).
+  - Menus, popovers and compact floating panels: `rounded-lg` (`8px`).
+  - Cards, sheets and dialog containers: `14px` / `rounded-xl` (matching `Card`).
+  - Pills, tabs, badges, toggles and circular avatars: `rounded-full`.
+  - Shadows come strictly from `tailwind.shadow` in `nsh.json` (`card`, `card-hover`, `floating`, `menu`, `sheet`, `dialog`, `toast`, `paper`).
+- **Typography, icons and motion**:
+  - App UI uses `Inter` (`font-sans`, registered via `src/ui/fonts.ts`), scaled by role: `15px` semibold for screen headings (`Heading` in `src/ui/typography.tsx`), `13px` for rows, `12px`–`12.5px` for controls, `11px` for captions. Add a preset in `typography.tsx` when multiple screens share a role.
+  - Icons are Lucide SVGs only, stored in `assets/icons/` and mapped in `src/ui/icon.tsx`.
+  - Motion durations and springs come from `src/ui/motion.ts` (`fast`, `base`, `slow`, `spring`, `fold`, `layoutSpring`, `feedback`, `opening`).
 
-## Design: tokens, type, motion and width
+## Component kit and messages (`src/ui/`, `src/i18n/`)
 
-`theme.json` holds the tokens; `tailwind.shadow` in `nsh.json` the shadows; the rest is in `src/ui/`: `typography.tsx`, `motion.ts`, `fonts.ts`, `scroll.ts` and `window.ts`.
-
-- **A color is a token.** `theme.json` holds them as CSS variables, in `theme`, `light` and `dark`; screens use the classes they back (`bg-surface`, `text-muted-foreground`, `border-border`). Every token has a value in both appearances. The résumé page is the exception on purpose: it is set in the print palette of `src/layout/document.ts`, because a page must not follow the app's theme.
-- **A shadow is a token too**: one of the eight under `tailwind.shadow` in `nsh.json` (`shadow-card`, `shadow-menu`, `shadow-sheet`, and so on).
-- **Inter is the app's font.** `fonts.ts` registers it for its side effect before the first frame, and `font-sans` names it.
-- **Motion comes from `motion.ts`.** `fast`, `base` and `slow` are milliseconds; `spring` is for popups and sheets; `fold` is for a section that folds, which stops where it is going and does not overshoot; `feedback` and `opening` are transition classes. Nothing picks a duration of its own.
-- **The window's width is read, not inferred from classes.** `viewport()` is `wide` from 1280 points, `medium` from 1024 and `compact` below. `responsive(wide, medium, compact)` picks a value. The width is still read rather than taken from NSH's breakpoint classes (`md:`, `lg:`): until 0.7.2 they followed the window on the web and not on macOS (L4), and the app's breaks are its own.
-- **The window is 1024 × 680 at its smallest and 1440 × 900 by default** (`nsh.json`). Below `medium`, the editor's panels come forward as sheets.
-
-## Messages (`src/i18n/`)
-
-`zh-CN.ts` and `en.ts` are the dictionaries. `installTranslations`, `tx`, `txIn`, `moduleTitle`, `moduleTitleIn`, `sectionTitleIn`, `templateName` and `templateDescription` are at the top of `src/i18n/index.ts`.
-
-- **Simplified Chinese is the source of the keys** (D6). `MessageKey` is derived from `zh`, and `en` is typed `Record<MessageKey, string>`, so a key missing on either side fails `nsh check`. A key is added to both files, in the same change, and leaves them both with what said it: `nsh check` cannot see a key nobody asks for. `moduleKeys` and `templateMessages` are typed against `ModuleKey` and `TemplateId`, so a section or a template without its messages fails the check too.
-- **Keys are named by where they are used**: `common.*`, `library.*`, `editor.*`, `field.*`, `module.*`, `import.*`, `tab.*`, `status.*`, `time.*`.
-- **A placeholder is `%{name}`**, and its value is passed as `{ name }`.
-- **A message is looked up when it is drawn, never while a module loads.** The language can change while the app runs, and a string read at module scope keeps the language the app started in. So a list of labels is a function (`const items = () => [...]`), and `tx` is called inside JSX expressions.
-- **`txIn(language, key)`** asks in one language in particular: a résumé's own, for its section titles and its dates. `moduleTitle` is a section's name in the language shown; `moduleTitleIn` in the résumé's; `sectionTitleIn` as the résumé prints it, the name its user gave it where there is one.
-
-## Formats that follow a language
-
-`formatDay`, `relativeTime` and `deviceLanguage` in `src/i18n/index.ts`; `formatMonth` and `dateStyleOf` in `src/domain/resume.ts`; `toMarkdown(resume, language)` in `src/platform/markdown.ts`.
-
-- **A format takes its language as an argument**, and the current time too when it needs one (`now = Date.now()`), so a test can pin both.
-- **The device's language is decided once, by `deviceLanguage()`**: any Chinese variant is `zh`, everything else is `en`.
-- **A résumé's dates follow its own text, not the UI.** `dateStyleOf` reads the name, the title, the summary and the work entries: with a Chinese character anywhere, dates are written as Chinese writes them (`2024.6`); otherwise as English does (`Jun 2024`).
+- Keep at most one filled `primary` action per screen. Every icon-only control carries an accessible label and tooltip.
+- Any displayed `shortcut` label (`⌘N`, via `keymap.label`) must actually be bound in its scope ([D15](../DECISION.md#d15--the-keys-a-menu-shows-are-bound-the-shell-s-for-the-app-the-editor-s-for-a-r-sum)).
+- Remove unused kit exports, icon files/entries and message keys together with their last caller.
+- `src/i18n/zh-CN.ts` is the source of `MessageKey` and `en.ts` is typed against it ([D6](../DECISION.md#d6--simplified-chinese-is-the-source-of-every-message)); interpolate with `%{name}`.
 
 ## Breaks when
 
-- An icon file lands in `assets/icons/` without its line in `icon.tsx`: `IconName` has no word for it.
+- A token is added to `light` and not to `dark`, or a screen hardcodes a color, radius or duration outside tokens/presets.
+- A caller's `class` restyles a kit component instead of only laying it out.
 - A second filled `primary` action shares a screen with the first.
-- A screen builds a dialog of its own to offer a third answer: `choose()` has it, and a second host answers one question twice.
-- A key is shown on a control and never bound: the user presses it and nothing happens.
-- A tool of a selection is `selected` for what a press would put on, not for what the selection already has: it says on where a press turns something off, the other way from what its lit look promises.
-- A mark's tool is lit only where all of the selection is in the mark: over a selection bold in part it is unlit, and a press takes the bold off all the same (L56).
-- A toolbar of icons has a tool with no tooltip and no `hint`: whoever does not know the icon has nothing to read.
-- A toolbar of icons stands where a reader would look for words: beside the field it works on it is the way of every editor, and nowhere else.
-- A tooltip shows a key as `keymap` writes it (`mod+n`) instead of as the keyboard does (`⌘N`).
-- A control a test looks for has no `testID`.
-- A component is styled from outside: a caller's `class` that restyles it makes two screens disagree.
-- A message key is kept after what said it is gone: it is translated ever after, for nothing.
-- A Tailwind breakpoint replaces one of the app's window thresholds. `viewport()` and `responsive()` follow the app's own thresholds on both hosts (L4).
-- A color is typed into a screen, or a token is added to `light` and not to `dark`.
-- An animation picks its own duration, and the app stops feeling like one hand.
-- `tx()` is called in a component's body or at the top level of a module: the words do not follow a language switch.
-- A user-facing string is typed directly into a component. `nsh check` cannot see these; they are found by searching.
-- A date is formatted with `toLocaleDateString` or by hand: the two languages drift apart, and `src/i18n/index.test.ts` no longer covers it.
-- A format reads the UI language for something that goes on the résumé's page.
-- A control that comes with the pointer has no way to show for the keyboard's focus: the keyboard reaches what it cannot see.
+- An icon SVG lands in `assets/icons/` without a mapping in `src/ui/icon.tsx`, or a dead key/icon/export is left behind.
+- A `shortcut` label is shown without a matching `keymap.bind`, or `tx()` is called at module scope or in a component body.
+- A date/time is formatted with `toLocaleDateString` or ignores explicit `language` / `now`.
 
 ## When to update
 
-- A family of components is added or removed; a variant, the one-primary rule or the icon family changes.
-- A token, a text preset, a motion preset or a breakpoint is added, removed or renamed.
-- The placeholder syntax, the key naming or the number of languages changes.
-- A format, a step of `relativeTime`, or the way the device's language is decided changes.
+- Color, surface, radius, shadow, typography or motion tokens/scales change.
+- Component-kit boundaries or `nsh/base` wrapping rules change.
+- Key naming, placeholder syntax or language/formatting conventions change.

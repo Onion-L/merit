@@ -92,6 +92,29 @@ test("dragged to the end of the list, the section comes after the last one, whic
   expect(moves).toEqual([["skills", null]]);
 });
 
+test("a second drag starts at its own title, and release uses the pan even without a pointer move", async () => {
+  const { drag, moves } = listed();
+  const first = drag.grip("work");
+  first.onPanStart(pan(middle(1), 0));
+  await laid();
+  await laid();
+  drag.move(middle(3) + 10);
+  expect(drag.travel()).toBe(82);
+  first.onPanEnd(pan(middle(1), 82));
+  expect(moves).toEqual([["work", "skills"]]);
+
+  const second = drag.grip("education");
+  second.onPanStart(pan(middle(2), 0));
+  await laid();
+  await laid();
+  expect(drag.module()).toBe("education");
+  expect(drag.top()).toBe(72);
+  expect(drag.travel()).toBe(0);
+  expect(drag.moves()).toBe(false);
+  second.onPanEnd(pan(middle(2), -46));
+  expect(moves).toEqual([["work", "skills"], ["education", "work"]]);
+});
+
 test("dragged up past the middle of the title above it, the section goes before that one: the line is above it, and the ring is around the block before that", async () => {
   const { drag, moves } = listed();
   const grip = drag.grip("education");

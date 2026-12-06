@@ -604,7 +604,8 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
     line: lineOf(module),
   });
 
-  // A record pressed on the page: its section opens, its row opens, and its points take the focus.
+  // Follow the reveal request only. Tracking the folding or expansion state
+  // here would rerun the effect on its own writes.
   effect(() => {
     const ask = state.toFields();
     if (!ask || !scroll) return;

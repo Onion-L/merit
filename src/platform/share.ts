@@ -2,7 +2,7 @@
 // the desktops. `Share` is all the app takes from `nsh-extra`, its one
 // module besides NSH's own (D22), and it is kept out of `files.ts` on
 // purpose: a unit test that reaches that module cannot be loaded by a real
-// host, where only the app's own bundle has the module (L46).
+// host, where only the app's own bundle has the module.
 import { platform } from "nsh";
 import { Share } from "nsh-extra";
 

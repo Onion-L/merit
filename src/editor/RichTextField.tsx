@@ -58,7 +58,7 @@ const LIST_KIT = [StarterKit.configure({ ...CUT, bulletList: true, listKeymap: t
  * How the field's document is set in type: the app's own font at the size of
  * `text-xs`, in the theme's colours, with the room around its text that every
  * plain text field of the panels leaves. The selection is a colour of the
- * theme's (L40), and a link is under a line, as every link is.
+ * theme's, and a link is under a line, as every link is.
  */
 const classes = {
   root: "text-xs text-foreground",
@@ -67,11 +67,7 @@ const classes = {
   marks: { bold: "font-bold", italic: "italic", underline: "underline", link: "underline" },
 };
 
-/**
- * How the field is set in type where it holds points. On the desktops the editor sets a list in a list in from the side by itself; the
- * web host gives a list no indent unless the app says so, and a point a level deep stands under its mark as the first one does. A list
- * there is given a step of room on the left: each level stands a step in from the one before it, the first from the field's edge.
- */
+/** The web host needs explicit left padding on each list to indent nested points. */
 const classesOf = (points: boolean) => (points && platform.os === "web" ? { ...classes, nodes: { bulletList: "pl-3" } } : classes);
 
 /** What the toolbar shows of the selection. */
@@ -95,7 +91,7 @@ interface Active {
 /**
  * What the toolbar shows of the selection now. Over a range of text, a mark is shown as made where any of the range is in it: the key
  * and the tool then take it off the range, all of it, and set it where none is, which is what a tool shown as made comes to. The editor
- * would say it is active where all of the range is in it, so that a tool unlit took the mark off (L56). A caret keeps the editor's word.
+ * would say it is active where all of the range is in it, so that a tool unlit took the mark off. A caret keeps the editor's word.
  * The attributes of a link are those of the first the selection meets.
  */
 const activeOf = (session: RichEditorSession, points = false): Active => {
@@ -244,7 +240,7 @@ export function RichTextField(props: {
     // The words the same and only what is made of them changed: a switch of format, which undoes apart from the typing.
     const apart = textOf(next) === textOf(held);
     // What the editor holds is said first: the change reaches the résumé at once, and what the résumé then holds is compared with this
-    // before the next line runs (L49).
+    // before the next line runs.
     held = next;
     props.onChange(next, apart);
   };
@@ -255,7 +251,7 @@ export function RichTextField(props: {
     const before = session.doc;
     const was = richOfDoc(before);
     const selection = session.selection;
-    // A selection of all the text stands from its first word to its last, in places that are the text's own (L49).
+    // A selection of all the text stands from its first word to its last, in places that are the text's own.
     const from = selection.type === "text" ? (selection.anchor ?? 1) : posOfOffset(was, 0);
     const to = selection.type === "text" ? (selection.head ?? 1) : posOfOffset(was, textOf(was).length);
     const after = selectionAfter(before, next, from, to);
@@ -273,7 +269,7 @@ export function RichTextField(props: {
   /**
    * The keys that are the field's while it has the focus: undo and redo, which step through the résumé's history. They come before the
    * editor's own keys (`overFocused`): an editor that has the focus takes every key with a modifier, and would keep these for a
-   * history it has not (L48).
+   * history it has not.
    */
   const bind = () => {
     unbound?.();

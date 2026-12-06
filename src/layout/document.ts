@@ -1,6 +1,6 @@
 // What the layout makes of a resume: the pages, and on each the lines, rules,
-// fills and pictures at their exact places. The preview draws a page from
-// this, and so does the PNG export, which is what keeps the two the same.
+// fills and pictures in page points. Every item kind is handled by the
+// preview, PNG painter and PDF writer (D3).
 
 /** A block of the resume: a section, or one record of a section, or one field of one. What the editor links to. */
 export interface BlockRef {

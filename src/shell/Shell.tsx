@@ -74,7 +74,7 @@ function saveOnAutoSave() {
  * keys (undo, save, export, the panels, the zoom) are bound by its editor.
  * New and settings come before what a focused view binds itself
  * (`overFocused`): a rich text field keeps every key with a modifier
- * otherwise (L48). Bringing one in does not: in a rich text field ⌘I is
+ * otherwise. Bringing one in does not: in a rich text field ⌘I is
  * italic, as it is in every editor, and the key is the field's while the
  * field has the focus.
  */

@@ -1,5 +1,6 @@
 // The page's host on the web: what only the page can do for the app — offer
 // a file to download.
+// Restart the development server after editing this module. It loads the host at startup.
 /** Offers `bytes` to the browser as a file called `name`. */
 function download({ name, base64, type }) {
   const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));

@@ -95,8 +95,9 @@ for (const template of templates) {
   test(`${template}: the sample resume is on its pages whole`, () => {
     const resume: Resume = { ...createSampleResume(), template };
     const { document } = layoutResume(resume, measurer);
-    expect(document.width).toBe(A4.width);
+    expect([document.width, document.height]).toEqual([595.276, 841.89]);
     expect(document.pages.length >= 1).toBe(true);
+    for (const page of document.pages) expect([page.width, page.height]).toEqual([A4.width, A4.height]);
     const items = document.pages.flatMap((page) => page.items);
     for (const item of items) {
       if (item.kind === "fill") continue;
@@ -486,7 +487,10 @@ test("lines break where a reader expects", () => {
   expect(latin.length).toBeGreaterThan(2);
   for (const line of latin) expect(line.width <= column.width + 0.5).toBe(true);
   // no line starts with a space or ends with one
-  for (const line of latin) for (const part of line.parts) expect(part.text === part.text.trim() || /^[\s\S]*\S$/.test(part.text)).toBe(true);
+  for (const line of latin) {
+    const text = line.parts.map((part) => part.text).join("");
+    expect(text).toBe(text.trim());
+  }
 
   const chinese = wrap(new BoldIsWider(1), [{ text: "负责大规模分布式系统的设计与实现，保证高可用（核心链路）与可扩展性，并与团队协作交付。" }], column, { ref });
   expect(chinese.length).toBeGreaterThan(2);
@@ -509,6 +513,26 @@ test("lines break where a reader expects", () => {
   const end = dated[0].parts.at(-1)!;
   expect(end.x + end.width).toBeLessThanOrEqual(200.5);
   expect(end.x + end.width).toBeGreaterThan(140);
+});
+
+test("CJK text wraps between characters and a Latin word keeps its inner punctuation",  () => {
+  const measure = new BoldIsWider(1);
+  const column = { family: "Inter, sans-serif", size: 12, lineHeight: 16, color: "#111", width: 36 };
+  const ref = { module: "test" };
+  const rows = (text: string, width: number) => wrap(measure, [{ text }], { ...column, width }, { ref }).map((line) => line.parts.map((part) => part.text).join(""));
+
+  expect(rows("春夏秋冬", 36)).toEqual(["春夏秋", "冬"]);
+  expect(rows("カタカナ", 36)).toEqual(["カタカ", "ナ"]);
+  expect(rows("가나다라", 36)).toEqual(["가나다", "라"]);
+  expect(rows("Run CI/CD now", 40)).toEqual(["Run", "CI/CD", "now"]);
+  expect(rows("甲乙（丙）丁", 36)).toEqual(["甲乙", "（丙）", "丁"]);
+});
+
+test("a mixed-size line scales the body's leading once for its tallest text",  () => {
+  const column = { family: "Inter, sans-serif", size: 10, lineHeight: 15, color: "#111", width: 300 };
+  const laid = wrap(new BoldIsWider(1), [{ text: "Name", size: 30 }, { text: " subtitle" }], column, { ref: { module: "basics" } });
+  expect(laid.length).toBe(1);
+  expect(laid[0].height).toBe(45);
 });
 
 test("an accent too light to read on paper is darkened until it can be", () => {
