@@ -3,6 +3,7 @@
 import { expect, open, test } from "nsh/test";
 import type { App } from "nsh/test";
 import { toBackup } from "./domain/backup";
+import type { Resume, Span } from "./domain/resume";
 import { decodePng } from "./platform/png";
 import { createSampleResume } from "./domain/sample";
 import { imageOf, pageWith } from "./testing/files";
@@ -772,4 +773,352 @@ test("the fields panel is as wide as the user drags its handle, within its limit
   expect(app.layout("id:left-column")!.width).toBeGreaterThanOrEqual(220);
   // The page takes what the panel gives back.
   expect(app.layout("id:preview-column")!.width).toBeGreaterThan(200);
+});
+
+/** The bold of the summary as the device holds it, written out: what a test compares step by step. */
+const boldOnDevice = (app: App): string => JSON.stringify(saved(app)[0]?.summaryBold);
+
+/** Whether the run draws: a headless run has no screen to ask (its `screenshot` throws). */
+async function draws(app: App): Promise<boolean> {
+  return app.screenshot().then(
+    () => true,
+    () => false,
+  );
+}
+
+test("asterisks typed in the summary are characters, and a paste brings its bold in, from Markdown or from rich text", async () => {
+  const app = await start();
+  await openSample(app);
+  await write(app, "id:input-summary", "2*3 is six, and **so is this**.");
+  await settled(app, () => saved(app)[0]?.summary === "2*3 is six, and **so is this**.");
+  // The marks are typed as what they are, and nothing is set in bold for them.
+  expect(app.value("id:input-summary")).toBe("2*3 is six, and **so is this**.");
+  expect(saved(app)[0].summaryBold).toEqual([]);
+  expect(app.texts()).toContain("2*3 is six, and **so is this**.");
+  // Markdown on the clipboard: the asterisks go, and what they held is bold.
+  await app.clear("id:input-summary");
+  await app.paste("id:input-summary", { text: "Ship **fast** and **clean**." });
+  await settled(app, () => saved(app)[0]?.summary === "Ship fast and clean.");
+  expect(app.value("id:input-summary")).toBe("Ship fast and clean.");
+  expect(saved(app)[0].summaryBold).toEqual([
+    [5, 9],
+    [14, 19],
+  ]);
+  // What the field reads is the words, with no mark left in them.
+  expect(app.texts()).toContain("Ship fast and clean.");
+  expect(app.texts().some((read) => read.includes("**"))).toBe(false);
+  // Rich text on the clipboard: read from its HTML, in Chinese as in English.
+  await app.clear("id:input-summary");
+  await app.paste("id:input-summary", { text: "what the plain text says", html: "<p>三年<b>后端</b>经验，<strong>led</strong> a team.</p>" });
+  await settled(app, () => saved(app)[0]?.summary === "三年后端经验，led a team.");
+  expect(app.value("id:input-summary")).toBe("三年后端经验，led a team.");
+  expect(saved(app)[0].summaryBold).toEqual([
+    [2, 4],
+    [7, 10],
+  ]);
+  expect(app.texts()).toContain("三年后端经验，led a team.");
+});
+
+test("the summary field grows with its text, and is no taller than its least height while its text is short", async () => {
+  const app = await start();
+  await openSample(app);
+  const height = () => app.layout("id:input-summary-box")!.height;
+  // One line in a field at least 96 points tall: the field stays at its least height.
+  await write(app, "id:input-summary", "One line.");
+  await app.waitUntil((): boolean => height() === 96, { timeout: 3000 });
+  // A line is 15 points; the room above it and below it is 10 each.
+  const lines = 14;
+  await write(app, "id:input-summary", Array.from({ length: lines }, (_, line) => `Line ${line + 1} of the summary.`).join("\n"));
+  await app.waitUntil((): boolean => Math.abs(height() - (lines * 15 + 20)) <= 1, { timeout: 3000 });
+  // A last line left empty by a line break is a line too.
+  await app.type("id:input-summary", "\n");
+  await app.waitUntil((): boolean => Math.abs(height() - ((lines + 1) * 15 + 20)) <= 1, { timeout: 3000 });
+  expect(app.value("id:input-summary")?.endsWith("\n")).toBe(true);
+});
+
+test("the bold of the summary is written down and is there when the app opens next; a resume from before there was bold opens plain", async () => {
+  const first = await start();
+  await openSample(first);
+  await first.clear("id:input-summary");
+  await first.paste("id:input-summary", { text: "Ship **fast** and clean." });
+  await settled(first, () => saved(first)[0]?.summary === "Ship fast and clean." && saved(first)[0]?.summaryBold?.length === 1);
+  const storage = first.storage();
+  expect(JSON.parse(storage[LIBRARY_KEY]).resumes[0].summaryBold).toEqual([[5, 9]]);
+  first.dispose();
+  const again = await start(storage);
+  if (!again.shows("id:input-summary")) await openSample(again);
+  await again.waitUntil(() => again.value("id:input-summary") === "Ship fast and clean.", { timeout: 8000 });
+  expect(again.texts()).toContain("Ship fast and clean.");
+  again.dispose();
+  // A resume saved by a version before the summary had bold has no field of it: it opens, reads plain, and is saved whole.
+  const { summaryBold, ...before } = JSON.parse(JSON.stringify(createSampleResume())) as Resume & { summaryBold: Span[] };
+  void summaryBold;
+  const old = await start({ "merit.library.v1": JSON.stringify({ version: 1, resumes: [before] }) });
+  await openSample(old);
+  expect(old.value("id:input-summary")).toBe(createSampleResume().summary);
+  expect(old.texts()).toContain(createSampleResume().summary);
+  // Its summary reaches the page, named as the page names it, in the resume's own language.
+  expect(old.accessibility("id:block-summary-section")?.label).toBe("Summary");
+  await write(old, "id:input-basics-name", "Sam Taylor II");
+  await settled(old, () => saved(old)[0]?.basics.name === "Sam Taylor II");
+  expect(saved(old)[0].summary).toBe(createSampleResume().summary);
+  expect(saved(old)[0].summaryBold).toEqual([]);
+});
+
+test("an input method's text is shown where it stands in the summary, marked, and the summary is its own until the text is committed", async () => {
+  const app = await start();
+  await openSample(app);
+  const text = "Three years of experience.";
+  await write(app, "id:input-summary", text);
+  await settled(app, () => saved(app)[0]?.summary === text);
+  const shown = await draws(app);
+  if (shown) await app.screenshot(".nsh/screenshots/bold-compose-before.png");
+  try {
+    await app.compose("id:input-summary", "zhong");
+  } catch {
+    // A run whose harness composes nothing (the web, for now) cannot be asked.
+    app.dispose();
+    return;
+  }
+  // While the composition goes on, what is being composed is drawn at the caret, marked, and the summary itself is as it was.
+  await app.waitUntil(() => app.texts().includes(`${text}zhong`), { timeout: 3000 });
+  expect(saved(app)[0].summary).toBe(text);
+  if (shown) await app.screenshot(".nsh/screenshots/bold-compose-during.png");
+  // Ended with nothing committed, the mark goes and the summary is as it was.
+  await app.compose("id:input-summary", "");
+  await app.waitUntil(() => app.value("id:input-summary") === text && !app.texts().includes(`${text}zhong`), { timeout: 3000 });
+  expect(app.texts()).toContain(text);
+  await settled(app, () => saved(app)[0]?.summary === text);
+  expect(saved(app)[0].summaryBold).toEqual([]);
+});
+
+test("what an input method is making is drawn where the caret stands, in place of what was selected", async () => {
+  const app = await start();
+  await openSample(app);
+  const text = "one two three";
+  const shown = await draws(app);
+  const put = async () => {
+    await write(app, "id:input-summary", text);
+    await settled(app, () => saved(app)[0]?.summary === text);
+  };
+  await put();
+  // Whether the keys of this run move the caret. Where they do not, a composition stands at the end of the text.
+  for (let n = 0; n < 9; n++) await app.keyboard.press("left");
+  await app.type("id:input-summary", "X");
+  await settled(app, () => saved(app)[0]?.summary?.includes("X"));
+  const moved = saved(app)[0].summary === "one Xtwo three";
+  /** Composes `made` once `keys` have moved the caret from the end of the text, and tells what is drawn meanwhile. */
+  const compose = async (keys: string[], made: string, picture?: string): Promise<string | null> => {
+    await put();
+    for (const key of keys) await app.keyboard.press(key);
+    try {
+      await app.compose("id:input-summary", made);
+    } catch {
+      // A run whose harness composes nothing (the web, for now) cannot be asked.
+      return null;
+    }
+    await app.waitUntil(() => app.texts().some((one) => one.includes(made)), { timeout: 3000 });
+    // The summary is its own while the text is being made.
+    expect(saved(app)[0].summary).toBe(text);
+    if (shown && picture) await app.screenshot(picture);
+    const drawn = app.texts().find((one) => one.includes(made))!;
+    // Ended with nothing committed, the mark goes and the summary is as it was.
+    await app.compose("id:input-summary", "");
+    await app.waitUntil(() => !app.texts().some((one) => one.includes(made)), { timeout: 3000 });
+    expect(app.texts()).toContain(text);
+    await settled(app, () => saved(app)[0].summary === text);
+    return drawn;
+  };
+  const lefts = Array(9).fill("left");
+  // After "one ". macOS moves the caret on to the end of what it composes before it tells of the composition: the
+  // composition is drawn where the caret was, not where it has gone (L44).
+  const afterOne = await compose(lefts, "zhong", ".nsh/screenshots/bold-compose-middle.png");
+  if (afterOne === null) {
+    app.dispose();
+    return;
+  }
+  expect(afterOne).toBe(moved ? "one zhongtwo three" : `${text}zhong`);
+  // In place of "two", which was selected.
+  const overTwo = await compose([...lefts, "shift+right", "shift+right", "shift+right"], "zhong", ".nsh/screenshots/bold-compose-selection.png");
+  expect(overTwo).toBe(moved ? "one zhong three" : `${text}zhong`);
+  // Before the first word.
+  const atStart = await compose(Array(13).fill("left"), "zhong");
+  expect(atStart).toBe(moved ? `zhong${text}` : `${text}zhong`);
+});
+
+test("what an input method commits goes into the summary where the composition stood, and undoes as one edit", async () => {
+  const app = await start();
+  await openSample(app);
+  const text = "one two three";
+  const put = async () => {
+    await write(app, "id:input-summary", text);
+    await settled(app, () => saved(app)[0]?.summary === text);
+    // Apart from the typing of the text, which undoes together with what comes within `UNDO_GROUP_MS` of it.
+    await app.wait(1000);
+  };
+  await put();
+  // Whether the keys of this run move the caret. Where they do not, a composition stands at the end of the text.
+  for (let n = 0; n < 9; n++) await app.keyboard.press("left");
+  await app.type("id:input-summary", "X");
+  await settled(app, () => saved(app)[0]?.summary?.includes("X"));
+  const moved = saved(app)[0].summary === "one Xtwo three";
+  await put();
+  // After "one ", over "two".
+  const keys = moved ? [...Array(9).fill("left"), "shift+right", "shift+right", "shift+right"] : [];
+  for (const key of keys) await app.keyboard.press(key);
+  try {
+    await app.compose("id:input-summary", "中");
+  } catch {
+    // A run whose harness composes nothing (the web, for now) cannot be asked.
+    app.dispose();
+    return;
+  }
+  await app.waitUntil(() => app.texts().some((one) => one.includes("中")), { timeout: 3000 });
+  expect(app.texts().find((one) => one.includes("中"))).toBe(moved ? "one 中 three" : `${text}中`);
+  expect(saved(app)[0].summary).toBe(text);
+  // A key commits what was being made, as choosing a candidate does, and goes in after it. The summary, the input and
+  // the text read are the same then, and nothing is marked.
+  await app.keyboard.press("space");
+  await settled(app, () => saved(app)[0]?.summary !== text);
+  // The headless engine ends a composition with nothing committed, whatever key is pressed in it: the rest cannot be asked there.
+  if (saved(app)[0].summary === `${text} `) {
+    app.dispose();
+    return;
+  }
+  const committed = moved ? "one 中  three" : `${text}中 `;
+  expect(saved(app)[0].summary).toBe(committed);
+  expect(app.value("id:input-summary")).toBe(committed);
+  expect(app.texts()).toContain(committed);
+  // One step back takes the composition and the key after it, and no more.
+  await app.keyboard.press("mod+z");
+  await settled(app, () => saved(app)[0]?.summary === text);
+  expect(app.value("id:input-summary")).toBe(text);
+  expect(app.texts()).toContain(text);
+  await app.keyboard.press("shift+mod+z");
+  await settled(app, () => saved(app)[0]?.summary === committed);
+});
+
+test("set wholly in bold, the summary in the field takes the lines it took plain: what is bold is kept to the width of the input's text", async () => {
+  const app = await start();
+  await openSample(app);
+  const text =
+    "Led the team that rebuilt the payments platform end to end, from the first sketch of the ledger to the day the last record was moved; cut the time a page takes to load by two thirds; and wrote down what the team learned, so that the next hire reads it in an afternoon.";
+  const height = () => app.layout("id:input-summary-box")!.height;
+  await write(app, "id:input-summary", text);
+  await settled(app, () => saved(app)[0]?.summary === text && boldOnDevice(app) === "[]");
+  // Long enough to take more lines than the field's least height holds.
+  await app.waitUntil((): boolean => height() > 110, { timeout: 3000 });
+  const plain = height();
+  // A headless run draws nothing: the screen, in its light look whatever the machine's own, is asked for the pictures a person reads.
+  const shown = await draws(app);
+  if (shown) {
+    await app.setColorScheme("light");
+    await app.wait(500);
+    await app.screenshot(".nsh/screenshots/bold-plain.png");
+  }
+  await app.clear("id:input-summary");
+  await app.paste("id:input-summary", { text: `**${text}**` });
+  await settled(app, () => boldOnDevice(app) === JSON.stringify([[0, text.length]]));
+  // The bold face is wider than the body's: laid out at its own width, the text would break elsewhere and take other lines than the input's.
+  await app.waitUntil((): boolean => height() === plain, { timeout: 3000 });
+  if (shown) await app.screenshot(".nsh/screenshots/bold-all.png");
+});
+
+test("a selection in the summary is set in bold with the key and taken off with the button, and each switch is one step to undo", async () => {
+  const app = await start();
+  await openSample(app);
+  const text = "Led the team that rebuilt the platform.";
+  const all = JSON.stringify([[0, text.length]]);
+  const rest = JSON.stringify([[3, text.length]]);
+  await write(app, "id:input-summary", text);
+  await settled(app, () => saved(app)[0]?.summary === text && boldOnDevice(app) === "[]");
+  // With nothing selected the button is not offered: it has nothing to act on.
+  expect(app.enabled("id:input-summary-bold")).toBe(false);
+  // All of it, by the keys of the platform's own text field. A headless run keeps no selection in a field, and a harness that sends
+  // keys a browser does not act on makes none: what follows is asked of a host that does.
+  await app.keyboard.press("mod+a");
+  if (!app.enabled("id:input-summary-bold")) {
+    app.dispose();
+    return;
+  }
+  await app.screenshot(".nsh/screenshots/bold-field-all-selected.png");
+  await app.keyboard.press("mod+b");
+  await settled(app, () => boldOnDevice(app) === all);
+  // A selection with a bold character in it has the button on, saying that a press takes the bold off.
+  expect(app.accessibility("id:input-summary-bold")?.selected).toBe(true);
+  await app.keyboard.press("right");
+  // While the field has the focus, undo and redo go through the resume's history: one switch of bold is one step, and the text stays.
+  await app.keyboard.press("mod+z");
+  await settled(app, () => boldOnDevice(app) === "[]");
+  expect(saved(app)[0].summary).toBe(text);
+  await app.keyboard.press("shift+mod+z");
+  await settled(app, () => boldOnDevice(app) === all);
+  // A selection with a bold character in it is set plain all over, and only inside the selection.
+  await app.keyboard.press("mod+left");
+  for (let n = 0; n < 3; n++) await app.keyboard.press("shift+right");
+  await app.keyboard.press("mod+b");
+  await settled(app, () => boldOnDevice(app) === rest);
+  await app.keyboard.press("mod+z");
+  await settled(app, () => boldOnDevice(app) === all);
+  await app.keyboard.press("shift+mod+z");
+  await settled(app, () => boldOnDevice(app) === rest);
+  // The button acts on the selection the field last had, with the focus elsewhere, and gives the field its selection back.
+  await leaveField(app);
+  await app.press("id:input-summary-bold");
+  await settled(app, () => boldOnDevice(app) === all);
+  await app.press("id:input-summary-bold");
+  await settled(app, () => boldOnDevice(app) === rest);
+  await app.setColorScheme("light");
+  await app.keyboard.press("right");
+  await app.wait(500);
+  await app.screenshot(".nsh/screenshots/bold-field-light-mixed.png");
+  // The same in the dark.
+  await app.setColorScheme("dark");
+  await app.wait(500);
+  await app.screenshot(".nsh/screenshots/bold-field-dark-mixed.png");
+  await settled(app, () => boldOnDevice(app) === rest);
+});
+
+test("text of the summary is selected with the mouse, through the text drawn over it: the key sets it bold, undo takes that back, and the button takes it off and puts it on again", async () => {
+  const app = await start();
+  await openSample(app);
+  const text = Array.from({ length: 8 }, (_, line) => `Line ${line + 1} of a summary long enough to be dragged over.`).join(" ");
+  const spans = (): Span[] => saved(app)[0]?.summaryBold ?? [];
+  await write(app, "id:input-summary", text);
+  await settled(app, () => saved(app)[0]?.summary === text && boldOnDevice(app) === "[]");
+  // A headless run draws nothing and drags nothing.
+  if (!(await draws(app))) {
+    app.dispose();
+    return;
+  }
+  const box = app.layout("id:input-summary-box")!;
+  // From the middle of the field towards its left edge: the words the pointer passes are selected, as in any text field.
+  await app.drag("id:input-summary-box", { x: -(box.width / 2 - 24) });
+  expect(app.enabled("id:input-summary-bold")).toBe(true);
+  // The words the pointer selected, as the host highlights a selection under the text drawn over it.
+  await app.screenshot(".nsh/screenshots/bold-field-selected.png");
+  await app.keyboard.press("mod+b");
+  await settled(app, () => spans().length === 1);
+  // A part of the text in the middle of it, neither from its start nor to its end.
+  const [from, to] = spans()[0];
+  expect(from).toBeGreaterThan(0);
+  expect(to).toBeLessThan(text.length);
+  expect(app.accessibility("id:input-summary-bold")?.selected).toBe(true);
+  // While the field has the focus, undo and redo go through the resume's history: the switch is one step, and the text stays.
+  await app.keyboard.press("mod+z");
+  await settled(app, () => boldOnDevice(app) === "[]");
+  expect(saved(app)[0].summary).toBe(text);
+  await app.keyboard.press("shift+mod+z");
+  await settled(app, () => boldOnDevice(app) === JSON.stringify([[from, to]]));
+  // The button acts on the selection the field last had, with the focus elsewhere: a selection with a bold character in it is set plain all over.
+  // (The words are not dragged over again: a pointer pressed on selected text drags that text, in a browser, and selects nothing.)
+  await leaveField(app);
+  await app.press("id:input-summary-bold");
+  await settled(app, () => boldOnDevice(app) === "[]");
+  // Pressed once more, with the field given its selection back, it sets the same words bold.
+  await app.press("id:input-summary-bold");
+  await settled(app, () => boldOnDevice(app) === JSON.stringify([[from, to]]));
+  expect(app.accessibility("id:input-summary-bold")?.selected).toBe(true);
+  await app.keyboard.press("right");
+  await app.screenshot(".nsh/screenshots/bold-field-dragged.png");
 });

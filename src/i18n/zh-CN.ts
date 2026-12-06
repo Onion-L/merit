@@ -73,6 +73,8 @@ export const zh = {
   "editor.showSection": "显示%{module}",
   "editor.sectionHidden": "已隐藏",
   "editor.renameSection": "重命名%{module}",
+  "editor.bold": "加粗",
+  "editor.boldOfSelection": "把选中的文字设为粗体；已有粗体时全部取消",
 
   "module.basics": "基本信息",
   "module.summary": "个人简介",

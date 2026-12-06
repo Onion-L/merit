@@ -1,7 +1,7 @@
 import { expect, test } from "nsh/test";
 import { installTranslations } from "../i18n";
 import { createSampleResume } from "../domain/sample";
-import type { TemplateId } from "../domain/resume";
+import type { Resume, Span, TemplateId } from "../domain/resume";
 import { layoutResume } from "../layout/compose";
 import { Measurer } from "../layout/measure";
 import { exportPdf } from "./pdf";
@@ -43,7 +43,7 @@ function startsOf(file: Uint8Array): number[] {
   return Array.from({ length: Number(table[1]) }, (_, n) => Number(text.slice(first + n * 20, first + n * 20 + 10)));
 }
 
-async function fileOf(template: TemplateId, change?: (resume: ReturnType<typeof createSampleResume>) => void): Promise<{ file: Uint8Array; pages: number }> {
+async function fileOf(template: TemplateId, change?: (resume: Resume) => void): Promise<{ file: Uint8Array; pages: number }> {
   const resume = createSampleResume();
   resume.template = template;
   // A portrait needs a canvas to draw it, which a headless run does not have.
@@ -51,6 +51,38 @@ async function fileOf(template: TemplateId, change?: (resume: ReturnType<typeof 
   change?.(resume);
   const { document } = layoutResume(resume, measurer);
   return { file: await exportPdf(document.pages, measurer, resume.name), pages: document.pages.length };
+}
+
+/** The first page's content, and what it writes with each font, read back through the table that gives a font's glyphs their characters. */
+function writtenBy(file: Uint8Array): { contents: string; said: Map<string, string> } {
+  const objects = objectsOf(file);
+  const page = [...objects.values()].find((object) => /\/Type \/Page\b/.test(object.dict))!;
+  const contents = new TextDecoder().decode(objects.get(Number(/\/Contents (\d+) 0 R/.exec(page.dict)![1]))!.data);
+  const resources = objects.get(Number(/\/Resources (\d+) 0 R/.exec(page.dict)![1]))!.dict;
+  const said = new Map<string, string>();
+  const add = (font: string, text: string) => said.set(font, `${said.get(font) ?? ""}${text}`);
+  let font = "";
+  let back = new Map<string, string>();
+  for (const line of contents.split("\n")) {
+    const chosen = /^\/(F\d+) [\d.]+ Tf$/.exec(line);
+    if (chosen) {
+      const ref = Number(new RegExp(`/${chosen[1]} (\\d+) 0 R`).exec(resources)![1]);
+      const object = objects.get(ref)!.dict;
+      const table = new TextDecoder().decode(objects.get(Number(/\/ToUnicode (\d+) 0 R/.exec(object)![1]))!.data);
+      back = new Map([...table.matchAll(/<([0-9a-f]{4})> <([0-9a-f]{4})>/g)].map((pair) => [pair[1], String.fromCharCode(parseInt(pair[2], 16))]));
+      font = /\/BaseFont \/MERIT[A-Z]\+([^\s/]+)/.exec(object)![1];
+      add(font, "");
+      continue;
+    }
+    const shown = /^\[(.*)\] TJ$/.exec(line);
+    // A run's codes come several to a tag, and a tag each where a kern sits between them.
+    if (shown && font) {
+      for (const tag of shown[1].matchAll(/<([0-9a-f]+)>/g)) {
+        for (let at = 0; at + 4 <= tag[1].length; at += 4) add(font, back.get(tag[1].slice(at, at + 4)) ?? "");
+      }
+    }
+  }
+  return { contents, said };
 }
 
 test("a PDF is a file every reader finds its way around", async () => {
@@ -154,6 +186,35 @@ test("each template is written with its own font", async () => {
   expect(page.dict).toMatch(/\/Resources \d+ 0 R/);
   const resources = objects.get(Number(/\/Resources (\d+) 0 R/.exec(page.dict)![1]))!.dict;
   expect(resources).toContain(`/ExtGState << /GS1 ${[...objects.entries()].find(([number, object]) => /\/Type \/ExtGState/.test(object.dict))![0]} 0 R >>`);
+});
+
+test("what the summary sets in bold is set in the bold face's own glyphs, and reads back as the same words", async () => {
+  const summary = "Led the team that rebuilt 支付平台 and cut latency.";
+  const bold: Span[] = ["rebuilt", "支付平台"].map((word) => {
+    const at = summary.indexOf(word);
+    return [at, at + word.length];
+  });
+  const { file } = await fileOf("classic", (resume) => {
+    resume.summary = summary;
+    resume.summaryBold = bold;
+  });
+  const { contents, said } = writtenBy(file);
+  // A bold word in Latin is written with the bold font file's own glyphs, and the plain words beside it with the regular ones.
+  expect(said.get("Inter-Bold")).toContain("rebuilt");
+  expect(said.get("Inter-Regular")).toContain("team that");
+  // Chinese comes in one font file: its bold is the same glyphs, stroked as well as filled, so the text is still the text.
+  expect(said.get("NotoSansSC-Regular")).toContain("支付平台");
+  expect(contents).toMatch(/\n2 Tr\n[\d.]+ w\n[\d.]+ [\d.]+ [\d.]+ RG\n\/F\d+ [\d.]+ Tf\n[\d.]+ Tz\n[^\n]+\n\[<[0-9a-f]+>\] TJ\n0 Tr\n/);
+  // Where the text engine measures Chinese in a font that has it (a headless run has none, and falls back on a narrow box), the page's width is the
+  // PDF's own to within a few percent: a stroke adds nothing to how far a character reaches.
+  const measured = measurer.width("支付平台", { family: "Inter, sans-serif", size: 10.5, weight: 700 });
+  if (measured > 37) {
+    const scale = Number(/\n2 Tr\n[\d.]+ w\n[^\n]+\n\/F\d+ [\d.]+ Tf\n([\d.]+) Tz/.exec(contents)?.[1] ?? 0);
+    expect(Math.abs(scale - 100) < 3 ? "as measured" : `${measured} measured, set at ${scale} Tz`).toBe("as measured");
+  }
+  // A reader of PDFs gets the sentence back, bold words and all.
+  const text = pdfToMarkdown(file);
+  expect(text).toContain(summary);
 });
 
 /** A PNG from its pixels' rows, as they would be before filtering. */

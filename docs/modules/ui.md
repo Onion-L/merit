@@ -14,10 +14,10 @@ The interface: the component kit screens are built with, the design it is styled
 
 `button.tsx`, `field.tsx`, `tabs.tsx`, `menu.tsx`, `dialog.tsx`, `toast.tsx`, `surface.tsx`, `misc.tsx` and `icon.tsx`, exported through `index.ts`.
 
-- **A labeled action is a `Button`; an icon-only one is an `IconButton`.** Both wrap `nsh/base`'s press target, which owns press, keyboard, focus and accessibility. A screen has one filled `primary` action; the others are `secondary`, `outline` or `ghost`.
+- **A labeled action is a `Button`; an icon-only one is an `IconButton`.** Both wrap `nsh/base`'s press target, which owns press, keyboard, focus and accessibility. A screen has one filled `primary` action; the others are `secondary`, `outline` or `ghost`. A tool that works on what is selected, with its name beside its icon and a state of on or off, is a `ToolButton`: the summary's 加粗. Its name is written out because the tool has to be found by someone who does not know its icon.
 - **A press target of your own wraps `nsh/base`'s `Button` and dresses it with `buttonLook(variant, size)`**: a menu's trigger, a tab that acts, the portrait in the editor's basics.
 - **A menu's trigger that is an icon alone shows the icon it was given** (`icon`, or an ellipsis when it names none) and says its label to the pointer that rests on it. Every tooltip of the app has `TextTooltip`'s look, in `button.tsx`.
-- **A `shortcut` is a label, and what it names is bound.** On a menu item and on an `IconButton` it shows the keys as `keymap.label` writes them (`⌘N`, not `mod+n`). The app binds keys itself, with `keymap.bind`: the shell binds the app's (new, import, settings; D15) and `src/editor/Editor.tsx` each résumé's. A key shown and not bound is a promise the app does not keep.
+- **A `shortcut` is a label, and what it names is bound.** On a menu item, an `IconButton` and a `ToolButton` it shows the keys as `keymap.label` writes them (`⌘N`, not `mod+n`). The app binds keys itself, with `keymap.bind`: the shell binds the app's (new, import, settings; D15), `src/editor/Editor.tsx` each résumé's, and the summary's field its own while it has the focus (`screens.md`). A key shown and not bound is a promise the app does not keep.
 - **Icons are Lucide, one family, and each is shown somewhere.** An icon is an SVG in `assets/icons/` and a line in the table in `icon.tsx`; the two change together, and an icon nothing shows is not kept. An icon takes its color from its context through `tint-*` classes.
 - **A screen's heading is `Heading`**, the one text preset in `typography.tsx`. The rest of a screen's text is set where it is, in the design's sizes (15 for a heading, 13 for a row, 12 for a control, 11 for a caption); a preset is added when more than one screen shares a role.
 - **The kit exports what screens use.** A component, a type or a message nothing calls is removed with what called it, not left in `src/ui/index.ts`: a kit half of which is unused is two kits, one of them wrong.
@@ -63,6 +63,8 @@ The interface: the component kit screens are built with, the design it is styled
 - A second filled `primary` action shares a screen with the first.
 - A screen builds a dialog of its own to offer a third answer: `choose()` has it, and a second host answers one question twice.
 - A key is shown on a control and never bound: the user presses it and nothing happens.
+- A `ToolButton` is `on` for what a press would put on, not for what is already there: it says on where a press turns something on, the other way from what its filled look promises.
+- A tool that works on a selection is drawn as an `IconButton` alone: its name is missing for whoever does not know the icon.
 - A tooltip shows a key as `keymap` writes it (`mod+n`) instead of as the keyboard does (`⌘N`).
 - A control a test looks for has no `testID`.
 - A component is styled from outside: a caller's `class` that restyles it makes two screens disagree.

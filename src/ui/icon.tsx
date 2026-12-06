@@ -13,6 +13,7 @@ import award from "../../assets/icons/award.svg";
 import boxes from "../../assets/icons/boxes.svg";
 import braces from "../../assets/icons/braces.svg";
 import briefcase from "../../assets/icons/briefcase.svg";
+import bold from "../../assets/icons/bold.svg";
 import check from "../../assets/icons/check.svg";
 import chevronDown from "../../assets/icons/chevron-down.svg";
 import chevronRight from "../../assets/icons/chevron-right.svg";
@@ -67,6 +68,7 @@ const icons = {
   "boxes": boxes,
   "braces": braces,
   "briefcase": briefcase,
+  "bold": bold,
   "check": check,
   "chevron-down": chevronDown,
   "chevron-right": chevronRight,

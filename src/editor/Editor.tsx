@@ -152,7 +152,6 @@ export function Editor(props: { resumeId: string }) {
           "mod+z": here(() => undo(props.resumeId)),
           "shift+mod+z": here(() => redo(props.resumeId)),
           "mod+e": here(() => requestExport(props.resumeId)),
-          "mod+b": here(() => state.leftOpen.set(!state.leftOpen())),
           "mod+alt+i": here(() => state.rightOpen.set(!state.rightOpen())),
           "mod+=": here(() => zoom.set(stepFrom(at(), 1))),
           "mod+-": here(() => zoom.set(stepFrom(at(), -1))),

@@ -1,11 +1,10 @@
 // Controls of the app's panels, and the rows that name them. Each wraps the
 // `nsh/base` element that owns its behavior (press, keyboard, focus); the
 // look is the app's, from tokens.
-import { Button as BaseButton, Input, Switch } from "nsh/base";
+import { Button as BaseButton, Switch } from "nsh/base";
 import { Text, View } from "nsh";
 import type { JSX } from "nsh";
 import { isMonth } from "../domain/resume";
-import { feedback } from "./motion";
 
 /** The box a control in a panel sits in. */
 const control = "flex-1 flex-row items-center rounded-[7px] border bg-surface";
@@ -45,39 +44,6 @@ export function FieldControl(props: {
 export interface Option {
   value: string;
   label: string;
-}
-
-/** Several lines of text, as typed. */
-export function TextArea(props: {
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  /** The field's least height in points (84). */
-  minHeight?: number;
-  /** Drawn without the box of its own: it sits in a card of the panel. */
-  plain?: boolean;
-  invalid?: boolean;
-  accessibilityLabel?: string;
-  onFocus?: () => void;
-  onBlur?: () => void;
-  autoFocus?: boolean;
-  testID?: string;
-}) {
-  return (
-    <Input
-      multiline
-      class={`w-full text-xs leading-5 text-foreground placeholder:text-muted-foreground ${props.plain ? "rounded-md bg-transparent px-3 py-2.5" : `rounded-md border bg-surface p-2 ${controlBorder(props.invalid)}`} ${feedback}`}
-      style={{ minHeight: props.minHeight ?? 84 }}
-      value={props.value}
-      placeholder={props.placeholder}
-      onChange={(e) => props.onChange(e.value)}
-      onFocus={props.onFocus}
-      onBlur={props.onBlur}
-      autoFocus={props.autoFocus}
-      accessibilityLabel={props.accessibilityLabel}
-      testID={props.testID}
-    />
-  );
 }
 
 /** Whether a month field has something in it that is not a month. */

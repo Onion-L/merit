@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
-import type { OrderedModule, Resume } from "../domain/resume";
+import type { OrderedModule, Resume, Span } from "../domain/resume";
 import { coerceResume } from "../domain/backup";
 import { DataError } from "../domain/backup";
 import { parseMarkdown, periodIn, sectionOfHeading, toMarkdown, assertReadable } from "./markdown";
@@ -386,4 +386,31 @@ test("the Markdown follows the resume's order, leaves out what is hidden, and na
   expect(text).not.toContain("Spanish");
   expect(text).toContain("Orbit Tracker");
   expect(text).not.toContain("Experience");
+});
+
+test("what the summary sets in bold is written between asterisks, and read back as bold", () => {
+  const summary = "Led the team that rebuilt 支付平台.\n\nA line of its own, with a * mark.";
+  const bold: Span[] = ["the team", "支付平台", "* mark"].map((needle) => {
+    const at = summary.indexOf(needle);
+    return [at, at + needle.length];
+  });
+  const resume: Resume = { ...createSampleResume(), summary, summaryBold: bold };
+  const text = toMarkdown(resume, "en");
+  expect(text).toContain("Led **the team** that rebuilt **支付平台**.");
+  // An asterisk of the text's own is kept from standing for a mark, inside a bold run as outside one.
+  expect(text).toContain("A line of its own, with a **\\* mark**.");
+  const back = round(resume, "en");
+  expect(back.summary).toBe(summary);
+  expect(back.summaryBold).toEqual(bold);
+  // A summary with nothing bold is written as it was, and read as none.
+  const plain = round({ ...resume, summaryBold: [] }, "en");
+  expect(plain.summaryBold).toEqual([]);
+  expect(toMarkdown({ ...resume, summaryBold: [] }, "en")).toContain("with a \\* mark.");
+  // What another tool writes is read the same way: on a line, as a bullet, or under a deeper heading.
+  const read = coerceResume(parseMarkdown(["## Summary", "", "**Ship** fast: 3 years **后端**经验.", "", "2*3 is six, and **this never closes."].join("\n")));
+  expect(read?.summary).toBe("Ship fast: 3 years 后端经验.\n\n2*3 is six, and **this never closes.");
+  expect(read?.summaryBold).toEqual([[0, 4], [19, 21]]);
+  const headed = coerceResume(parseMarkdown(["## 个人简介", "### **重点**在这里", "- **第二条** with marks"].join("\n")));
+  expect(headed?.summary).toBe("重点在这里\n\n第二条 with marks");
+  expect(headed?.summaryBold).toEqual([[0, 2], [7, 10]]);
 });

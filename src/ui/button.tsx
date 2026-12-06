@@ -112,11 +112,13 @@ const iconButtonIcons = {
   filled: "tint-muted-foreground group-hover:tint-foreground group-selected:tint-primary-foreground",
 };
 
+/** What the pointer learns by resting on a control that also has a key: its name, and the key as the keyboard writes it. */
+const withKey = (tooltip: string, shortcut?: string) => (shortcut ? `${tooltip} (${keymap.label(shortcut)})` : tooltip);
+
 /** An action shown by its icon alone. */
 export function IconButton(props: IconButtonProps) {
   const variant = props.variant ?? "quiet";
-  // A key is shown as the keyboard writes it (`⌘Z`), as a menu shows it.
-  const tip = props.tooltip ? (props.shortcut ? `${props.tooltip} (${keymap.label(props.shortcut)})` : props.tooltip) : undefined;
+  const tip = props.tooltip ? withKey(props.tooltip, props.shortcut) : undefined;
   return (
     <BaseButton
       class={`group flex-row items-center justify-center rounded-lg ${iconButtonBoxes[variant]} ${feedback} active:scale-95 ${props.class ?? ""}`}
@@ -129,6 +131,45 @@ export function IconButton(props: IconButtonProps) {
       testID={props.testID}
     >
       <Icon name={props.icon} size={props.iconSize ?? 15} class={iconButtonIcons[variant]} />
+    </BaseButton>
+  );
+}
+
+export interface ToolButtonProps {
+  /** The icon before the tool's name. */
+  icon: IconName;
+  /** The tool's name, written out: what a user who does not know the icon reads. */
+  label: string;
+  /** The tool is on: what it works on already has it, and a press takes it off. Screen readers are told so. */
+  on?: boolean;
+  /** What activating the tool does, for screen readers. */
+  hint?: string;
+  disabled?: boolean;
+  onPress?: () => void;
+  /** What the pointer learns by resting on the button; a key's name, such as `keymap.label("mod+z")`, is added to it. */
+  tooltip?: string;
+  /** A key the tool also has, shown with its tooltip. */
+  shortcut?: string;
+  class?: string;
+  testID?: string;
+}
+
+/** A tool with its name beside its icon, on or off: the one way a panel offers a switch that works on what is selected. */
+export function ToolButton(props: ToolButtonProps) {
+  const tip = props.tooltip ? withKey(props.tooltip, props.shortcut) : undefined;
+  return (
+    <BaseButton
+      class={`group h-6 flex-row items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground active:scale-95 selected:bg-primary selected:text-primary-foreground selected:hover:bg-primary disabled:opacity-40 ${feedback} ${props.class ?? ""}`}
+      accessibilityLabel={props.label}
+      accessibilityHint={props.hint}
+      selected={props.on}
+      disabled={props.disabled}
+      onPress={props.onPress}
+      tooltip={tip ? <TextTooltip text={tip} /> : undefined}
+      testID={props.testID}
+    >
+      <Icon name={props.icon} size={13} class="tint-muted-foreground group-hover:tint-foreground group-selected:tint-primary-foreground" />
+      <Text>{props.label}</Text>
     </BaseButton>
   );
 }

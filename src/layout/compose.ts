@@ -2,6 +2,7 @@
 // way, into one column or two, and each column is cut into A4 pages. The page
 // the preview shows and the page the PNG export draws both come from here,
 // which is what keeps them the same.
+import { runsOf, within } from "../domain/bold";
 import { dateStyleOf, fontFamily, formatMonth, isEntryEmpty, isProficiency, isUrl, listModules, sectionOrderOf, showsSection, toUrl } from "../domain/resume";
 import type { ListModule, OrderedModule, Resume } from "../domain/resume";
 import { sectionTitleIn, txIn } from "../i18n";
@@ -362,14 +363,26 @@ function heading(flow: Flow, kit: Kit, title: string, ref: BlockRef, look: Look,
   });
 }
 
-/** What the person says of themselves. */
+/** The weight the page sets what the user made bold in: the boldest face the fonts are kept in. */
+const BOLD = 700;
+
+/** What the person says of themselves. What they set in bold is set in the bold face, and measured as wide as that face is. */
 function summary(flow: Flow, kit: Kit, look: Look, open: Open): void {
   const ref: BlockRef = { module: "summary" };
   const align = look.centered ? "center" : "left";
   open("summary", ref);
-  const paragraphs = kit.resume.summary.split("\n").filter((paragraph) => paragraph.trim());
+  const { summary: text, summaryBold } = kit.resume;
   flow.group({ ref, top: 6, breakable: true }, (group) => {
-    paragraphs.forEach((paragraph, index) => group.para([kit.run(paragraph)], { ref, top: index === 0 ? 0 : 4, align }));
+    let at = 0;
+    let shown = 0;
+    for (const paragraph of text.split("\n")) {
+      // Where the paragraph starts in the whole summary is where its bold is told from.
+      const from = at;
+      at += paragraph.length + 1;
+      if (!paragraph.trim()) continue;
+      const runs = runsOf(paragraph, within(summaryBold, from, from + paragraph.length)).map((run) => kit.run(run.text, run.bold ? { weight: BOLD } : {}));
+      group.para(runs, { ref, top: shown++ === 0 ? 0 : 4, align });
+    }
   });
 }
 

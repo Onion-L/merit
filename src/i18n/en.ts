@@ -75,6 +75,8 @@ export const en: Record<MessageKey, string> = {
   "editor.showSection": "Show %{module}",
   "editor.sectionHidden": "Hidden",
   "editor.renameSection": "Rename %{module}",
+  "editor.bold": "Bold",
+  "editor.boldOfSelection": "Sets the selected text in bold, or takes the bold off all of it where any was",
 
   "module.basics": "Basics",
   "module.summary": "Summary",

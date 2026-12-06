@@ -20,6 +20,7 @@ The edge of the app: where files come in and go out, and the page that stands be
 - **Kerning is written into the glyph positions**, because a PDF viewer does not apply a font's pair positioning to an embedded font. The subset font leaves out the tables a viewer would not read anyway.
 - **A character the chosen font lacks is tried in the next**: its own family, then Inter, then Noto Sans SC (Chinese, kana and the full-width forms). One that no font of the app has is drawn as a picture of what the preview shows: right on the page, but not selectable.
 - **There are no italic files.** An italic is a twelve-degree slant. The weights are 400, 500, 600 and 700; text set bolder than its file is stroked as well as filled.
+- **What the summary sets in bold is set in the bold file's own glyphs** (`weight: 700`, `layout.md`): Inter Bold, or the serif face's bold. The glyphs keep their way back to their characters, so the words are selected and copied as the same words (REQ-20, REQ-27). Chinese comes in one file: its bold is the same glyphs, stroked as well as filled, and is text all the same.
 - **`exportPdf` rejects** when a font could not be read or a picture could not be drawn. It does not write a page with a hole in it.
 
 ## Import (`importer.tsx`, `office.ts`, `markdown.ts`, `portrait.ts`)
@@ -38,6 +39,7 @@ The edge of the app: where files come in and go out, and the page that stands be
 - **Twenty megabytes is the most that is read** (`LIMIT`). The picker is told so, and a file that comes back unread is reported as too large.
 - **Each way of failing says which** (`DataError`): `unsupported`, `corrupt`, `scanned` (a PDF with no text in it), `docx` (a Word file that cannot be parsed), `tooLarge`. `importer.tsx` gives each a title and a body. A reader that fails any other way is reported as corrupt, which is why the readers throw `DataError` themselves.
 - **A record's list is cut at dashes only**, never at commas: a skill that is itself a list ("Git, CI/CD") is one item (L8).
+- **The Markdown's `**` in the summary is read as bold** (`fromMarkdown`): on a line, in a bullet or under a deeper heading of the summary, `**…**` becomes a run of `summaryBold` and an asterisk that closes nothing stays a character. In the records the marks are still dropped, as nothing there can be bold. A text PDF's bold words are not read as bold: its reader writes no `**`.
 - **A certificate keeps its issuer and its date apart**, however the line divides them: "Name, Issuer, Date" as the app writes it, "Name · Issuer · Date" as a PDF's runs come apart, "Name · Issuer" with no date, or a date alone.
 
 ## Export, delivery and the web host (`exports.ts`, `exporter.tsx`, `files.ts`, `zip.ts`, `web/host.js`)
@@ -46,6 +48,7 @@ The edge of the app: where files come in and go out, and the page that stands be
 
 - **Every format is made in one place**, `makeExport(resume, format)`: PDF, PNG, Markdown and JSON. A format made anywhere else is one the dialog can neither offer nor report.
 - **What goes out is what was on screen.** The PDF and the PNG come from `layoutResume` with the shared `measurer`, the same pages the preview shows (D3). The Markdown and the JSON are made from the résumé alone. The Markdown is written in the résumé's own language, its section titles and dates as its page has them (D16), and leaves out what is empty, as the page does.
+- **The Markdown writes the summary's bold as `**…**`** (`asMarkdown`): an asterisk or a backslash of the text's own is escaped, and a run that begins or ends in space keeps the space outside its asterisks, where Markdown reads them.
 - **A PNG is one image per page, at twice the page's points** (`EXPORT_SCALE`). The files are named `<stem>-1.png`, `<stem>-2.png` and so on when there are several.
 - **On the desktops a file is written to `Exports` under the app's data folder**, then offered from there with the system's share sheet. **On the web the page downloads it**: `deliver` calls `host.call("files.download")`, because the sandbox cannot reach the browser.
 - **Nothing is written over a file already in the folder.** `deliver` reads the folder's names and gives the files others, with `uniqueFileNames`: a set is numbered together (`Resume 2-1.png` and `Resume 2-2.png`), so pages exported side by side keep their step. The message that says what was exported names the files as they were written.
@@ -64,6 +67,8 @@ The edge of the app: where files come in and go out, and the page that stands be
 - An archive's entry names are read a byte a character: one written in UTF-8 (as `zipFiles` writes) comes back garbled. The entry's eleventh flag says which it is.
 - A synchronous loop is given megabytes to walk one bit at a time: a call into JS has a budget of two seconds, and the runtime interrupts it (L24).
 - A format is added without a `DataProblem` kind and its two messages.
+- The Markdown's `**` are stripped in the summary, or read in a record: bold is lost where the page could show it, or comes in where it cannot.
+- A bold run is written into the Markdown by hand, with a space inside its asterisks or an asterisk of the text's own unescaped: Markdown reads no bold there, or reads too much.
 - A test on a real host waits for the picker. Only a headless run stands in for it (L17).
 - `web/host.js` is edited while `nsh run --target web` is running: the dev server serves the snapshot it took at start. Restart it (L12).
 - A host function is added to one of its two places only: the call is refused, or nothing answers it.
@@ -78,6 +83,7 @@ The edge of the app: where files come in and go out, and the page that stands be
 
 - A font is added, removed or mapped differently; the encoding or the subsetting changes; a limit of the writer moves.
 - A format, a heading alias, a way of writing a time span or a way of failing is added.
+- A text other than the summary comes to be set in bold, or the Markdown's marks for bold change.
 - A way a PDF's picture can be compressed or coloured is added to the portrait reader; the picture that is taken for a portrait is chosen differently, or the size a photo is kept at moves.
 - A delivery path or a host function is added or removed; the ZIP or the naming rule changes.
 - The app's icon changes, its picture is redrawn, or a package stops taking it from `nsh.json`.

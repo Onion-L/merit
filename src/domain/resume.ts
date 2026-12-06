@@ -97,6 +97,9 @@ export interface Language {
   proficiency: string;
 }
 
+/** A run of a text set in bold, from `start` to `end` in the text's own units (those of a string's indexes). */
+export type Span = [number, number];
+
 /** One record of a module that holds several: an id, so lists keep each record's identity, and its fields. */
 export type Entry<T> = T & { id: string };
 
@@ -121,6 +124,8 @@ export interface Resume {
   style: ResumeStyle;
   basics: Basics;
   summary: string;
+  /** What the summary sets in bold. It stands apart from the text, so that everything which reads the text as words still can. */
+  summaryBold: Span[];
   work: Entry<Work>[];
   education: Entry<Education>[];
   projects: Entry<Project>[];
@@ -215,6 +220,7 @@ export function createResume(options: { name: string; template: TemplateId; styl
     style: { ...defaultStyle, font: defaults.font, accent: defaults.accent, ...options.style },
     basics: emptyBasics(),
     summary: "",
+    summaryBold: [],
     work: [],
     education: [],
     projects: [],

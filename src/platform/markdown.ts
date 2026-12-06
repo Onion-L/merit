@@ -1,8 +1,9 @@
 // A resume as Markdown, and Markdown as a resume: the plain-text way to keep
 // a resume's content, and the common ground of most tools that make one.
+import { asMarkdown, fromMarkdown, within } from "../domain/bold";
 import { DataError } from "../domain/backup";
 import { dateStyleOf, defaultStyle, emptyBasics, formatMonth, isEntryEmpty, isUrl, proficiencies, sectionOrderOf, showsSection, uid } from "../domain/resume";
-import type { ListModule, OrderedModule, Resume } from "../domain/resume";
+import type { ListModule, OrderedModule, Resume, Span } from "../domain/resume";
 import { sectionTitleIn, txIn } from "../i18n";
 
 /** What a section is called in Markdown, in both languages an importer meets. */
@@ -64,7 +65,12 @@ export function toMarkdown(resume: Resume, language: "zh" | "en" = dateStyleOf(r
   const filled = <M extends ListModule>(module: M): Resume[M] => resume[module].filter((entry) => !isEntryEmpty(module, entry)) as Resume[M];
   /** What each section writes of itself, under its own heading. */
   const sections: Record<OrderedModule, () => void> = {
-    summary: () => out.push("", title("summary", 2), "", resume.summary.trim()),
+    summary: () => {
+      // What the summary sets in bold is written as Markdown's `**`, told from where the written text begins.
+      const text = resume.summary.trim();
+      const lead = resume.summary.length - resume.summary.replace(/^\s+/, "").length;
+      out.push("", title("summary", 2), "", asMarkdown(text, within(resume.summaryBold, lead, lead + text.length)));
+    },
     work: () => {
       const work = filled("work");
       out.push("", title("work", 2));
@@ -282,6 +288,16 @@ export function parseMarkdown(source: string): Partial<Resume> {
     }
   }
   const summary: string[] = [];
+  const summaryBold: Span[] = [];
+  let told = 0;
+  /** A line of the summary, its `**` read as bold: what they set bold is told from where the line stands in the whole summary. */
+  const say = (marked: string) => {
+    const read = fromMarkdown(marked);
+    const at = summary.length === 0 ? 0 : told + 2;
+    for (const [start, end] of read.bold) summaryBold.push([at + start, at + end]);
+    summary.push(read.text);
+    told = at + read.text.length;
+  };
   const lists: Record<ListModule, Record<string, unknown>[]> = { work: [], education: [], projects: [], skills: [], certificates: [], languages: [] };
   let module: string | null = null;
   let record: Record<string, unknown> | null = null;
@@ -342,7 +358,7 @@ export function parseMarkdown(source: string): Partial<Resume> {
     const dated = heading !== null && module !== null && !simple(module) && timeIn(bare) !== null;
     if (heading && !dated) {
       if (module === null) basics.title ||= bare;
-      else if (module === "summary") summary.push(bare);
+      else if (module === "summary") say(heading[2].replace(/__/g, "").trim());
       // A list of single lines reads a heading as one of its lines, as it reads a bullet.
       else if (simple(module)) {
         entry(bare);
@@ -359,7 +375,7 @@ export function parseMarkdown(source: string): Partial<Resume> {
       continue;
     }
     if (module === "summary") {
-      summary.push(line.replace(/^[*-]\s+/, ""));
+      say(line.replace(/^[*-]\s+/, ""));
       continue;
     }
     if (module === null) {
@@ -474,6 +490,7 @@ export function parseMarkdown(source: string): Partial<Resume> {
   return {
     basics,
     summary: summary.join("\n\n").trim(),
+    summaryBold,
     // Shaped by hand above; the importer reads it back through `coerceResume`, which checks every field.
     work: lists.work as unknown as Resume["work"],
     education: lists.education as unknown as Resume["education"],

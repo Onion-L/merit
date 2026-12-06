@@ -44,6 +44,12 @@ Search this file when something behaves strangely and the code looks right. Othe
 - L36 · A picture asked for during a drag was taken after it
 - L37 · A drag in a test moved nothing, and the drag was right
 - L38 · In the two-column template the name came after the sections
+- L39 · On the Mac, text typed into the input kept the line height of its font
+- L40 · On the Mac, the input's selection hid the words drawn over it
+- L41 · A text inside a text took its weight and not its shadow, and the weight moved the words after it
+- L42 · A test's keys made no selection in a browser, and its pointer dragged the selected words
+- L43 · The selected words were counted where they were not
+- L44 · An input method's composition was drawn where the caret had gone, not where it began
 
 ## When to add
 
@@ -365,3 +371,51 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Cause**: the rewrite that draws the sections in the résumé's order put its loop above the two lines that write the name and the title into the main column. The test of the order met it and passed: its helper leaves out everything of `basics` (`sectionNames` in `src/layout/compose.test.ts`), so it compared the sections with each other and never with the head.
 - **Fix**: the name and the title are written before the loop. Each template has a test that nothing of a section is above the name, on a resume longer than a page (the name is at the top of the page).
 - **Recognize it by**: a rewrite that moves a loop and leaves what stood before it after it; a test helper that filters out the one part whose place was not to change.
+
+### L39 · On the Mac, text typed into the input kept the line height of its font
+
+- **Where**: the summary's field, `src/editor/rich.tsx`, found 2026-12-06 on the macOS target, lining a text drawn over an input up with the input's own.
+- **Symptom**: with a preset value the two lay line for line. As soon as a letter was typed the input's lines fell out of step with the drawn ones, a little more with every line.
+- **Cause**: the macOS input lays what the user types at the font's own line height (15 points for 12-point Inter) and applies `leading-*` only to a `value` the app set. Of `leading-5`, `leading-4`, `leading-[18px]` and `leading-[15px]` on both, the last is the only one where the typed, the preset and the drawn text all coincide, on macOS and on the web.
+- **Fix**: both layers are set to `leading-[15px]` (`LINE`), written out as a class since a value in a template string is no class, with the same room around them.
+- **Recognize it by**: an input and a text over it that agree until something is typed in it, and then drift line by line.
+
+### L40 · On the Mac, the input's selection hid the words drawn over it
+
+- **Where**: `src/editor/rich.tsx`, 2026-12-06, the macOS target.
+- **Symptom**: with the summary selected, the field showed a solid block where the selected words were; the page showed the bold rightly, and the web showed the words in a blue selection.
+- **Cause**: macOS draws an input's selection over everything under the input, the text drawn over the input included: neither the order of the two nor `zIndex` on either changes it. The platform's own selection colour is opaque in a window that is in front; a colour the app gives is drawn see-through. In a window that is not in front, which is what a test target runs in by default, the selection is the platform's gray and opaque whatever colour is set.
+- **Fix**: the input's selection is `selection:bg-info`. It is looked at on the macOS target with `--foreground`, and the picture is measured outside the run: a screenshot of the window is too large to decode within a call's budget (L24), and `app.count` does not see a text nested in a text.
+- **Recognize it by**: a block with no words in it where a selection should be; a picture taken on a target that shows it while the app by hand does not.
+
+### L41 · A text inside a text took its weight and not its shadow, and the weight moved the words after it
+
+- **Where**: `src/editor/rich.tsx`, 2026-12-06, the macOS and the web targets.
+- **Symptom**: bold runs in the field were drawn no bolder with a `textShadow` on the nested text, in either look; drawn `font-bold`, they moved every word after them (9 pixels in a line of twenty bold characters), and the caret with them.
+- **Cause**: a `<Text>` inside a `<Text>` honours `fontWeight` and a class of `font-bold`, and ignores `textShadow`; only the outer text draws a shadow. And the bold face is wider than the body's, by about two per cent with the app's font.
+- **Fix**: a run is drawn `font-bold` and tracked back by what the measurer says it gained, a character at a time (`trackingOf`): the line is then as wide as the plain one to the pixel, on both targets. The tracking is taken after the fonts are there (L2), so it reads `fontVersion()`.
+- **Recognize it by**: a style that works on a text of its own and does nothing on one inside another; a bold run after which the caret no longer stands where the input's text ends.
+
+### L42 · A test's keys made no selection in a browser, and its pointer dragged the selected words
+
+- **Where**: `src/app.test.tsx`, 2026-12-06, the web target; the same steps passed on macOS.
+- **Symptom**: after `mod+a`, or `mod+left` and `shift+right`, the bold button stayed disabled on the web. A drag over words that were already selected left nothing selected.
+- **Cause**: the keys a test sends are events a browser does not act on: a `textarea` selects nothing for them. A pointer pressed on selected text drags that text, as it does for a user, and begins no new selection. `compose` runs headless and on macOS only.
+- **Fix**: what needs a selection is asked with a drag of the pointer, which every target makes; a selection made by keys is gone on with only where `mod+a` made one; a composition is asked only where `compose` answers; and the same words are not dragged over a second time.
+- **Recognize it by**: a test that passes on macOS and fails on the web at its first step that needs a selection; a second drag that starts where the first ended.
+
+### L43 · The selected words were counted where they were not
+
+- **Where**: the measure of a selection's picture, 2026-12-06, the macOS target.
+- **Symptom**: the same field was judged to show its selected words over one background and not over another. Neither was true: the words were hidden in both.
+- **Cause**: the selection's box was taken as the extent of every pixel of its gray in a region, and other parts of the screen had that gray; the words counted stood on the lines beside the selection. A rule was built on it, that a background decides which of two layers is on top, and was undone only by the picture itself.
+- **Fix**: the box is the one band of that colour on the text's own line, and a picture is looked at as well as measured before anything is concluded from it.
+- **Recognize it by**: a measurement that changes with what stands around what it measures, and a cause that was never changed on its own.
+
+### L44 · An input method's composition was drawn where the caret had gone, not where it began
+
+- **Where**: the summary's field (`src/editor/rich.tsx`), 2026-12-06, the macOS target; the web target, whose harness composes nothing, by reading its runtime and then by dispatching in a browser the events a composition fires, in Chrome's order and in Safari's.
+- **Symptom**: a composition begun after "one " was drawn nine characters in (`one two tzhonghree`) while the input showed `one zhongtwo three`. A test that composed at the end of the text could not see it: the end is the end, wherever the caret is told to be.
+- **Cause**: macOS sets what is being composed as marked text and moves the caret on to its end, and tells of that selection (`onSelectionChange` 9, 9) before it tells of the composition (`onCompositionChange`); the mark was placed at the selection as it stood when the composition was told of. A browser does the opposite: it tells of the composition first, with nothing in it, and then reports each step of it as typed text, in `onChange`, as it does for every input. So the mark was lost there on every `onChange`; and where a browser's `input` comes before its `compositionupdate` (Safari's order), the same step was drawn twice.
+- **Fix**: the last two selections the input told of are kept, with when. A caret told together with the composition (a fifth of a millisecond after it moved, against tens at the least for what a user did), which has just moved on from where the selection before it stood by as many characters as are being composed, was moved by the composition: it stands where that selection was, in place of what was selected (`whereCompositionStands`, `src/domain/bold.ts`). The time is what makes it sure: by the distance alone the headless engine, which tells of the composition long after the typing moved the caret on by one character, took the typing's caret for the composition's. A timer set when the selection is told fires before the composition is told, even on macOS where the two are a fifth of a millisecond apart, so a turn of the event loop cannot tell them apart. The mark stays while the text holds it where it stands (`holdsMark`), and goes with the composition's end. The orders of macOS, of the headless engine and of a browser are unit tests of the domain's functions; `src/app.test.tsx` composes after "one ", over a selection and at the start on macOS and headless, and on macOS commits over a selection with a key and undoes it (the headless engine ends a composition with nothing committed when a key is pressed in it). In a browser the composition is shown marked where it stands in both orders, the bold of a selection it replaces follows it, and ⌘Z takes the composition back as one step; there the runtime gives the app no key while a composition goes on, and the page shows the text of the composition in progress, where on macOS it waits for the commit.
+- **Recognize it by**: anything placed "at the caret" on an event the platform sends after it has moved the caret already, and a test that passes at the end of a text. The events are logged in the order they come before either is trusted.

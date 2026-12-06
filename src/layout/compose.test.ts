@@ -1,14 +1,15 @@
 import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
 import { listModules, templateIds } from "../domain/resume";
-import type { OrderedModule } from "../domain/resume";
+import type { OrderedModule, Span } from "../domain/resume";
 import type { Resume, TemplateId } from "../domain/resume";
 import { itemOverflows } from "./document";
-import type { Document, Item, TextItem } from "./document";
+import type { Document, Face, Item, TextItem } from "./document";
 import { A4, paper, screenColor } from "./document";
 import { layoutResume, readableAccent } from "./compose";
 import { wrap } from "./flow";
 import { Measurer } from "./measure";
+import type { TextMetrics } from "./measure";
 import { installTranslations } from "../i18n";
 
 const measurer = new Measurer();
@@ -32,6 +33,17 @@ const words = (items: Item[]) => {
     .replace(/\s+/g, " ");
 };
 const templates: TemplateId[] = [...templateIds];
+
+/** A measurer that makes the bold face visibly wider than the body's, as a real one is: a line is laid out by the width of the face it is set in, or not at all. */
+class BoldIsWider extends Measurer {
+  constructor(private readonly share: number) {
+    super();
+  }
+  metrics(text: string, face: Face): TextMetrics {
+    const units = [...text].reduce((sum, char) => sum + (/\s/.test(char) ? 0.3 : (char.codePointAt(0) ?? 0) > 0x2e80 ? 1 : 0.55), 0);
+    return { width: (units * face.size * (face.weight >= 700 ? this.share : 1) * 1000) / 1000, ascent: face.size * 0.8, descent: face.size * 0.2 };
+  }
+}
 
 /** A resume with more in it than one page holds. */
 function longResume(): Resume {
@@ -166,6 +178,53 @@ for (const template of templates) {
     expect(items.some((item) => item.kind === "text" && item.text === "Experience")).toBe(false);
     // A block is called what the page prints, for a press on it.
     expect(document.blocks.find((block) => block.ref.module === "work" && block.ref.entryId === undefined)?.title).toBe("Building things");
+  });
+}
+
+for (const template of templates) {
+  test(`${template}: what the summary sets in bold is set in the bold face, and measured as wide as that face is`, () => {
+    const text = "Built the payment platform 支付平台 with a small team, and cut p99 latency by half while the catalogue grew three times over.";
+    const bold: Span[] = ["payment platform", "支付平台", "p99 latency"].map((needle) => {
+      const at = text.indexOf(needle);
+      return [at, at + needle.length];
+    });
+    const resume: Resume = { ...createSampleResume(), template, summary: text, summaryBold: bold };
+    const measurer = new BoldIsWider(1.4);
+    const { document } = layoutResume(resume, measurer);
+    const said = document.pages
+      .flatMap((page) => page.items)
+      .filter((item): item is TextItem => item.kind === "text" && item.ref.module === "summary")
+      .sort((a, b) => a.y - b.y || a.x - b.x);
+    // Read in order, the pieces are the whole summary, and each is wholly in one weight: the bold face where it was set bold, the body's where it was not.
+    let cursor = 0;
+    let setBold = 0;
+    for (const item of said) {
+      expect(itemOverflows(item, document, resume.style.margin) ? `"${item.text}" overflows the page` : "inside").toBe("inside");
+      const piece = item.text.trim();
+      // The section's own name stands over the text and is not part of it; a space between two pieces has no weight of its own.
+      if (cursor === 0 && text.indexOf(piece, cursor) < 0) continue;
+      if (piece === "") continue;
+      const at = text.indexOf(piece, cursor);
+      expect(at >= 0 ? "found" : `"${piece}" after ${cursor}`).toBe("found");
+      const end = at + piece.length;
+      cursor = end;
+      const expected = bold.some(([start, stop]) => start <= at && end <= stop) ? 700 : 400;
+      expect(`${item.face.weight}: "${piece}"`).toBe(`${expected}: "${piece}"`);
+      if (expected === 700) setBold++;
+      // Its width is the width of its own text in its own face: a bold piece is measured bold, or the line it is on would run past the margin.
+      const wide = measurer.metrics(item.text, item.face).width;
+      expect(Math.abs(item.width - wide) < 0.01 ? "measured" : `"${piece}" is ${item.width} wide, not ${wide}`).toBe("measured");
+    }
+    expect(setBold).toBeGreaterThan(0);
+    expect(cursor).toBe(text.length);
+    // No line lies over itself, and nothing of the summary is off the page.
+    for (let index = 1; index < said.length; index++) {
+      if (Math.abs(said[index].y - said[index - 1].y) > 0.5) continue;
+      expect(said[index].x >= said[index - 1].x + said[index - 1].width - 0.01 ? "apart" : `"${said[index - 1].text}" lies under "${said[index].text}"`).toBe("apart");
+    }
+    // A bold face is wider: with one 40% wider than the body's, the summary takes at least the pieces the plain text does.
+    const plain = layoutResume({ ...resume, summaryBold: [] }, measurer).document.pages.flatMap((page) => page.items).filter((item) => item.kind === "text" && item.ref.module === "summary").length;
+    expect(said.length >= plain - 1 ? "as many" : `${said.length} pieces against ${plain}`).toBe("as many");
   });
 }
 

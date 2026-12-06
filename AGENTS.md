@@ -2,7 +2,7 @@
 
 ## What this is
 
-merit is a local-first résumé editor: create or import a résumé, edit its eight fixed modules, choose a template and a style, see it laid out on A4 pages, and export a PDF, PNG, Markdown or a JSON backup. The UI is Simplified Chinese and English. Nothing leaves the device: there are no accounts, no backend and no network use.
+merit is a local-first résumé editor: create or import a résumé, edit its eight fixed modules (the summary can be set in bold in part), choose a template and a style, see it laid out on A4 pages, and export a PDF, PNG, Markdown or a JSON backup. The UI is Simplified Chinese and English. Nothing leaves the device: there are no accounts, no backend and no network use.
 
 It is an NSH (Native Shell) 0.7.2 app: TSX and Tailwind classes over signals, in a QuickJS sandbox, rendered natively (AppKit on macOS, HTML on the web) from one code base. There is no `package.json` and no npm dependency. Nothing is imported from outside `src/` except `nsh`, `nsh/base`, `nsh/desktop`, `nsh/i18n`, `nsh/test`, `process`, `fs/promises` and `zlib`.
 

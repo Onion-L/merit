@@ -23,7 +23,8 @@ import { BulletsInput, Field, LineInput, PeriodInput, problemOf } from "./inputs
 import type editWith from "./edit";
 import { sectionDrag } from "./reorder";
 import type { SectionDrag } from "./reorder";
-import { Count, DropdownMenu, FieldControl, Icon, IconButton, TextArea, TextField } from "../ui";
+import { BoldTextArea } from "./rich";
+import { Count, DropdownMenu, FieldControl, Icon, IconButton, TextField } from "../ui";
 import type { IconName, MenuEntry } from "../ui";
 import { motion } from "../ui/motion";
 
@@ -507,17 +508,17 @@ function Basics(props: { state: EditorState; edit: Edit }) {
   );
 }
 
-/** What the person says of themselves. */
+/** What the person says of themselves, with what they set in bold. */
 function Summary(props: { tools: Tools; landing: Landing }) {
-  const { state, edit } = props.tools;
+  const { state } = props.tools;
   const folded = () => isFolded(state, "summary");
   return (
     <Section icon="align-left" title={nameOf(state, "summary")} count={0} folded={folded} onToggle={() => foldSection(state, "summary", !folded())} id="summary" section="summary" tools={props.tools} landing={props.landing}>
       <Card dim={isHidden(state.resume(), "summary")}>
-        <TextArea
-          plain
-          value={state.resume().summary}
-          onChange={(next) => edit.summary(next)}
+        <BoldTextArea
+          text={() => state.resume().summary}
+          bold={() => state.resume().summaryBold}
+          edit={props.tools.edit}
           placeholder={tx("field.summaryPlaceholder")}
           minHeight={96}
           onFocus={() => state.lit.set(blockOf("summary"))}

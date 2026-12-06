@@ -1,7 +1,7 @@
 import { expect, test } from "nsh/test";
 import { DataError, coerceResume, parseBackup, toBackup } from "./backup";
 import { createResume, fileStem, formatMonth, isEmail, isHidden, isModuleEmpty, isProficiency, isResumeEmpty, isUrl, orderedModules, sectionOrderOf, showsSection, toUrl, uid } from "./resume";
-import type { OrderedModule } from "./resume";
+import type { OrderedModule, Resume } from "./resume";
 import { createSampleResume } from "./sample";
 
 test("a new resume is empty, in its template's own style", () => {
@@ -139,4 +139,16 @@ test("a backup keeps the order, the hiding and the names a resume gives its sect
   expect(rough?.sectionOrder).toEqual(["skills", "summary", "work", "education", "projects", "certificates", "languages"]);
   expect(rough?.hidden).toEqual(["skills"]);
   expect(rough?.sectionTitles).toEqual({ skills: "工具" });
+});
+
+test("a backup keeps what the summary sets in bold, and one from before the summary had bold has none", () => {
+  const bold: Resume = { ...createSampleResume(), summary: "Led the team", summaryBold: [[0, 3]] };
+  expect(parseBackup(toBackup(bold))).toEqual(bold);
+  const { summaryBold, ...before } = bold;
+  void summaryBold;
+  expect(coerceResume(before)?.summaryBold).toEqual([]);
+  // A run is two whole numbers: what is not that is no run. One that reaches past the text ends where the text does, and ones that touch are one.
+  const rough = coerceResume({ summary: "abcdef", summaryBold: [[3, 99], [1], ["a", 2], [2.5, 4], [0, 1], [1, 2], "x", null] });
+  expect(rough?.summaryBold).toEqual([[0, 2], [3, 6]]);
+  expect(coerceResume({ summary: "abc", summaryBold: "bold" })?.summaryBold).toEqual([]);
 });

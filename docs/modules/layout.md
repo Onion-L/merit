@@ -28,6 +28,7 @@ The `Measurer` (one shared instance, `measurer`), `fontVersion`, `settleFonts` a
 
 - **A line breaks at a word's end, or between characters for Chinese, Japanese kana and Korean.** `TOKEN` makes one Han, kana or hangul character a token, and a Latin word with its inner punctuation one token.
 - **A line never starts with a closing mark or ends with an opening one** (`NO_START`, `NO_END`: CJK punctuation, quotes, brackets, dashes).
+- **Each token is measured in the face of its run.** A paragraph's runs may differ in weight (`Run.weight`): what is set in bold is measured as wide as the bold face is, so a line breaks where the bold words end and not where the plain ones would.
 - **A line is as tall as its tallest text**: the column's line height for the body's size, scaled once for a paragraph's own size (L3).
 - **Content is gathered into clusters**, and a cluster says two things: `keepWithNext` (a title needs what it titles on the same page) and `breakable` (a list or a long paragraph may be cut between its lines).
 - **A page cut follows `paginate`.** A cluster that does not fit moves whole to the next page unless it is breakable. A title takes the first lines of what it titles with it, following the `keepWithNext` chain, and goes on gathering lines until `KEPT` stand under it: a one-line record (a school and its degree) does not leave it at the foot of a page. A cut never leaves one line alone at either edge (`KEPT` is 2). A cluster's `top` is dropped when the cluster starts a page.
@@ -39,6 +40,7 @@ The `Measurer` (one shared instance, `measurer`), `fontVersion`, `settleFonts` a
 
 - **A template is a look and a way of filling columns.** `classic` is one column with ruled headings and a hairline under the head; `serif` is centered serif type with a rule at either side of a heading; `twocolumn` lays what the person knows beside what they did, on a tinted band; `swiss` sets bold headings under an accent rule; `minimal` is light type with quiet headings and a hairline between records; `timeline` runs a rail with an accent dot down the work, education and project records. Each one-column look is a `Look` in `looks`.
 - **Every template draws every section the résumé shows, in the résumé's order** (`sectionOrderOf`), each through `section`: the one place that leaves out what is hidden or has nothing in it, then draws the section after its heading (`recordSections`, `summary`). A template changes the look, never what is on the page.
+- **The summary sets what its user made bold in the bold face** (`summary`, `BOLD` is 700): each paragraph is cut by `runsOf` into runs, the bold ones at `weight: 700`, the rest at the body's. The page, the PNG and the PDF draw them in the font's own bold (`platform.md`).
 - **In the two-column template the order holds in each column on its own.** The sections in `beside` (skills, languages, certificates) keep to the side column wherever the user put them, and the others to the main one; each column lists its own sections in the résumé's order. The name and the title open the main column, written before the loop over the sections: the head is always first.
 - **Each section, record and field is a `BlockRef`** (`blockKey(ref)`), and the `PlacedBlock`s in `document.blocks` say which page each is on and where, and what each is called to assistive technology when it is pressed (`entryTitle`, else the section's title). The block lit on the page and press-to-edit read these.
 - **An accent too light to read on paper is darkened** until it stands from the paper (`readableAccent`, 4.5:1 or better). One that already reads is kept as the user wrote it. The dark preview lifts it back (`screenColor`).
@@ -74,11 +76,14 @@ It touches, in one change: `TemplateId` and `templateIds` in `src/domain/resume.
 - A new mark is added to a breakable cluster without saying which line it belongs to: a dot that is not within a line's span, or a rule that runs past the lines under it, is cut from them.
 - A section is drawn from somewhere else than `section`: what the résumé hides is printed there, as the two-column side column once printed the languages.
 - The name stands under a column's sections: what writes it comes after the loop over them (L38).
+- A text that can be bold in part is drawn as one run, or its bold is measured in the body's weight: a line runs past the margin, or breaks before it should.
+- The runs of a paragraph are cut by anything but `runsOf`, or a paragraph's bold is told from the whole text's start and not from the paragraph's: a second paragraph's bold lands on other words.
 
 ## When to update
 
 - The probe text, the waiting timeout or what the `Measurer` remembers changes.
 - The token rules, the number of kept lines, what a title gathers under it, or what a cluster can declare changes.
+- A weight is set on a run that the fonts have no file for, or a text other than the summary is cut into runs.
 - A block type gains or loses the right to be cut.
 - A template is added, removed or restyled; the contrast rule or the block keys change; the order the sections come in changes, or which column of a template takes which, or what a page leaves out.
 - `Item` gains a kind or a field; the dark remap changes; a sheet gains a way to be interacted with.

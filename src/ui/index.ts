@@ -3,11 +3,11 @@
 // and slots, and takes its look from the theme tokens.
 export { Icon } from "./icon";
 export type { IconName } from "./icon";
-export { Button, IconButton, buttonIconLook, buttonLook } from "./button";
-export type { ButtonVariant, ButtonSize, IconButtonProps } from "./button";
+export { Button, IconButton, ToolButton, buttonIconLook, buttonLook } from "./button";
+export type { ButtonVariant, ButtonSize, IconButtonProps, ToolButtonProps } from "./button";
 export { DocTab, SegmentedControl } from "./tabs";
 export type { Choice } from "./tabs";
-export { ColorSwatches, FieldControl, FieldRow, TextArea, Toggle, monthIsOff } from "./field";
+export { ColorSwatches, FieldControl, FieldRow, Toggle, monthIsOff } from "./field";
 export type { Option, Swatch } from "./field";
 export { Card } from "./surface";
 export { Heading } from "./typography";
