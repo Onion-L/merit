@@ -4,7 +4,8 @@
 // of its own, and that document is made from this and read back into this
 // here, so that nothing else in the app knows of the editor's. A file from
 // before is read into this too: a summary that was one string, with what it
-// set in bold beside it.
+// set in bold beside it, and a description that was a list of strings, or a
+// note that was one, each a point.
 import type { RichNodeJSON } from "nsh/base";
 
 /** A stretch of words and what is made of them. What is not set is not made of them. */
@@ -38,9 +39,9 @@ export function plainRich(text: string): RichText {
   return text.split("\n").map((line) => ({ runs: line === "" ? [] : [{ text: line }] }));
 }
 
-/** Lines as bullets: a block a line, each the item of a list. */
+/** Lines as bullets: a block a line, each the item of a list. A line that holds a break of its own is a bullet a part of it. */
 export function bulletRich(lines: readonly string[]): RichText {
-  return lines.map((line) => ({ runs: line === "" ? [] : [{ text: line }], bullet: true, level: 0 }));
+  return lines.flatMap((line) => line.split("\n").map((part) => ({ runs: part === "" ? [] : [{ text: part }], bullet: true, level: 0 })));
 }
 
 /** The words of a rich text: a line a block. */
@@ -138,16 +139,23 @@ const inlines = (runs: readonly RichRun[]): RichNodeJSON[] => {
 
 const paragraphOf = (block: RichBlock): RichNodeJSON => ({ type: "paragraph", content: inlines(block.runs) });
 
+/** An editor's document with one empty item of a list: where a text of points starts. */
+const emptyPoints = (): RichNodeJSON => ({ type: "doc", content: [{ type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [] }] }] }] });
+
 /**
  * A rich text as the editor's document: a paragraph for each block, and one
  * bullet list for the bullets in a row, a deeper bullet being an item of a
- * list inside the item before it.
+ * list inside the item before it. A text with nothing in it is one empty
+ * paragraph, or, for a text of points (`points`), one empty item of a list,
+ * so that what is typed first is a point.
  */
-export function docOf(rich: RichText): RichNodeJSON {
+export function docOf(rich: RichText, points = false): RichNodeJSON {
+  const blocks = tidyRich(rich);
+  if (points && blocks.every((block) => block.runs.length === 0)) return emptyPoints();
   const content: RichNodeJSON[] = [];
   let list: RichNodeJSON[] | null = null;
   let item: RichNodeJSON | null = null;
-  for (const block of tidyRich(rich)) {
+  for (const block of blocks) {
     if (!block.bullet) {
       list = null;
       item = null;
@@ -170,7 +178,7 @@ export function docOf(rich: RichText): RichNodeJSON {
     item = { type: "listItem", content: [paragraphOf(block)] };
     list.push(item);
   }
-  return { type: "doc", content: content.length > 0 ? content : [paragraphOf({ runs: [] })] };
+  return content.length > 0 ? { type: "doc", content } : { type: "doc", content: [paragraphOf({ runs: [] })] };
 }
 
 /** The runs of a block's nodes: text under the same marks is one run, a hard break is a line break in it. */

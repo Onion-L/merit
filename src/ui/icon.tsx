@@ -33,6 +33,8 @@ import graduationCap from "../../assets/icons/graduation-cap.svg";
 import gripVertical from "../../assets/icons/grip-vertical.svg";
 import image from "../../assets/icons/image.svg";
 import imagePlus from "../../assets/icons/image-plus.svg";
+import indentDecrease from "../../assets/icons/indent-decrease.svg";
+import indentIncrease from "../../assets/icons/indent-increase.svg";
 import info from "../../assets/icons/info.svg";
 import italic from "../../assets/icons/italic.svg";
 import languages from "../../assets/icons/languages.svg";
@@ -91,6 +93,8 @@ const icons = {
   "grip-vertical": gripVertical,
   "image": image,
   "image-plus": imagePlus,
+  "indent-decrease": indentDecrease,
+  "indent-increase": indentIncrease,
   "info": info,
   "italic": italic,
   "languages": languages,

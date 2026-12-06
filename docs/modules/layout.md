@@ -40,7 +40,7 @@ The `Measurer` (one shared instance, `measurer`), `fontVersion`, `settleFonts` a
 
 - **A template is a look and a way of filling columns.** `classic` is one column with ruled headings and a hairline under the head; `serif` is centered serif type with a rule at either side of a heading; `twocolumn` lays what the person knows beside what they did, on a tinted band; `swiss` sets bold headings under an accent rule; `minimal` is light type with quiet headings and a hairline between records; `timeline` runs a rail with an accent dot down the work, education and project records. Each one-column look is a `Look` in `looks`.
 - **Every template draws every section the résumé shows, in the résumé's order** (`sectionOrderOf`), each through `section`: the one place that leaves out what is hidden or has nothing in it, then draws the section after its heading (`recordSections`, `summary`). A template changes the look, never what is on the page.
-- **The summary sets what its user made bold in the bold face** (`summary`, `BOLD` is 700): each paragraph is cut by `runsOf` into runs, the bold ones at `weight: 700`, the rest at the body's. The page, the PNG and the PDF draw them in the font's own bold (`platform.md`).
+- **A rich text is set as its words are made** (`richRuns`, D21): what is bold in the bold face (`BOLD` is 700), what is italic slanted, a link under a line and open from the page and from the PDF, a run's own underline too. The summary is a paragraph for each of its blocks (`summary`). A record's points (`points`) are a line under the template's mark for each block that is a point, a paragraph for each that is not one, a deeper point standing twelve points further in (`point`, `level`), and nothing for a block with no word in it. A run of nothing but space is kept (L50).
 - **In the two-column template the order holds in each column on its own.** The sections in `beside` (skills, languages, certificates) keep to the side column wherever the user put them, and the others to the main one; each column lists its own sections in the résumé's order. The name and the title open the main column, written before the loop over the sections: the head is always first.
 - **Each section, record and field is a `BlockRef`** (`blockKey(ref)`), and the `PlacedBlock`s in `document.blocks` say which page each is on and where, and what each is called to assistive technology when it is pressed (`entryTitle`, else the section's title). The block lit on the page and press-to-edit read these.
 - **An accent too light to read on paper is darkened** until it stands from the paper (`readableAccent`, 4.5:1 or better). One that already reads is kept as the user wrote it. The dark preview lifts it back (`screenColor`).
@@ -77,13 +77,13 @@ It touches, in one change: `TemplateId` and `templateIds` in `src/domain/resume.
 - A section is drawn from somewhere else than `section`: what the résumé hides is printed there, as the two-column side column once printed the languages.
 - The name stands under a column's sections: what writes it comes after the loop over them (L38).
 - A text that can be bold in part is drawn as one run, or its bold is measured in the body's weight: a line runs past the margin, or breaks before it should.
-- The runs of a paragraph are cut by anything but `runsOf`, or a paragraph's bold is told from the whole text's start and not from the paragraph's: a second paragraph's bold lands on other words.
+- The runs of a rich text's block are made by anything but `richRuns`, or a block is left out by its runs one at a time and not as a whole: a mark is lost on the page, or the room between two words with it (L50).
 
 ## When to update
 
 - The probe text, the waiting timeout or what the `Measurer` remembers changes.
 - The token rules, the number of kept lines, what a title gathers under it, or what a cluster can declare changes.
-- A weight is set on a run that the fonts have no file for, or a text other than the summary is cut into runs.
+- A weight is set on a run that the fonts have no file for, or a rich text's block is cut into runs by hand.
 - A block type gains or loses the right to be cut.
 - A template is added, removed or restyled; the contrast rule or the block keys change; the order the sections come in changes, or which column of a template takes which, or what a page leaves out.
 - `Item` gains a kind or a field; the dark remap changes; a sheet gains a way to be interacted with.

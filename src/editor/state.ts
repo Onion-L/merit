@@ -33,8 +33,8 @@ export interface EditorState {
   leftOpen: Signal<boolean>;
   rightOpen: Signal<boolean>;
   page: Signal<{ current: number; total: number }>;
-  /** A record's list of points to bring the focus to, and to which point. */
-  bulletFocus: Signal<{ entryId: string; index: number; nonce: number } | null>;
+  /** A record's points to bring the focus to. */
+  bulletFocus: Signal<{ entryId: string; nonce: number } | null>;
 }
 
 /** The zoom: the width of the space there is, or a share of the page's points. */

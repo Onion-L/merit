@@ -18,9 +18,11 @@ import { sameBlock } from "../layout/document";
 import { base64 } from "../platform/files";
 import { blockOf } from "./state";
 import type { EditorState } from "./state";
+import { emptyRich } from "../domain/rich";
+import type { RichText } from "../domain/rich";
 import { basicFields, fieldsOf, hasPeriod, moduleDef } from "./schema";
 import type { FieldDef, FieldKind, ModuleDef } from "./schema";
-import { BulletsInput, Field, LineInput, PeriodInput, problemOf } from "./inputs";
+import { Field, LineInput, PeriodInput, problemOf } from "./inputs";
 import type editWith from "./edit";
 import { sectionDrag } from "./reorder";
 import type { SectionDrag } from "./reorder";
@@ -279,6 +281,7 @@ function LevelInput(props: { value: string; onChange: (value: string) => void; a
 function EntryRow(props: { def: ModuleDef; entry: RecordSignal; position: Accessor<number>; total: Accessor<number>; state: EditorState; edit: Edit; onLayout: (id: string, y: number) => void; divider: boolean }) {
   const { def, entry, state, edit } = props;
   const id = () => entry().id;
+  const history = () => historyOf(state.resume().id);
   const value = (key: string) => {
     const field = entry()[key];
     return typeof field === "string" ? field : "";
@@ -289,7 +292,7 @@ function EntryRow(props: { def: ModuleDef; entry: RecordSignal; position: Access
   // The record being written is the one lit on the page.
   const focus = () => state.lit.set(blockOf(def.module, id()));
   const lit = () => sameBlock(state.lit(), blockOf(def.module, id()));
-  const set = (key: string, next: string | string[] | boolean) => edit.field(def.module, id(), key, next);
+  const set = (key: string, next: string | boolean) => edit.field(def.module, id(), key, next);
   const menu = (): MenuEntry[] => [
     { id: "up", label: tx("common.moveUp"), icon: "arrow-up", disabled: props.position() === 0 },
     { id: "down", label: tx("common.moveDown"), icon: "arrow-down", disabled: props.position() === props.total() - 1 },
@@ -379,14 +382,25 @@ function EntryRow(props: { def: ModuleDef; entry: RecordSignal; position: Access
         </If>
         <Each of={points}>
           {(field: Accessor<FieldDef>) => (
-            <BulletsInput
-              points={Array.isArray(entry()[field().key]) ? (entry()[field().key] as string[]) : []}
-              onChange={(next) => edit.field(def.module, id(), field().key, next)}
-              label={tx(field().label)}
-              onFocus={focus}
-              takeFocus={state.bulletFocus}
-              testID={`bullets-${id()}`}
-            />
+            <Field label={tx(field().label)} optional={field().optional} testID={`field-${id()}-${field().key}`}>
+              <RichTextField
+                value={() => {
+                  const held = entry()[field().key];
+                  return Array.isArray(held) ? (held as RichText) : emptyRich();
+                }}
+                onChange={(next, apart) => edit.points(def.module, id(), field().key, next, apart)}
+                points
+                placeholder={tx("field.bulletPlaceholder")}
+                onFocus={focus}
+                takeFocus={() => {
+                  const ask = state.bulletFocus();
+                  return ask !== null && ask.entryId === id() ? ask : null;
+                }}
+                history={{ undo: () => edit.undo(), redo: () => edit.redo(), canUndo: () => history().canUndo, canRedo: () => history().canRedo }}
+                accessibilityLabel={tx(field().label)}
+                testID={`points-${id()}-${field().key}`}
+              />
+            </Field>
           )}
         </Each>
       </If>
@@ -591,7 +605,7 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
     const entryId = ask.ref.entryId;
     if (entryId !== undefined) {
       untracked(() => state.expanded.set({ ...state.expanded(), [ask.ref.module]: entryId }));
-      state.bulletFocus.set({ entryId, index: 0, nonce: ask.nonce });
+      state.bulletFocus.set({ entryId, nonce: ask.nonce });
     }
     // The row is in its place once the section and the row have opened.
     setTimeout(() => {

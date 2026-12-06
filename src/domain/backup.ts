@@ -1,6 +1,6 @@
 // A resume as a file: the JSON backup a user keeps and restores, and the
 // reading-back of what was saved, which may be older or damaged.
-import { emptyRich, legacyRich, richOfJson } from "./rich";
+import { bulletRich, emptyRich, legacyRich, richOfJson } from "./rich";
 import { createResume, fonts, orderedModules, sectionOrderOf, styleLimits, templateIds, uid } from "./resume";
 import type { RichText } from "./rich";
 import type { Entry, OrderedModule, Resume, TemplateId } from "./resume";
@@ -41,6 +41,17 @@ const flag = (value: unknown): boolean => value === true;
  * `summaryBold`; both are read as the rich text they meant.
  */
 const rich = (value: unknown, bold?: unknown): RichText => (Array.isArray(value) ? (richOfJson(value) ?? emptyRich()) : legacyRich(text(value), bold));
+
+/**
+ * A text of points as a file or the saved library holds it: a description or
+ * a note. A list of strings, as files from before kept a description, and a
+ * string, as they kept a note, are read as points, a line each: the page set
+ * each as a point then, and goes on doing so.
+ */
+const points = (value: unknown): RichText => {
+  if (!Array.isArray(value)) return bulletRich([text(value)]);
+  return value.some((item) => typeof item === "string") ? bulletRich(lines(value)) : (richOfJson(value) ?? emptyRich());
+};
 
 /**
  * A module's records: each with its id, or a new one where the file lost it
@@ -126,7 +137,7 @@ export function coerceResume(value: unknown): Resume | null {
       start: text(f.start),
       end: text(f.end),
       current: flag(f.current),
-      description: lines(f.description),
+      description: points(f.description),
     })),
     education: records(value.education, (f) => ({
       school: text(f.school),
@@ -134,7 +145,7 @@ export function coerceResume(value: unknown): Resume | null {
       field: text(f.field),
       start: text(f.start),
       end: text(f.end),
-      notes: text(f.notes),
+      notes: points(f.notes),
     })),
     projects: records(value.projects, (f) => ({
       name: text(f.name),
@@ -142,7 +153,7 @@ export function coerceResume(value: unknown): Resume | null {
       link: text(f.link),
       start: text(f.start),
       end: text(f.end),
-      description: lines(f.description),
+      description: points(f.description),
     })),
     skills: records(value.skills, (f) => ({ name: text(f.name), level: text(f.level) })),
     certificates: records(value.certificates, (f) => ({ name: text(f.name), issuer: text(f.issuer), date: text(f.date) })),

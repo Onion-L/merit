@@ -62,7 +62,8 @@ export interface Work {
   end: string;
   /** Still working here: `end` is not shown. */
   current: boolean;
-  description: string[];
+  /** What the person did there: points, each made as its words are (D21). */
+  description: RichText;
 }
 
 export interface Education {
@@ -71,7 +72,8 @@ export interface Education {
   field: string;
   start: string;
   end: string;
-  notes: string;
+  /** What is said of it beyond its degree: points (D21). */
+  notes: RichText;
 }
 
 export interface Project {
@@ -80,7 +82,8 @@ export interface Project {
   link: string;
   start: string;
   end: string;
-  description: string[];
+  /** What the project was: points, each made as its words are (D21). */
+  description: RichText;
 }
 
 export interface Skill {
@@ -191,11 +194,11 @@ export function emptyEntry(module: "languages"): Entry<Language>;
 export function emptyEntry(module: ListModule): Entry<any> {
   switch (module) {
     case "work":
-      return { id: uid(), company: "", role: "", location: "", start: "", end: "", current: false, description: [] };
+      return { id: uid(), company: "", role: "", location: "", start: "", end: "", current: false, description: emptyRich() };
     case "education":
-      return { id: uid(), school: "", degree: "", field: "", start: "", end: "", notes: "" };
+      return { id: uid(), school: "", degree: "", field: "", start: "", end: "", notes: emptyRich() };
     case "projects":
-      return { id: uid(), name: "", role: "", link: "", start: "", end: "", description: [] };
+      return { id: uid(), name: "", role: "", link: "", start: "", end: "", description: emptyRich() };
     case "skills":
       return { id: uid(), name: "", level: "" };
     case "certificates":
@@ -236,6 +239,8 @@ const blank = (value: unknown) => typeof value !== "string" || value.trim() === 
 export function isEntryEmpty(module: ListModule, entry: Entry<unknown>): boolean {
   return Object.entries(entry).every(([key, value]) => {
     if (key === "id" || key === "current") return true;
+    // A rich text is asked by its words: its blocks are not strings, and one with words in it is something to show.
+    if (key === "description" || key === "notes") return richEmpty(value as unknown as RichText);
     if (Array.isArray(value)) return value.every(blank);
     return blank(value);
   });
@@ -324,7 +329,7 @@ export function dateStyleOf(resume: Resume): "zh" | "en" {
     resume.basics.name,
     resume.basics.title,
     textOf(resume.summary),
-    ...resume.work.flatMap((entry) => [entry.company, entry.role, ...entry.description]),
+    ...resume.work.flatMap((entry) => [entry.company, entry.role, textOf(entry.description)]),
   ].join(" ");
   return /[\u3400-\u9fff]/.test(text) ? "zh" : "en";
 }

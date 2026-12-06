@@ -53,6 +53,14 @@ Search this file when something behaves strangely and the code looks right. Othe
 - L45 · A test told a headless run from a real host by a selection, and 0.8.1 made one
 - L46 · A unit test on a real host could not load the app's one module
 - L47 · The web runtime would not build: a target, and an archiver, were missing
+- L48 · An editor with the focus took every key with a modifier, and the app's own did nothing
+- L49 · A change was set back into the editor as it was made, and the caret moved
+- L50 · A run of nothing but space was left out of the page
+- L51 · A position in the editor's document was counted from where a node begins
+- L52 · Escape took the selection with it, and a tool pressed after it met a caret
+- L53 · On the macOS host, a drag ended at the start of a wrapped line selected a space more than the key set
+- L54 · On the macOS host, a burst of typing with Return in it put a Return before the last characters of a line
+- L55 · On the web host, a point a level deep stood where the first one did
 
 ## When to add
 
@@ -447,3 +455,67 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Cause**: an app with a Rust nshm builds its web runtime from source, where the stock runtime was only downloaded before. The build sets `AR_wasm32_unknown_unknown=llvm-ar` for it and looks for the archiver nowhere else, and the module's JS glue is cut by a tool the toolchain does not bring.
 - **Fix**: `rustup target add wasm32-unknown-unknown`; the `llvm-tools` component's `bin` on `PATH` (`$(rustc --print sysroot)/lib/rustlib/aarch64-apple-darwin/bin`), which holds `llvm-ar`; and `cargo install wasm-bindgen-cli --version 0.2.129 --locked`. The installation page names the target and neither of the other two.
 - **Recognize it by**: a web build that compiles crates where it used to download a runtime, and a `cc-rs` error about a tool.
+
+### L48 · An editor with the focus took every key with a modifier, and the app's own did nothing
+
+- **Where**: `src/shell/Shell.tsx`, `src/editor/Editor.tsx`, `src/editor/RichTextField.tsx`, 2026-12-06, the rich field (D21).
+- **Symptom**: with the summary's field focused, ⌘S did not save, ⌘N opened nothing and ⌘, no settings; each worked with the focus anywhere else.
+- **Cause**: a `RichEditor` that has the focus binds the keys of its commands and takes every key that has a modifier, known to it or not. The app's bindings were made for when nothing is being typed (`when: "notEditing"`), and save alone was bound for everywhere.
+- **Fix**: the keys that work over a field are bound `{ when: "always", overFocused: true }`: they come before the bindings of the views and take the key first. ⌘I is left to the field, where it is italic.
+- **Recognize it by**: a key that works on every screen but in one field, and a field that handles keys itself.
+
+### L49 · A change was set back into the editor as it was made, and the caret moved
+
+- **Where**: `src/editor/RichTextField.tsx`, 2026-12-06.
+- **Symptom**: every keystroke was followed by the document's being set again and the selection's being placed, so that a caret moved by the arrow keys jumped; after a selection of all the text, ⌘I made nothing italic.
+- **Cause**: the store's effects run at once, inside the signal's set. `onChange` told the résumé of the editor's text before it had said what the editor held, and the effect that follows the résumé read the old value, found it different, and wrote the text back into the editor. A selection of all the text has no anchor and no head, and was placed at the document's start, a caret.
+- **Fix**: what the editor holds is said before the résumé is told. A selection that is not of text stands over the whole of the text, from its first word to its last.
+- **Recognize it by**: a value compared in an effect that a call earlier in the same function is about to change; a selection read as `{ type: "all" }`.
+
+### L50 · A run of nothing but space was left out of the page
+
+- **Where**: `src/layout/compose.ts`, 2026-12-06, `richRuns`.
+- **Symptom**: on the page and in the PDF two words stood together where a space belonged ("rebuilt支付平台"), while the field showed the space.
+- **Cause**: a run whose text is only space was taken for a run with nothing in it and left out. A rich text keeps the room between two words in a run of its own where the word after it is made differently from the word before.
+- **Fix**: a run is kept whatever it holds; a block is left out only where no run of it has a word in it.
+- **Recognize it by**: a filter on `trim()` applied to a run where a block was meant.
+
+### L51 · A position in the editor's document was counted from where a node begins
+
+- **Where**: `src/domain/rich.ts`, 2026-12-06, `paragraphsOf`.
+- **Symptom**: a selection placed after an undo stood a character off, more in a second paragraph and more again in a list.
+- **Cause**: the document was walked as though a node's content began where the node begins. As ProseMirror counts, a node takes one position to open and one to close: the document's content begins at 0, and a paragraph's one past where the paragraph begins.
+- **Fix**: the walk is told where each node's content begins, and a container's content begins one past where the container begins.
+- **Recognize it by**: positions that agree in the first paragraph and drift after it; a count by hand that forgets the two positions of a node.
+
+### L52 · Escape took the selection with it, and a tool pressed after it met a caret
+
+- **Where**: `src/app.test.tsx`, 2026-12-06, the tests of the rich field's tools (D21).
+- **Symptom**: a tool pressed after `leaveField` changed nothing: the bold tool was not lit, and the link's dialog offered no way to take the link off.
+- **Cause**: Escape is the field's way out, and the editor lets the selection go with the focus it had: what is left is a caret at the end. A tool acts on what the field kept, and a caret has no words.
+- **Fix**: a tool's press is itself what takes the focus off the field: the tests press the tool with the field focused, and say of the selection it kept.
+- **Recognize it by**: a test that leaves a field before pressing a tool of that same field, to have the focus "elsewhere".
+
+### L53 · On the macOS host, a drag ended at the start of a wrapped line selected a space more than the key set
+
+- **Where**: `src/app.test.tsx`, 2026-12-06, `nsh test --target macos` (D22).
+- **Symptom**: text dragged over from the middle of the field to its left edge, then ⌘B: the device held the words in bold, and the tool said the selection was not bold. The selection the session reported began one position before the bold run.
+- **Cause**: where a line of the field wraps, a drag that ends at the left of the wrapped line reports the selection from the wrap's own space, while the key sets the mark from the line's first character. A page with a `RichEditor` and nothing else shows the same: it is the host's.
+- **Fix**: the test drags eighty points from the middle, to a place inside a line.
+- **Recognize it by**: a selection's reported end at a line's start, and a mark that covers one character less.
+
+### L54 · On the macOS host, a burst of typing with Return in it put a Return before the last characters of a line
+
+- **Where**: `src/app.test.tsx`, 2026-12-06, the test of the field that grows (D21); seen as well in a page with a `RichEditor` and nothing else.
+- **Symptom**: twenty-one paragraphs typed in one step came out with a word at the start of the wrong line ("…Line 17 of the summary.Line 18…"), from about the thirteenth on, each time the last few characters before a Return.
+- **Cause**: the host types as fast as it can, and after some three hundred characters the editor's typing is behind the keys: a Return is applied while the characters before it are still on their way, and they land after it. A line typed in a step of its own, then Return, is never out of order; nor is the headless engine.
+- **Fix**: the test types a line at a time. A person types slower than the editor falls behind; that it cannot happen to one was not tried.
+- **Recognize it by**: text out of order only on a real target, only with Return in it, and only after a few hundred characters of one step.
+
+### L55 · On the web host, a point a level deep stood where the first one did
+
+- **Where**: `src/editor/RichTextField.tsx`, 2026-12-06, the field of points (D21), `nsh test --target web`.
+- **Symptom**: on macOS a deeper point stood in from the side, under a hollow mark; on the web it stood at the first point's place, and only its mark was another. The page, the PDF and the Markdown had it right.
+- **Cause**: the web host gives a list no indent of its own, where the desktop's editor sets a list in a list in by itself. A node's classes are given by type name, so a list's left padding moves every level alike, the first too; and a class written as a selector (`[&_ul]:ml-4`) took the marks away and indented nothing.
+- **Fix**: on the web alone (`platform.os`) a list in a field of points is given twelve points of room on the left: the first level stands a step in from the field's edge, and each one under it a step in from the one before.
+- **Recognize it by**: a list indented on one target and not on another; a node class that works for every node of the type or for none.

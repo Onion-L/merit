@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
 import { listModules, templateIds } from "../domain/resume";
 import type { OrderedModule } from "../domain/resume";
-import { legacyRich, plainRich } from "../domain/rich";
+import { bulletRich, legacyRich, plainRich } from "../domain/rich";
 import type { Resume, TemplateId } from "../domain/resume";
 import { itemOverflows } from "./document";
 import type { Document, Face, Item, TextItem } from "./document";
@@ -57,7 +57,7 @@ function longResume(): Resume {
     start: "2015-01",
     end: "2016-01",
     current: false,
-    description: Array.from({ length: 5 }, (__, line) => `Delivered the ${line + 1}th part of a long project with a result that can be measured, described here in a whole line of text.`),
+    description: bulletRich(Array.from({ length: 5 }, (__, line) => `Delivered the ${line + 1}th part of a long project with a result that can be measured, described here in a whole line of text.`)),
   }));
   return { ...resume, work: jobs, summary: plainRich("A summary that is long enough to wrap onto several lines of the page, so that the paragraph is cut between its lines where a page ends and not in the middle of one.".repeat(3)) };
 }
@@ -161,7 +161,7 @@ for (const template of templates) {
     const resume: Resume = {
       ...createSampleResume(),
       template,
-      projects: [{ id: "orbit", name: "Orbit Tracker", role: "Lead", link: "", start: "2022-01", end: "2022-06", description: ["Built a tracker."] }],
+      projects: [{ id: "orbit", name: "Orbit Tracker", role: "Lead", link: "", start: "2022-01", end: "2022-06", description: bulletRich(["Built a tracker."]) }],
       sectionOrder,
       hidden: ["languages"],
       sectionTitles: { work: "Building things" },
@@ -264,6 +264,37 @@ for (const template of templates) {
     }
     // Read in order, the pieces are the words of the summary: a space that would start a line is the one the page leaves out.
     expect(words.join("").replace(/\s+/g, "")).toBe(runs.map((run) => run.text).join("").replace(/\s+/g, ""));
+  });
+}
+
+for (const template of templates) {
+  test(`${template}: a record's points are set as their words are made, a deeper point stands a step in, and a line with no point has no mark`, () => {
+    const sample = createSampleResume();
+    const description = [
+      { runs: [{ text: "Led " }, { text: "the team", bold: true, italic: true }, { text: " with care", underline: true }, { text: " in React", link: "https://example.com/post" }], bullet: true, level: 0 },
+      { runs: [{ text: "A deeper point" }], bullet: true, level: 1 },
+      { runs: [{ text: "A line with no point" }] },
+    ];
+    const resume: Resume = { ...sample, template, work: [{ ...sample.work[0], description }, sample.work[1]] };
+    const items = layoutResume(resume, measurer)
+      .document.pages.flatMap((page) => page.items)
+      .filter((item): item is TextItem => item.kind === "text" && item.ref.module === "work" && item.ref.entryId === sample.work[0].id)
+      .sort((a, b) => a.y - b.y || a.x - b.x);
+    const piece = (text: string) => items.find((item) => item.text.trim() === text);
+    expect(piece("the team")?.face.weight).toBe(700);
+    expect(piece("the team")?.face.italic).toBe(true);
+    expect(piece("with care")?.underline).toBe(true);
+    expect(piece("in React")?.link).toBe("https://example.com/post");
+    // Two points, so two marks, each at the start of its line; the deeper point's mark stands twelve points in from the side.
+    const marks = items.filter((item) => item.text.trim() === "•" || item.text.trim() === "–");
+    expect(marks.length).toBe(2);
+    expect(marks[1].x - marks[0].x).toBe(12);
+    expect(piece("A deeper point")?.y).toBe(marks[1].y);
+    expect(piece("Led")?.y).toBe(marks[0].y);
+    // The line with no point has its words, and no mark on its line.
+    const bare = piece("A line with no point")!;
+    expect(bare.y).not.toBe(marks[0].y);
+    expect(bare.y).not.toBe(marks[1].y);
   });
 }
 

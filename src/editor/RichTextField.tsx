@@ -1,13 +1,13 @@
-// The field a rich text is written in: the summary's (D21). The editor is
+// The field a rich text is written in: the summary's, and a record's points (D21). The editor is
 // `nsh/base`'s `RichEditor`, which keeps the caret, the selection, the input
 // method and the keys of a field of the platform's. Its document is made from
 // the résumé's rich text and read back into it. It has no history of its own:
 // undo and redo are the résumé's, so that one step is one step wherever it is
 // taken, and the editor's document follows them, its selection going with the
 // words.
-import { Bold, Italic, RichEditor, StarterKit, Underline, chain, clearNodes, createRichEditor, extendMarkRange, setLink, setTextSelection, toggleMark, unsetAllMarks, unsetLink } from "nsh/base";
+import { Bold, Italic, RichEditor, StarterKit, Underline, chain, clearNodes, createRichEditor, extendMarkRange, liftListItem, setLink, setTextSelection, sinkListItem, toggleList, toggleMark, unsetAllMarks, unsetLink } from "nsh/base";
 import type { RichCommand, RichEditorSession } from "nsh/base";
-import { Text, View, effect, keymap, signal } from "nsh";
+import { Text, View, effect, keymap, platform, signal } from "nsh";
 import type { Accessor } from "nsh";
 import { docOf, posOfOffset, richOfDoc, safeLink, sameRich, selectionAfter, textOf, tidyRich } from "../domain/rich";
 import type { RichText } from "../domain/rich";
@@ -16,42 +16,43 @@ import { Button, Dialog, IconButton, TextField } from "../ui";
 
 /**
  * What the editor can make, and no more: paragraphs, bold, italic, underline
- * and links. Of the starter kit's rest — headings, quotes, code, rules,
- * lists, images, text styles and alignment, the highlight, the typography
- * that would rewrite what is typed as it is typed, the trailing node, the
- * history — each is left out, so a paste is cut to what stays. The history is
- * the résumé's own (D21).
+ * and links — and, for a text of points, bullet lists two levels deep with
+ * their keys. Of the starter kit's rest — headings, quotes, code, rules,
+ * ordered lists, images, text styles and alignment, the highlight, the
+ * typography that would rewrite what is typed as it is typed, the trailing
+ * node, the history — each is left out, so a paste is cut to what stays. The
+ * history is the résumé's own (D21).
  */
-const KIT = [
-  StarterKit.configure({
-    heading: false,
-    blockquote: false,
-    codeBlock: false,
-    code: false,
-    horizontalRule: false,
-    orderedList: false,
-    taskList: false,
-    taskItem: false,
-    bulletList: false,
-    listKeymap: false,
-    image: false,
-    textStyle: false,
-    textAlign: false,
-    highlight: false,
-    strike: false,
-    bold: false,
-    italic: false,
-    underline: false,
-    typography: false,
-    trailingNode: false,
-    history: false,
-  }),
-  // Bold, italic and underline without the starter kit's rules for them, which would make `**words**` and `*words*` bold
-  // and italic as they are typed: what is typed is typed, and a mark is made with the keys or the toolbar (D20's rule, kept).
-  Bold.extend({ addInputRules: () => [] }),
-  Italic.extend({ addInputRules: () => [] }),
-  Underline.extend({ addInputRules: () => [] }),
-];
+const CUT = {
+  heading: false,
+  blockquote: false,
+  codeBlock: false,
+  code: false,
+  horizontalRule: false,
+  orderedList: false,
+  taskList: false,
+  taskItem: false,
+  image: false,
+  textStyle: false,
+  textAlign: false,
+  highlight: false,
+  strike: false,
+  bold: false,
+  italic: false,
+  underline: false,
+  typography: false,
+  trailingNode: false,
+  history: false,
+  bulletList: false,
+  listKeymap: false,
+};
+/** Bold, italic and underline without the starter kit's rules for them, which would make `**words**` and `*words*` bold
+ * and italic as they are typed: what is typed is typed, and a mark is made with the keys or the toolbar (D20's rule, kept). */
+const MARKS = () => [Bold.extend({ addInputRules: () => [] }), Italic.extend({ addInputRules: () => [] }), Underline.extend({ addInputRules: () => [] })];
+/** The summary's: paragraphs and marks. */
+const KIT = [StarterKit.configure(CUT), ...MARKS()];
+/** A record's points: the same, with bullet lists and their keys. */
+const LIST_KIT = [StarterKit.configure({ ...CUT, bulletList: true, listKeymap: true }), ...MARKS()];
 
 /**
  * How the field's document is set in type: the app's own font at the size of
@@ -66,11 +67,23 @@ const classes = {
   marks: { bold: "font-bold", italic: "italic", underline: "underline", link: "underline" },
 };
 
+/**
+ * How the field is set in type where it holds points. On the desktops the editor sets a list in a list in from the side by itself; the
+ * web host gives a list no indent unless the app says so, and a point a level deep stands under its mark as the first one does. A list
+ * there is given a step of room on the left: each level stands a step in from the one before it, the first from the field's edge.
+ */
+const classesOf = (points: boolean) => (points && platform.os === "web" ? { ...classes, nodes: { bulletList: "pl-3" } } : classes);
+
 /** What the toolbar shows of the selection. */
 interface Active {
   bold: boolean;
   italic: boolean;
   underline: boolean;
+  /** Whether the selection is in an item of a list (a text of points). */
+  list: boolean;
+  /** Whether the selection's item can go a level deeper, and whether it can come back out. */
+  indent: boolean;
+  outdent: boolean;
   /** The address of the link the selection is in, all of it; `null` where it is in none, or in one only in part. */
   link: string | null;
   /** The address of a link the selection meets, wherever in it: what the link's tool opens over, and can take off. `null` where it meets none. */
@@ -80,7 +93,7 @@ interface Active {
 }
 
 /** What the toolbar shows of the selection now. */
-const activeOf = (session: RichEditorSession): Active => {
+const activeOf = (session: RichEditorSession, points = false): Active => {
   // The editor says a mark is active where the selection is in it all, not where it is in it in part; the attributes it gives are those of the first it meets.
   const inLink = session.isActive("link");
   const href = (session.getAttributes("link") as { href?: unknown } | null)?.href;
@@ -91,6 +104,9 @@ const activeOf = (session: RichEditorSession): Active => {
     underline: session.isActive("underline"),
     link: inLink ? met : null,
     met,
+    list: points && session.isActive("bulletList"),
+    indent: points && session.can(sinkListItem("listItem")),
+    outdent: points && session.can(liftListItem("listItem")),
     clear: session.can(chain([unsetAllMarks(), clearNodes()])),
   };
 };
@@ -189,21 +205,25 @@ export function RichTextField(props: {
   placeholder?: string;
   /** The field's least height in points (96). It grows with its text, and never scrolls inside. */
   minHeight?: number;
+  /** A text of points: an empty text starts in an item of a list, so that what is typed first is a point, and the toolbar offers the list and its levels. */
+  points?: boolean;
+  /** A request to bring the field the focus (a record pressed on the page): read for its change. */
+  takeFocus?: Accessor<{ nonce: number } | null>;
   accessibilityLabel: string;
   onFocus?: () => void;
   /** The résumé's history, stepped while the field has the focus. */
   history: { undo: () => boolean; redo: () => boolean; canUndo: Accessor<boolean>; canRedo: Accessor<boolean> };
   testID: string;
 }) {
-  const session = createRichEditor({ extensions: KIT, doc: docOf(props.value()) });
+  const session = createRichEditor({ extensions: props.points ? LIST_KIT : KIT, doc: docOf(props.value(), props.points) });
   /** What the editor holds, as the app keeps it: compared with what the résumé holds, to know which of them changed. */
   let held = tidyRich(richOfDoc(session.doc));
-  const active = signal<Active>(activeOf(session));
+  const active = signal<Active>(activeOf(session, props.points));
   let unbound: (() => void) | null = null;
 
   /** The text as the user made it. */
   const changed = () => {
-    active.set(activeOf(session));
+    active.set(activeOf(session, props.points));
     const next = richOfDoc(session.doc);
     if (sameRich(next, held)) return;
     // The words the same and only what is made of them changed: a switch of format, which undoes apart from the typing.
@@ -225,11 +245,15 @@ export function RichTextField(props: {
     const to = selection.type === "text" ? (selection.head ?? 1) : posOfOffset(was, textOf(was).length);
     const after = selectionAfter(before, next, from, to);
     held = next;
-    session.setContent(docOf(next));
+    session.setContent(docOf(next, props.points));
     session.run(setTextSelection(after.from, after.to));
-    active.set(activeOf(session));
+    active.set(activeOf(session, props.points));
   });
   effect(() => () => session.dispose());
+  // The field is mounted after the row that holds it opens: the focus is brought a turn later.
+  effect(() => {
+    if (props.takeFocus?.()) setTimeout(() => session.focus(), 0);
+  });
 
   /**
    * The keys that are the field's while it has the focus: undo and redo, which step through the résumé's history. They come before the
@@ -293,6 +317,42 @@ export function RichTextField(props: {
           tooltip={tx("editor.link")}
           testID={`${props.testID}-link`}
         />
+        <If when={props.points === true}>
+          <IconButton
+            icon="list"
+            variant="filled"
+            box={24}
+            iconSize={14}
+            label={tx("editor.bulletList")}
+            hint={tx("editor.bulletListOfSelection")}
+            selected={active().list}
+            onPress={() => run(toggleList("bulletList", "listItem"))}
+            tooltip={tx("editor.bulletList")}
+            testID={`${props.testID}-list`}
+          />
+          <IconButton
+            icon="indent-increase"
+            box={24}
+            iconSize={14}
+            label={tx("editor.indent")}
+            hint={tx("editor.indentOfSelection")}
+            disabled={!active().indent}
+            onPress={() => run(sinkListItem("listItem"))}
+            tooltip={tx("editor.indent")}
+            testID={`${props.testID}-indent`}
+          />
+          <IconButton
+            icon="indent-decrease"
+            box={24}
+            iconSize={14}
+            label={tx("editor.outdent")}
+            hint={tx("editor.outdentOfSelection")}
+            disabled={!active().outdent}
+            onPress={() => run(liftListItem("listItem"))}
+            tooltip={tx("editor.outdent")}
+            testID={`${props.testID}-outdent`}
+          />
+        </If>
         <IconButton
           icon="remove-formatting"
           box={24}
@@ -311,7 +371,7 @@ export function RichTextField(props: {
       </View>
       <RichEditor
         editor={session}
-        classes={classes}
+        classes={classesOf(props.points === true)}
         style={{ minHeight: props.minHeight ?? 96 }}
         placeholder={props.placeholder}
         onChange={changed}

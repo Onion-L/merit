@@ -2,6 +2,7 @@ import { expect, test } from "nsh/test";
 import { DataError, coerceResume, parseBackup, toBackup } from "./backup";
 import { createResume, fileStem, formatMonth, isEmail, isHidden, isModuleEmpty, isProficiency, isResumeEmpty, isUrl, orderedModules, sectionOrderOf, showsSection, toUrl, uid } from "./resume";
 import type { OrderedModule, Resume } from "./resume";
+import { bulletRich, emptyRich, plainRich } from "./rich";
 import { createSampleResume } from "./sample";
 
 test("a new resume is empty, in its template's own style", () => {
@@ -22,8 +23,13 @@ test("a module counts as empty until it has something to show", () => {
   expect(isModuleEmpty(basics, "basics")).toBe(true);
   const named = { ...resume, basics: { ...resume.basics, name: "Sam" } };
   expect(isModuleEmpty(named, "basics")).toBe(false);
-  const ghost = { ...resume, work: [{ id: "1", company: " ", role: "", location: "", start: "", end: "", current: false, description: [""] }] };
+  const ghost = { ...resume, work: [{ id: "1", company: " ", role: "", location: "", start: "", end: "", current: false, description: emptyRich() }] };
   expect(isModuleEmpty(ghost, "work")).toBe(true);
+  // A record is something to show by what it says, as by its name: a text of points is asked by its words, not as a list of strings.
+  const said = { ...ghost, work: [{ ...ghost.work[0], description: bulletRich(["Built things"]) }] };
+  expect(isModuleEmpty(said, "work")).toBe(false);
+  const schooled = { ...ghost, education: [{ id: "2", school: "", degree: "", field: "", start: "", end: "", notes: plainRich("Thesis on parsers") }] };
+  expect(isModuleEmpty(schooled, "education")).toBe(false);
   const hired = { ...ghost, work: [{ ...ghost.work[0], company: "Acme" }] };
   expect(isModuleEmpty(hired, "work")).toBe(false);
   expect(isResumeEmpty(hired)).toBe(false);
@@ -50,6 +56,7 @@ test("a resume with missing or bad fields keeps what can be read", () => {
     template: "nope",
     basics: { name: "Ann", email: 5, avatar: "javascript:alert(1)" },
     work: [{ company: "Acme", description: ["Built things", 7] }, "junk"],
+    education: [{ school: "Somewhere", notes: "Honours\nClass of 2020" }, { school: "Elsewhere", notes: [7, null] }],
     skills: "not a list",
     style: { fontSize: 99, lineHeight: "x", accent: "red", font: "georgia" },
   });
@@ -59,7 +66,11 @@ test("a resume with missing or bad fields keeps what can be read", () => {
   expect(resume.template).toBe("classic");
   expect(resume.basics).toEqual({ name: "Ann", title: "", email: "", phone: "", location: "", website: "", avatar: null });
   expect(resume.work.length).toBe(1);
-  expect(resume.work[0].description).toEqual(["Built things"]);
+  // A description from before, a list of strings, is read as points: a block a line, as the page set each.
+  expect(resume.work[0].description).toEqual(bulletRich(["Built things"]));
+  // A note from before, one string, is a point a line; one that is nothing but what is not a string is nothing.
+  expect(resume.education[0].notes).toEqual(bulletRich(["Honours", "Class of 2020"]));
+  expect(resume.education[1].notes).toEqual(emptyRich());
   expect(resume.work[0].id.length > 0).toBe(true);
   expect(resume.skills).toEqual([]);
   expect(resume.style.fontSize).toBe(14);

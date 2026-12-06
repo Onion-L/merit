@@ -4,7 +4,7 @@
 // which is what keeps them the same.
 import { dateStyleOf, fontFamily, formatMonth, isEntryEmpty, isProficiency, isUrl, listModules, sectionOrderOf, showsSection, toUrl } from "../domain/resume";
 import type { ListModule, OrderedModule, Resume } from "../domain/resume";
-import type { RichBlock } from "../domain/rich";
+import type { RichBlock, RichText } from "../domain/rich";
 import { sectionTitleIn, txIn } from "../i18n";
 import { A4, luminance, paper } from "./document";
 import type { BlockRef, Document, Item, Page, PlacedBlock } from "./document";
@@ -280,11 +280,12 @@ interface TextStyle {
   underline?: boolean;
 }
 
-/** One line that hangs under its mark: a point of a list. */
-function point(group: Group, kit: Kit, runs: Run[], ref: BlockRef, mark: string, markColor: string, top: number, options: { align?: "left" | "center" } = {}): void {
+/** One line that hangs under its mark: a point of a list. A point a level deep stands a step in from the side, its mark with it. */
+function point(group: Group, kit: Kit, runs: Run[], ref: BlockRef, mark: string, markColor: string, top: number, options: { align?: "left" | "center"; level?: number } = {}): void {
   const lead = `${mark}  `;
   const hang = kit.measurer.width(lead, { family: kit.family, size: kit.size, weight: 400 }) + 1;
-  group.para([kit.run(lead, { color: markColor }), ...runs], { ref, indent: hang, firstLine: -hang, top, align: options.align });
+  const inset = (options.level ?? 0) * 12;
+  group.para([kit.run(lead, { color: markColor }), ...runs], { ref, indent: hang + inset, firstLine: -hang, top, align: options.align });
 }
 
 /** A record's first line: its name in bold, what it was beside it, and when beside that. */
@@ -398,6 +399,20 @@ function summary(flow: Flow, kit: Kit, look: Look, open: Open): void {
   });
 }
 
+/**
+ * What is said of a record beyond its lines: a point for each of its blocks that is one, a paragraph for each that is not, and nothing
+ * for one with nothing in it (D21). The first stands `top` under what came before, the rest a point apart.
+ */
+function points(group: Group, kit: Kit, rich: RichText, ref: BlockRef, look: Look, top: number): void {
+  let shown = 0;
+  for (const block of rich) {
+    if (block.runs.every((run) => run.text.trim() === "")) continue;
+    const at = shown++ === 0 ? top : 1;
+    if (block.bullet) point(group, kit, richRuns(kit, block), ref, look.mark, paper.muted, at, { level: block.level });
+    else group.para(richRuns(kit, block), { ref, top: at });
+  }
+}
+
 /** Writes a section's name at the top of the column; each template does it its own way. */
 type Open = (module: OrderedModule, ref: BlockRef) => void;
 
@@ -430,7 +445,7 @@ function workSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap: num
       const build = (inner: Group) => {
         titled(inner, kit, entry.company, entry.role, kit.period(entry.start, entry.end, entry.current), own, look);
         if (entry.location.trim()) inner.para([kit.run(entry.location, { scale: 0.95, color: paper.muted })], { ref: own, top: 1 });
-        entry.description.filter((line) => line.trim()).forEach((line, at) => point(inner, kit, [kit.run(line)], own, look.mark, paper.muted, at === 0 ? 3 : 1));
+        points(inner, kit, entry.description, own, look, 3);
       };
       if (look.rail) railed(group, kit, flow, own, gapAbove, build);
       else build(group);
@@ -449,7 +464,7 @@ function educationSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap
       const build = (inner: Group) => {
         const study = [entry.degree, entry.field].filter((part) => part.trim()).join(", ");
         titled(inner, kit, entry.school, study, kit.period(entry.start, entry.end), own, { orgWeight: look.orgWeight, roleItalic: false }, { detailColor: paper.muted });
-        if (entry.notes.trim()) point(inner, kit, [kit.run(entry.notes)], own, look.mark, paper.muted, 3);
+        points(inner, kit, entry.notes, own, look, 3);
       };
       if (look.rail) railed(group, kit, flow, own, gapAbove, build);
       else build(group);
@@ -468,7 +483,7 @@ function projectSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap: 
       const build = (inner: Group) => {
         titled(inner, kit, entry.name, entry.role, kit.period(entry.start, entry.end), own, look);
         if (entry.link.trim()) inner.para([kit.run(entry.link.trim(), { scale: 0.95, color: kit.accent, link: kit.address(entry.link), underline: true })], { ref: own, top: 1 });
-        entry.description.filter((line) => line.trim()).forEach((line, at) => point(inner, kit, [kit.run(line)], own, look.mark, paper.muted, at === 0 ? 3 : 1));
+        points(inner, kit, entry.description, own, look, 3);
       };
       if (look.rail) railed(group, kit, flow, own, gapAbove, build);
       else build(group);

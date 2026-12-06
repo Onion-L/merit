@@ -3,6 +3,7 @@
 import { expect, test } from "nsh/test";
 import { installTranslations } from "../i18n";
 import { importBytes } from "./importer";
+import { bulletRich } from "../domain/rich";
 
 installTranslations();
 
@@ -25,7 +26,7 @@ test("a text file written in UTF-16, as Windows writes it, is read as its text f
     expect(resume.basics.name).toBe("王小明");
     expect(resume.basics.title).toBe("产品设计师");
     expect(resume.work[0].company).toBe("某公司");
-    expect(resume.work[0].description).toEqual(["做了三年产品"]);
+    expect(resume.work[0].description).toEqual(bulletRich(["做了三年产品"]));
   }
   // The same text as the app writes it.
   const utf8 = importBytes("resume.md", new TextEncoder().encode(text));

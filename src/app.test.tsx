@@ -4,7 +4,7 @@ import { expect, open, test } from "nsh/test";
 import type { App } from "nsh/test";
 import { toBackup } from "./domain/backup";
 import type { Resume } from "./domain/resume";
-import { legacyRich, plainRich, textOf } from "./domain/rich";
+import { bulletRich, emptyRich, legacyRich, plainRich, textOf } from "./domain/rich";
 import type { RichRun, RichText } from "./domain/rich";
 import { decodePng } from "./platform/png";
 import { createSampleResume } from "./domain/sample";
@@ -586,7 +586,7 @@ test("a file becomes a new resume, and a file that is not one says why", async (
   const imported = saved(app).find((resume) => resume.name === "王小明-简历");
   expect(imported?.basics.name).toBe("王小明");
   expect(imported?.work[0].company).toBe("某公司");
-  expect(imported?.work[0].description[0]).toBe("做了三年产品");
+  expect(imported?.work[0].description).toEqual(bulletRich(["做了三年产品"]));
   expect(imported?.skills[0].name).toBe("Figma");
 });
 
@@ -1188,4 +1188,61 @@ test("text of the summary is selected with the mouse and set in bold with the ke
   await app.setColorScheme("light");
   await app.wait(500);
   await app.screenshot(".nsh/screenshots/rich-field-dragged.png");
+});
+
+test("a record's points are written as a list: Return makes a point, a point goes a level in and out with the keys and the tools, Backspace takes one out of the list, and what is made of the words is a step of its own", async () => {
+  const app = await start();
+  await openSample(app);
+  await app.press("id:add-work");
+  const id = await settled(app, () => saved(app)[0].work.length === 3).then(() => saved(app)[0].work[2].id);
+  const field = `id:points-${id}-description`;
+  await app.waitUntil(() => app.shows(field), { timeout: 3000 });
+  // An empty record's points start in an item of a list: what is typed first is a point, and Return makes the next one.
+  await app.type(field, "First point.");
+  await app.keyboard.press("enter");
+  await app.type(field, "Second point.");
+  await app.keyboard.press("enter");
+  await app.type(field, "Third point.");
+  const typed = bulletRich(["First point.", "Second point.", "Third point."]);
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(typed));
+  expect(app.accessibility(`${field}-list`)?.selected).toBe(true);
+  const deep = [{ ...typed[0] }, { ...typed[1] }, { ...typed[2], level: 1 }];
+  // The point the caret is in goes a level deeper with its tool, and comes back with the other; the list's keys do the same.
+  await app.press(`${field}-indent`);
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(deep));
+  await app.press(`${field}-outdent`);
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(typed));
+  await app.keyboard.press("tab");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(deep));
+  // A headless run draws nothing: the picture of a point and of a deeper one is asked of a host that draws.
+  if (await draws(app)) {
+    await app.setColorScheme("light");
+    await app.wait(400);
+    await app.screenshot(".nsh/screenshots/rich-field-points.png");
+  }
+  await app.keyboard.press("shift+tab");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(typed));
+  // The list's tool takes the list off the point the caret is in, and puts it back.
+  await app.press(`${field}-list`);
+  const plain = [typed[0], typed[1], { runs: typed[2].runs }];
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(plain));
+  await app.press(`${field}-list`);
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(typed));
+  // Return makes a point, and Backspace at its start takes it out of the list: what is typed there is a line with no point.
+  await app.keyboard.press("enter");
+  await app.keyboard.press("backspace");
+  await app.type(field, "A line with no point.");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify([...typed, { runs: [{ text: "A line with no point." }] }]));
+  expect(app.accessibility(`${field}-list`)?.selected).toBe(false);
+  await app.keyboard.press("mod+z");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(typed));
+  // Bold over the last point with the key: the words are the same, and it is a step of its own to undo.
+  await app.keyboard.press("mod+a");
+  await app.keyboard.press("mod+b");
+  const bold = typed.map((block) => ({ ...block, runs: [{ text: block.runs[0].text, bold: true }] }));
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(bold));
+  await app.keyboard.press("mod+z");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(typed));
+  await app.keyboard.press("mod+z");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(plain));
 });

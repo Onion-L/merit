@@ -157,3 +157,22 @@ test("a rich text is read from what a file holds, and from what a file from befo
   expect(legacyRich("", [])).toEqual(emptyRich());
   expect(legacyRich("one\ntwo", [[0, 7]])).toEqual([{ runs: [{ text: "one", bold: true }] }, { runs: [{ text: "two", bold: true }] }]);
 });
+
+test("a text of points with nothing in it is one empty item of a list, so that what is typed first is a point", () => {
+  const item = { type: "listItem", content: [{ type: "paragraph", content: [] }] };
+  expect(docOf(emptyRich(), true)).toEqual({ type: "doc", content: [{ type: "bulletList", content: [item] }] });
+  // Read back it is the text with nothing in it that it was: the two agree that nothing changed.
+  expect(sameRich(richOfDoc(docOf(emptyRich(), true)), emptyRich())).toBe(true);
+  expect(docOf(emptyRich())).toEqual({ type: "doc", content: [{ type: "paragraph", content: [] }] });
+  // A text with words keeps its shape whether it is asked of points or not.
+  expect(docOf(bulletRich(["One"]), true)).toEqual(docOf(bulletRich(["One"])));
+  expect(docOf(plainRich("One"), true)).toEqual(docOf(plainRich("One")));
+  // Lines as bullets: a line that holds a break of its own is a bullet a part of it, and an empty line is a bullet with nothing in it yet.
+  expect(bulletRich(["One", "Two\nThree", ""])).toEqual([
+    { runs: [{ text: "One" }], bullet: true, level: 0 },
+    { runs: [{ text: "Two" }], bullet: true, level: 0 },
+    { runs: [{ text: "Three" }], bullet: true, level: 0 },
+    { runs: [], bullet: true, level: 0 },
+  ]);
+});
+

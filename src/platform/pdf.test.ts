@@ -291,3 +291,23 @@ function pngOf(width: number, height: number, rows: Uint8Array): Uint8Array {
   }
   return file;
 }
+
+test("what a record's points make of their words is written so in the PDF, with a link to open among them and a deeper point under its own", async () => {
+  const { file } = await fileOf("classic", (resume) => {
+    resume.work[0].description = [
+      { runs: [{ text: "Led " }, { text: "the team", bold: true, italic: true }, { text: " and wrote " }, { text: "about it", link: "https://example.com/point" }], bullet: true, level: 0 },
+      { runs: [{ text: "A deeper point", underline: true }], bullet: true, level: 1 },
+    ];
+  });
+  const { said } = writtenBy(file);
+  expect(said.get("Inter-Bold")).toContain("team");
+  // The link is an annotation of the page's, with the address it opens.
+  const objects = objectsOf(file);
+  const page = [...objects.values()].find((object) => /\/Type \/Page\b/.test(object.dict))!;
+  expect(page.dict).toContain("/URI (https://example.com/point)");
+  // A reader of PDFs gets the points back, each by itself.
+  const text = pdfToMarkdown(file);
+  expect(text).toContain("Led the team and wrote about it");
+  expect(text).toContain("A deeper point");
+});
+

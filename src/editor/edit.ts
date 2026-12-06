@@ -3,7 +3,7 @@
 // what names an edit — the field being typed in — decides which edits undo
 // together.
 import { emptyEntry, sectionOrderOf } from "../domain/resume";
-import type { Basics, Entry, ListModule, OrderedModule, Resume, ResumeStyle, TemplateId, Work } from "../domain/resume";
+import type { Basics, Entry, ListModule, OrderedModule, Resume, ResumeStyle, TemplateId } from "../domain/resume";
 import type { RichText } from "../domain/rich";
 import { redo, undo, updateResume } from "../store/library";
 
@@ -53,7 +53,7 @@ const edit = (resumeId: string) => {
     /** A step forward again. */
     redo: (): boolean => redo(resumeId),
     /** One field of one record. */
-    field: <M extends ListModule>(module: M, id: string, field: Field, value: string | string[] | boolean) =>
+    field: <M extends ListModule>(module: M, id: string, field: Field, value: string | boolean) =>
       change((resume) => ({ ...resume, [module]: ((resume[module] as unknown) as Entry<unknown>[]).map((entry) => (entry.id === id ? { ...entry, [field]: value } : entry)) }) as Resume, `${module}.${id}.${field}`),
     /** A new, empty record at the end of a section. */
     add: (module: ListModule): string => {
@@ -85,9 +85,12 @@ const edit = (resumeId: string) => {
         [next[at], next[to]] = [next[to], next[at]];
         return { ...resume, [module]: next } as Resume;
       }, undefined),
-    /** One point of a record's description: set, added, taken out, or moved. */
-    bullets: (module: "work" | "projects", id: string, description: string[]) =>
-      change((resume) => ({ ...resume, [module]: ((resume[module] as unknown) as Entry<Work>[]).map((entry) => (entry.id === id ? { ...entry, description } : entry)) }), `${module}.${id}.description`),
+    /**
+     * What is said of a record beyond its lines — a description, a note — as its field holds it now, a point at a time. `apart` says the
+     * words are the same and only what is made of them changed, or whether they are a point: a switch of its own in the history (D21).
+     */
+    points: (module: ListModule, id: string, field: Field, text: RichText, apart = false) =>
+      change((resume) => ({ ...resume, [module]: ((resume[module] as unknown) as Entry<Record<string, unknown>>[]).map((entry) => (entry.id === id ? { ...entry, [field]: text } : entry)) }) as Resume, apart ? undefined : `${module}.${id}.${field}`),
     /** A section moved before the one at `before`, or to the end when given none: the order the resume shows its sections from then on. */
     moveSection: (module: OrderedModule, before?: OrderedModule) =>
       change((resume) => {

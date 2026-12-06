@@ -4,7 +4,7 @@ import { DataError } from "../domain/backup";
 import { dateStyleOf, defaultStyle, emptyBasics, formatMonth, isEntryEmpty, isUrl, proficiencies, sectionOrderOf, showsSection, uid } from "../domain/resume";
 import type { ListModule, OrderedModule, Resume } from "../domain/resume";
 import { richEmpty, tidyRich } from "../domain/rich";
-import type { RichBlock } from "../domain/rich";
+import type { RichBlock, RichText } from "../domain/rich";
 import { sectionTitleIn, txIn } from "../i18n";
 import { blockAsMarkdown, markdownRuns } from "./inline";
 
@@ -63,7 +63,12 @@ export function toMarkdown(resume: Resume, language: "zh" | "en" = dateStyleOf(r
   if (basics.title.trim()) out.push("", clean(basics.title));
   const ways = [basics.email, basics.phone, basics.location, basics.website].map(clean).filter(Boolean);
   if (ways.length > 0) out.push("", ways.join(" · "));
-  const bullets = (points: string[]) => points.map((point) => `- ${clean(point)}`).filter((point) => point !== "- ");
+  /**
+   * A record's points as Markdown: a bullet a block, in the marks of its words, a deeper one two spaces in (the width of `- `). A
+   * block that is no point is a bullet too: on the way back in, a line of a record that is no bullet is read as its role, its place
+   * or its time where it can be, and a bullet is read as a point.
+   */
+  const bullets = (points: RichText) => points.filter((block) => block.runs.some((run) => run.text.trim() !== "")).map((block) => `${"  ".repeat(block.level ?? 0)}- ${blockAsMarkdown(block)}`);
   const filled = <M extends ListModule>(module: M): Resume[M] => resume[module].filter((entry) => !isEntryEmpty(module, entry)) as Resume[M];
   /** What each section writes of itself, under its own heading. */
   const sections: Record<OrderedModule, () => void> = {
@@ -89,7 +94,7 @@ export function toMarkdown(resume: Resume, language: "zh" | "en" = dateStyleOf(r
         out.push("", `### ${clean(school.school)}`);
         const line = [[clean(school.degree), clean(school.field)].filter(Boolean).join(", "), period(school.start, school.end, false, language)].filter(Boolean).join(" · ");
         if (line) out.push(line);
-        if (school.notes.trim()) out.push(`- ${clean(school.notes)}`);
+        out.push(...bullets(school.notes));
       }
     },
     projects: () => {
@@ -306,11 +311,11 @@ export function parseMarkdown(source: string): Partial<Resume> {
     if (module === "education") {
       // "School, Degree, Field": the school's name ends where what a degree is called begins; what a dash introduced is the degree.
       const line = schoolOf(split.primary);
-      Object.assign(record, { start: "", end: "", notes: "", ...line, degree: line.degree || split.secondary });
+      Object.assign(record, { start: "", end: "", points: [], ...line, degree: line.degree || split.secondary });
     } else {
       const [name, rest] = namedRole(heading);
-      if (module === "work") Object.assign(record, { company: name, role: rest, location: "", start: "", end: "", current: false, description: [] });
-      else Object.assign(record, { name, role: rest, link: "", start: "", end: "", description: [] });
+      if (module === "work") Object.assign(record, { company: name, role: rest, location: "", start: "", end: "", current: false, points: [] });
+      else Object.assign(record, { name, role: rest, link: "", start: "", end: "", points: [] });
     }
     lists[module as ListModule].push(record);
     return record;
@@ -417,7 +422,7 @@ export function parseMarkdown(source: string): Partial<Resume> {
     const named = !bullet && body.length <= 36 && !/[。．.;；!！?？]$/.test(body) && !isUrl(body) && !when && !dateIn(body);
     // A school takes its degree and its field; a job what the person was there and — once it has its time — where it was: "New York, NY", "上海", "Remote".
     const takes =
-      open !== null && (module === "education" ? !open.degree || !open.field : module === "work" && (!open.role || (timed && !open.location && (open.description as string[]).length === 0)));
+      open !== null && (module === "education" ? !open.degree || !open.field : module === "work" && (!open.role || (timed && !open.location && (open.points as unknown[]).length === 0)));
     if (named && (!open || (timed && !takes))) {
       start(body);
       continue;
@@ -478,18 +483,26 @@ export function parseMarkdown(source: string): Partial<Resume> {
       current.link = body;
       continue;
     }
-    if (module === "education") current.notes = [current.notes, body].filter(Boolean).join("\n");
-    else (current.description as string[]).push(body);
+    // A point: the line's words with their marks, as Markdown writes them. A bullet indented two spaces or more under the point before it is one
+    // level deeper. A line that is no bullet is a point too: a text written without marks set each line as a point, and still does.
+    const said = [...((current.points as RichBlock[] | undefined) ?? [])];
+    const depth = (/^\s*/.exec(raw)?.[0] ?? "").replace(/\t/g, "  ").length;
+    said.push({ runs: markdownRuns(bullet ? bullet[1] : line), bullet: true, level: bullet && said.at(-1)?.bullet && depth >= 2 ? 1 : 0 });
+    current.points = said;
   }
 
+  /** A list's records with what was said of each moved from `points` to its field, and tidied as a rich text is kept. */
+  const placed = (module: "work" | "education" | "projects") =>
+    lists[module].map(({ points, ...record }) => ({ ...record, [module === "education" ? "notes" : "description"]: tidyRich((points as RichText | undefined) ?? []) }));
   const written = /[\u3400-\u9fff]/.test(source) ? "zh" : "en";
   return {
     basics,
     summary: tidyRich(summary),
-    // Shaped by hand above; the importer reads it back through `coerceResume`, which checks every field.
-    work: lists.work as unknown as Resume["work"],
-    education: lists.education as unknown as Resume["education"],
-    projects: lists.projects as unknown as Resume["projects"],
+    // Shaped by hand above, with what a record says of itself under `points`; the importer reads it back through `coerceResume`, which
+    // moves it to the record's field and checks every field.
+    work: placed("work") as unknown as Resume["work"],
+    education: placed("education") as unknown as Resume["education"],
+    projects: placed("projects") as unknown as Resume["projects"],
     skills: lists.skills as unknown as Resume["skills"],
     certificates: lists.certificates as unknown as Resume["certificates"],
     languages: lists.languages as unknown as Resume["languages"],

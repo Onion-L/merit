@@ -1,9 +1,7 @@
 // The controls a resume's fields are written in: a line of text checked as
-// what it claims to be, a start and an end, and a list of points that is
-// typed like a list — Return adds a point, Backspace on an empty one takes it
-// away, and a point moves with Alt and the arrow keys.
-import { Button as BaseButton } from "nsh/base";
-import { Text, View, effect, signal } from "nsh";
+// what it claims to be, and a start and an end. A record's points are written
+// in `RichTextField`, as the summary is.
+import { Text, View, signal } from "nsh";
 import type { Accessor, InputRef, JSX } from "nsh";
 import { isEmail, isUrl } from "../domain/resume";
 import { tx } from "../i18n";
@@ -132,102 +130,3 @@ export function PeriodInput(props: {
     </View>
   );
 }
-
-/** A list of points, typed like one. */
-export function BulletsInput(props: {
-  points: string[];
-  onChange: (points: string[]) => void;
-  label: string;
-  onFocus?: () => void;
-  onBlur?: () => void;
-  /** The index of the point to bring the focus to when it changes; the caller bumps it to ask again. */
-  takeFocus?: Accessor<{ index: number; nonce: number } | null>;
-  testID: string;
-}) {
-  const fields: (InputRef | undefined)[] = [];
-  const focus = (index: number) => {
-    // A point's field is mounted after the list has changed.
-    setTimeout(() => fields[index]?.focus(), 0);
-  };
-  effect(() => {
-    const ask = props.takeFocus?.();
-    if (ask) focus(ask.index);
-  });
-  const set = (index: number, text: string) => props.onChange(props.points.map((point, at) => (at === index ? text : point)));
-  const add = (index: number) => {
-    props.onChange([...props.points.slice(0, index + 1), "", ...props.points.slice(index + 1)]);
-    focus(index + 1);
-  };
-  const take = (index: number) => {
-    props.onChange(props.points.filter((_, at) => at !== index));
-    if (index > 0) focus(index - 1);
-  };
-  const move = (index: number, direction: -1 | 1) => {
-    const to = index + direction;
-    if (to < 0 || to >= props.points.length) return;
-    const next = [...props.points];
-    [next[index], next[to]] = [next[to], next[index]];
-    props.onChange(next);
-    focus(to);
-  };
-  const onKey = (index: number, text: string) => (event: { key: string; modifiers: { alt: boolean; altGraph: boolean }; preventDefault?: () => void }) => {
-    if (event.key === "Backspace" && text === "") {
-      event.preventDefault?.();
-      take(index);
-    } else if ((event.key === "ArrowUp" || event.key === "ArrowDown") && event.modifiers.alt && !event.modifiers.altGraph) {
-      event.preventDefault?.();
-      move(index, event.key === "ArrowUp" ? -1 : 1);
-    }
-  };
-  return (
-    <Field label={props.label}>
-      <View class="flex-col gap-1" testID={props.testID}>
-        <Each of={props.points} key="index">
-          {(point, index) => (
-            <View class="flex-row items-center gap-1.5">
-              <View class="size-1 shrink-0 rounded-full bg-muted-foreground" />
-              <View class="min-w-0 flex-1">
-                <LineInput
-                  ref={(node) => (fields[index()] = node)}
-                  value={point()}
-                  onChange={(text) => set(index(), text)}
-                  placeholder={tx("field.bulletPlaceholder")}
-                  onFocus={props.onFocus}
-                  onBlur={props.onBlur}
-                  onSubmit={() => add(index())}
-                  onKeyDown={onKey(index(), point())}
-                  keepFocusOnReturn
-                  accessibilityLabel={`${props.label} ${index() + 1}`}
-                  testID={`${props.testID}-${index()}`}
-                />
-              </View>
-            </View>
-          )}
-        </Each>
-        <AddLine label={tx("field.addBullet")} onPress={() => add(props.points.length - 1)} testID={`${props.testID}-add`} />
-      </View>
-    </Field>
-  );
-}
-
-
-/** A quiet line that adds something: a point, a record. */
-export function AddLine(props: { label: string; onPress: () => void; testID?: string }) {
-  return (
-    <BaseButton class="-mx-1 flex-row items-center gap-1.5 self-start rounded-md px-1 py-1 text-[11px] text-muted-foreground transition duration-100 hover:bg-accent hover:text-foreground active:scale-95" onPress={props.onPress} accessibilityLabel={props.label} testID={props.testID}>
-      <AddMark />
-      <Text>{props.label}</Text>
-    </BaseButton>
-  );
-}
-
-/** The small plus of "add" lines. */
-function AddMark() {
-  return (
-    <View class="relative size-3">
-      <View class="absolute left-0 top-[5px] h-0.5 w-3 rounded-full bg-muted-foreground" />
-      <View class="absolute left-[5px] top-0 h-3 w-0.5 rounded-full bg-muted-foreground" />
-    </View>
-  );
-}
-

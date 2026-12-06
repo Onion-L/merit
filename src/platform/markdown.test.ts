@@ -1,7 +1,7 @@
 import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
 import type { OrderedModule, Resume } from "../domain/resume";
-import { legacyRich, plainRich } from "../domain/rich";
+import { bulletRich, emptyRich, legacyRich, plainRich } from "../domain/rich";
 import type { RichText } from "../domain/rich";
 import { coerceResume } from "../domain/backup";
 import { DataError } from "../domain/backup";
@@ -55,7 +55,7 @@ test("a resume written as plain lines, as a text PDF writes it, is read into its
   expect(back?.work.length).toBe(2);
   expect(back?.work[0].company).toBe("甲公司");
   expect(back?.work[0].role).toBe("工程师");
-  expect(back?.work[0].description).toEqual(["负责甲项目。"]);
+  expect(back?.work[0].description).toEqual(bulletRich(["负责甲项目。"]));
   expect(back?.work[1].company).toBe("乙公司");
   expect(back?.work[1].current).toBe(true);
 });
@@ -206,20 +206,20 @@ test("a record with only a start is read as written, and a year only said is not
   ]);
   // A school's name keeps its comma where what follows is not called as a degree is; a year said under it is only said.
   expect(read?.education.map((school) => [school.school, school.degree, school.field, school.start, school.end, school.notes])).toEqual([
-    ["江北大学", "硕士", "软件工程", "2017-09", "2019-06", ""],
-    ["南山学院", "学士", "信息管理", "2013-09", "2017-06", ""],
-    ["University of California, Berkeley", "", "", "", "", "Class of 2014"],
+    ["江北大学", "硕士", "软件工程", "2017-09", "2019-06", emptyRich()],
+    ["南山学院", "学士", "信息管理", "2013-09", "2017-06", emptyRich()],
+    ["University of California, Berkeley", "", "", "", "", bulletRich(["Class of 2014"])],
   ]);
   // A year said under a job that has its time is a point of it; the next job's line, in one date, is a job of its own.
   expect(read?.work.map((job) => [job.company, job.role, job.start, job.end, job.description])).toEqual([
-    ["Northwind Studio", "Product Engineer", "2023-03", "", ["Won an award · 2020"]],
-    ["Acme Inc.", "Senior Engineer", "2018", "", []],
+    ["Northwind Studio", "Product Engineer", "2023-03", "", bulletRich(["Won an award · 2020"])],
+    ["Acme Inc.", "Senior Engineer", "2018", "", emptyRich()],
   ]);
   // What the app writes for a project with one date reads back as it was.
   const resume = createSampleResume();
-  resume.projects.push({ id: "planboard", name: "Planboard", role: "Lead Developer", link: "example.com/planboard", start: "2023-01", end: "", description: ["Made the timetable."] });
+  resume.projects.push({ id: "planboard", name: "Planboard", role: "Lead Developer", link: "example.com/planboard", start: "2023-01", end: "", description: bulletRich(["Made the timetable."]) });
   expect(round(resume, "en").projects.map((project) => [project.name, project.role, project.link, project.start, project.end, project.description])).toEqual([
-    ["Planboard", "Lead Developer", "example.com/planboard", "2023-01", "", ["Made the timetable."]],
+    ["Planboard", "Lead Developer", "example.com/planboard", "2023-01", "", bulletRich(["Made the timetable."])],
   ]);
 });
 
@@ -265,9 +265,9 @@ https://example.com/notes
   expect(english.basics?.website).toBe("github.com/ada");
   expect(english.summary).toEqual(plainRich("First programmer."));
   expect(english.work?.[0]).toMatchObject({ company: "Babbage Lab", role: "Mathematician", location: "London", start: "1843-01", end: "", current: true });
-  expect(english.work?.[0].description).toEqual(["Wrote the first algorithm.", "Notes on the Analytical Engine."]);
-  expect(english.education?.[0]).toMatchObject({ school: "University of Somewhere", degree: "BA", field: "Mathematics", start: "1832", end: "1836", notes: "Honours" });
-  expect(english.projects?.[0]).toMatchObject({ name: "Notes", link: "https://example.com/notes", description: ["Translated the memoir."] });
+  expect(english.work?.[0].description).toEqual(bulletRich(["Wrote the first algorithm.", "Notes on the Analytical Engine."]));
+  expect(english.education?.[0]).toMatchObject({ school: "University of Somewhere", degree: "BA", field: "Mathematics", start: "1832", end: "1836", notes: bulletRich(["Honours"]) });
+  expect(english.projects?.[0]).toMatchObject({ name: "Notes", link: "https://example.com/notes", description: bulletRich(["Translated the memoir."]) });
   expect(english.skills?.map((skill) => [skill.name, skill.level])).toEqual([["Algorithms", "advanced"], ["Mathematics", ""]]);
   expect(english.certificates?.[0]).toMatchObject({ name: "Founder's Medal", issuer: "Royal Society", date: "1843-06" });
   expect(english.languages?.[0]).toMatchObject({ name: "English", proficiency: "native" });
@@ -313,9 +313,9 @@ https://example.com/notes
   expect(chinese.summary).toEqual(plainRich("五年后端经验。"));
   expect(chinese.work?.length).toBe(2);
   expect(chinese.work?.[0]).toMatchObject({ company: "某某公司", role: "高级后端工程师", location: "北京", start: "2021-03", end: "", current: true });
-  expect(chinese.work?.[0].description).toEqual(["负责订单系统重构", "带领 5 人团队"]);
+  expect(chinese.work?.[0].description).toEqual(bulletRich(["负责订单系统重构", "带领 5 人团队"]));
   expect(chinese.work?.[1]).toMatchObject({ company: "上一家公司", role: "后端工程师", location: "上海", start: "2019-07", end: "2021-02", current: false });
-  expect(chinese.education?.[0]).toMatchObject({ school: "某某大学", degree: "本科", field: "计算机科学", start: "2015-09", end: "2019-06", notes: "保研资格" });
+  expect(chinese.education?.[0]).toMatchObject({ school: "某某大学", degree: "本科", field: "计算机科学", start: "2015-09", end: "2019-06", notes: bulletRich(["保研资格"]) });
   expect(chinese.skills?.[0]).toMatchObject({ name: "Go", level: "精通" });
   expect(chinese.certificates?.[0]).toMatchObject({ name: "软件设计师", issuer: "工信部", date: "2020-11" });
   expect(chinese.languages?.[0]).toMatchObject({ name: "英语", proficiency: "fluent" });
@@ -352,7 +352,7 @@ test("headings are matched by what they mean, and nothing read means nothing to 
 
 test("what is empty is left out of the Markdown, as it is off the page", () => {
   const resume = createSampleResume();
-  resume.work.push({ id: "nothing", company: " ", role: "", location: "", start: "", end: "", current: false, description: ["", " "] });
+  resume.work.push({ id: "nothing", company: " ", role: "", location: "", start: "", end: "", current: false, description: bulletRich(["", " "]) });
   resume.skills.push({ id: "nothing", name: "", level: "" });
   resume.basics.name = "   ";
   const text = toMarkdown(resume);
@@ -376,7 +376,7 @@ test("the Markdown is written in the resume's own language, whichever the app sh
 test("the Markdown follows the resume's order, leaves out what is hidden, and names a section as its user does", () => {
   const sample = createSampleResume();
   const sectionOrder: OrderedModule[] = ["skills", "work", "summary", "education", "projects", "certificates", "languages"];
-  const resume: Resume = { ...sample, projects: [{ id: "orbit", name: "Orbit Tracker", role: "Lead", link: "", start: "2022-01", end: "2022-06", description: ["Built a tracker."] }], sectionOrder, hidden: ["languages"], sectionTitles: { work: "Building things" } };
+  const resume: Resume = { ...sample, projects: [{ id: "orbit", name: "Orbit Tracker", role: "Lead", link: "", start: "2022-01", end: "2022-06", description: bulletRich(["Built a tracker."]) }], sectionOrder, hidden: ["languages"], sectionTitles: { work: "Building things" } };
   const text = toMarkdown(resume, "en");
   expect(
     text
@@ -425,3 +425,35 @@ test("what the summary makes of its words is written in Markdown's marks, and re
   const headed = coerceResume(parseMarkdown(["## 个人简介", "### **重点**在这里", "- **第二条** with marks"].join("\n")));
   expect(headed?.summary).toEqual([{ runs: [{ text: "重点", bold: true }, { text: "在这里" }] }, { runs: [{ text: "第二条", bold: true }, { text: " with marks" }] }]);
 });
+
+test("a record's points keep their marks and their levels through Markdown, and a school's notes too; a bullet written two spaces in is read a level deep", () => {
+  const resume = createSampleResume();
+  resume.work[0].description = [
+    // As Markdown keeps it, a space at the edge of what is marked stays outside the marks, so it is its own run.
+    { runs: [{ text: "Led " }, { text: "the team", bold: true, italic: true }, { text: " " }, { text: "with care", underline: true }, { text: " and wrote " }, { text: "about it", link: "https://example.com/post" }], bullet: true, level: 0 },
+    { runs: [{ text: "A deeper point" }], bullet: true, level: 1 },
+  ];
+  resume.education[0].notes = bulletRich(["Honours", "Class of 2021"]);
+  const text = toMarkdown(resume, "en");
+  expect(text).toContain("- Led ***the team*** <u>with care</u> and wrote [about it](https://example.com/post)");
+  expect(text).toContain("\n  - A deeper point");
+  expect(text).toContain("- Honours\n- Class of 2021");
+  const back = round(resume, "en");
+  expect(withoutId(back.work[0])).toEqual(withoutId(resume.work[0]));
+  expect(withoutId(back.education[0])).toEqual(withoutId(resume.education[0]));
+  // From elsewhere: a bullet two spaces or more under a bullet is a level deeper, and a third level is the second; a line with no mark is a point.
+  const read = coerceResume(
+    parseMarkdown(["## Experience", "### Acme — Engineer · 2020 – 2022", "- First", "  - Deeper", "    - Deeper still", "A line with no mark at all, long enough to be only a point."].join("\n")),
+  );
+  expect(read?.work[0].description).toEqual([
+    { runs: [{ text: "First" }], bullet: true, level: 0 },
+    { runs: [{ text: "Deeper" }], bullet: true, level: 1 },
+    { runs: [{ text: "Deeper still" }], bullet: true, level: 1 },
+    { runs: [{ text: "A line with no mark at all, long enough to be only a point." }], bullet: true, level: 0 },
+  ]);
+  // A line of points that is not a bullet is written as one: on the way back in nothing else would be read as a point.
+  const loose = createSampleResume();
+  loose.work[0].description = [{ runs: [{ text: "Only a line." }] }];
+  expect(toMarkdown(loose, "en")).toContain("- Only a line.");
+});
+

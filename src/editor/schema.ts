@@ -5,8 +5,8 @@ import type { ListModule } from "../domain/resume";
 import type { IconName } from "../ui/icon";
 import type { MessageKey } from "../i18n/zh-CN";
 
-/** How a field is written: a line of text, an email address, a web address, a month (`2024-06`), a list of points, or one of a few levels. */
-export type FieldKind = "text" | "email" | "url" | "month" | "bullets" | "level";
+/** How a field is written: a line of text, an email address, a web address, a month (`2024-06`), a text of points (D21), or one of a few levels. */
+export type FieldKind = "text" | "email" | "url" | "month" | "rich" | "level";
 
 export interface FieldDef {
   key: string;
@@ -47,7 +47,7 @@ export const modules: readonly ModuleDef[] = [
       { key: "company", label: "field.company", kind: "text" },
       { key: "role", label: "field.role", kind: "text", optional: true },
       { key: "location", label: "field.workLocation", kind: "text", optional: true },
-      { key: "description", label: "field.description", kind: "bullets" },
+      { key: "description", label: "field.description", kind: "rich" },
     ],
   },
   {
@@ -59,7 +59,7 @@ export const modules: readonly ModuleDef[] = [
       { key: "school", label: "field.school", kind: "text" },
       { key: "degree", label: "field.degree", kind: "text", optional: true },
       { key: "field", label: "field.fieldOfStudy", kind: "text", optional: true },
-      { key: "notes", label: "field.notes", kind: "text", optional: true },
+      { key: "notes", label: "field.notes", kind: "rich", optional: true },
     ],
   },
   {
@@ -71,7 +71,7 @@ export const modules: readonly ModuleDef[] = [
       { key: "name", label: "field.projectName", kind: "text" },
       { key: "role", label: "field.projectRole", kind: "text", optional: true },
       { key: "link", label: "field.projectLink", kind: "url", optional: true },
-      { key: "description", label: "field.projectDescription", kind: "bullets" },
+      { key: "description", label: "field.projectDescription", kind: "rich" },
     ],
   },
   {
@@ -112,8 +112,8 @@ export const moduleDef = (module: ListModule): ModuleDef => modules.find((def) =
 
 /** A record reads top to bottom and ends with its points: its lines first, then its points. */
 export const fieldsOf = (def: ModuleDef) => ({
-  lines: def.fields.filter((field) => field.kind !== "bullets"),
-  points: def.fields.filter((field) => field.kind === "bullets"),
+  lines: def.fields.filter((field) => field.kind !== "rich"),
+  points: def.fields.filter((field) => field.kind === "rich"),
 });
 
 /** Which sections have a start and an end. */
