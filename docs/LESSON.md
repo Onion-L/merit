@@ -61,6 +61,10 @@ Search this file when something behaves strangely and the code looks right. Othe
 - L53 · On the macOS host, a drag ended at the start of a wrapped line selected a space more than the key set
 - L54 · On the macOS host, a burst of typing with Return in it put a Return before the last characters of a line
 - L55 · On the web host, a point a level deep stood where the first one did
+- L56 · A mark's tool was unlit over a range bold in part, and took the bold off
+- L57 · The bold was said to be wider than the word, and the selection was
+- L58 · An empty paragraph above the selection moved it to the end of the text after an undo
+- L59 · Two presses of a test were no double press on the web, and a real target refuses a touch and a held key
 
 ## When to add
 
@@ -358,6 +362,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Symptom**: called from a test of the app, a function of the app answered with its message keys, while the app on screen said the words.
 - **Cause**: the test and the app are bundled as two instances of a module. `installTranslations()`, run by the app's, installs into the app's `nsh/i18n`; the test's has none. The same holds for anything a module keeps: a signal read in the test is not the one the app set.
 - **Fix**: a test of the app asks the screen (`app.texts()`, `app.accessibility()`, `app.layout()`). What a function makes of its own is tested in its own file, which installs the translations, as `src/platform/markdown.test.ts` does.
+- **Again**, 2026-12-06: `platform.os`, read in a test file to tell the web target from the macOS one, said `"ios"` on both, with the app opened as `"macos"` — the runner's own, not the app's. A test tells one host from another by what the harness answers (`app.window("main").state()` throws on the web; `app.screenshot()` headless).
 - **Recognize it by**: a message key where a word was expected, in a test file that imports from `src/`.
 
 ### L36 · A picture asked for during a drag was taken after it
@@ -414,6 +419,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Symptom**: after `mod+a`, or `mod+left` and `shift+right`, the bold button stayed disabled on the web. A drag over words that were already selected left nothing selected.
 - **Cause**: the keys a test sends are events a browser does not act on: a `textarea` selects nothing for them. A pointer pressed on selected text drags that text, as it does for a user, and begins no new selection. `compose` runs headless and on macOS only.
 - **Fix**: what needs a selection is asked with a drag of the pointer, which every target makes; a selection made by keys is gone on with only where `mod+a` made one; a composition is asked only where `compose` answers; and the same words are not dragged over a second time.
+- **Again, on the macOS target** (2026-12-06, `nsh/base`'s `RichEditor`, the summary's field): after a triple press had the paragraph selected, a drag starting inside it began no selection — the paragraph stayed. Two presses one after the other at one point are a double press there, and three a triple. A test rests the pointer between its steps, and comes to a double press last.
 - **Recognize it by**: a test that passes on macOS and fails on the web at its first step that needs a selection; a second drag that starts where the first ended.
 
 ### L43 · The selected words were counted where they were not
@@ -519,3 +525,35 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Cause**: the web host gives a list no indent of its own, where the desktop's editor sets a list in a list in by itself. A node's classes are given by type name, so a list's left padding moves every level alike, the first too; and a class written as a selector (`[&_ul]:ml-4`) took the marks away and indented nothing.
 - **Fix**: on the web alone (`platform.os`) a list in a field of points is given twelve points of room on the left: the first level stands a step in from the field's edge, and each one under it a step in from the one before.
 - **Recognize it by**: a list indented on one target and not on another; a node class that works for every node of the type or for none.
+
+### L56 · A mark's tool was unlit over a range bold in part, and took the bold off
+
+- **Where**: `src/editor/RichTextField.tsx`, 2026-12-06, `activeOf` (D21); headless, the macOS target and the web target.
+- **Symptom**: with "Led **the** *team*" all selected, the tools for bold and for italic were unlit, and a press on the unlit bold tool took the bold off "the". The hint of each tool says what it does — set the mark, or take it off all where any was — so the light alone was wrong.
+- **Cause**: the light was read from `session.isActive`, which says a mark is active where *all* of the selection is in it; the key and the tool toggle by ProseMirror-commands' rule, which takes the mark off where *any* of the selection is in it and sets it on all where none is. It was taken for two rules at first, the toolbar's and the keys': they are one, and a probe on the target showed it.
+- **Fix**: over a range of text the light follows the rule of the press. It is lit where any of the range is in the mark (`runsBetween`, `src/domain/rich.ts`); with a caret it is as the editor reports it.
+- **Recognize it by**: a toggle whose state is read by one rule and switched by another. Ask of a toolbar lit or unlit what a press does to a selection that is half in the state.
+
+### L57 · The bold was said to be wider than the word, and the selection was
+
+- **Where**: a report with a picture, 2026-12-06: on the page “个project里的” was bold where `project` was meant (D21). Nothing was changed in the code; tests say what is true.
+- **Symptom**: on the page a bold run wider than the English word, its Chinese neighbours in it.
+- **Cause**: none was found in the app or in the engine. On the macOS target and the web target the pointer's hit is exact to the half of a character (a Chinese one is twelve points wide, and the English word there thirty-eight); the field's blue selection is what the key and the tools act on; the page draws the run as the résumé keeps it. A drag over a word that narrow takes a neighbour with it easily on a trackpad, and the page has no selection to compare with: the picture was the page's, and nothing in it said what had been selected. A second press over a selection that is bold in part takes the bold off all of it (L56).
+- **Fix**: `src/app.test.tsx` selects with the pointer in Chinese and English text — the character before the word, the word alone by a double press, from it to the line's two ends — and reads the range from the résumé; `src/layout/compose.test.ts` sets a word in bold between Chinese words on the page, for each template.
+- **Recognize it by**: marks said to "spread", with a picture of the page. The selection in the field is looked at first, before the key is pressed, and the characters are counted from what the résumé holds, never by eye: positions counted by hand in the probes gave four "off by one" findings, and each was the count.
+
+### L58 · An empty paragraph above the selection moved it to the end of the text after an undo
+
+- **Where**: `src/domain/rich.ts`, 2026-12-06, `offsetOfPos` and `selectionAfter` (D21); found by reading while L56 was fixed, and shown by a unit test run on the committed file.
+- **Symptom**: a Return at the start of the summary, a word selected and set in bold, ⌘Z: the selection stood at the end of the text, and what was typed next went there.
+- **Cause**: the place in the words was counted over the rich text, which keeps no empty paragraph, with the place's paragraph counted among all the document's: one line more for each empty paragraph above it. One document was walked twice, and the two walks disagreed about what a block is.
+- **Fix**: one walk, `placedOfDoc`, gives every textblock of a document its runs and the place its content begins, an empty paragraph too; the rich text, the places and `runsBetween` are read from it. An empty paragraph at either end of the document is no line, as a rich text keeps none; one in the middle is.
+- **Recognize it by**: two walks of one document that count the same thing; a place right in the first paragraph and wrong after a paragraph with nothing in it.
+
+### L59 · Two presses of a test were no double press on the web, and a real target refuses a touch and a held key
+
+- **Where**: `src/app.test.tsx`, 2026-12-06, the rich field's tests with the pointer (D21), `nsh test --target macos` and `--target web`.
+- **Symptom**: two drags at one point, one right after the other, selected the word between two Chinese characters on macOS and left a caret on the web: the tool pressed after them changed nothing. `app.touch` and `keyboard.down` are refused on a real target ("headless only for now"), and a probe of many steps ended at the test's thirty seconds.
+- **Cause**: the macOS agent counts the presses of one point as a double press; the web harness sends each as one press. Those steps run headless, on Linux and on Windows for now. `test(name, body)` has thirty seconds unless a third argument says more.
+- **Fix**: the double press is tried on every host that draws, and where it leaves a caret the test says so — and fails there unless the agent reads no window's state, as the web's does not. The pointer tests give their own time.
+- **Recognize it by**: a step that changes nothing on the web and works on macOS; an error naming a step as unsupported on a target; a host read from `platform` in a test file, which is `"ios"` on every target (L35).

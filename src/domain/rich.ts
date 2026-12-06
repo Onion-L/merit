@@ -201,97 +201,144 @@ const runsOf = (nodes: readonly RichNodeJSON[]): RichRun[] => {
   return runs;
 };
 
+/** How many positions a node takes up in its document: its text, a hard break's one, or its children's and the two that open and close it. */
+const sizeOf = (node: RichNodeJSON): number => (node.text !== undefined ? node.text.length : node.type === "hardBreak" ? 1 : 2 + (node.content ?? []).reduce((sum, child) => sum + sizeOf(child), 0));
+
+/**
+ * A block of a document as the document holds it, at its place: where its
+ * content begins, as ProseMirror counts positions (a node's content begins
+ * one past where the node begins, and the document's at 0, L51), its runs,
+ * and its place in a list.
+ */
+interface Placed {
+  from: number;
+  runs: RichRun[];
+  bullet: boolean;
+  level: number;
+}
+
+const words = (node: RichNodeJSON): boolean => node.text !== undefined || node.type === "hardBreak";
+/** A textblock, whatever it is called: a paragraph, a heading, or a block whose children are words. */
+const textblock = (node: RichNodeJSON): boolean => node.type === "paragraph" || node.type === "heading" || (node.content ?? []).some(words);
+const lengthOf = (runs: readonly RichRun[]): number => runs.reduce((n, run) => n + run.text.length, 0);
+
+/**
+ * The document's blocks, each paragraph a block, in a list where the
+ * document has it, a list in an item being one deeper; what is not a
+ * paragraph, a list or an item is read for what it holds. As the document
+ * holds them: an empty paragraph, which a rich text does not keep, is a
+ * block here, so that every place in the document is in one of them.
+ */
+const placedOfDoc = (doc: RichNodeJSON): Placed[] => {
+  const found: Placed[] = [];
+  /** A node whose content begins at `at`: a block of its own, a list, or a container of blocks. */
+  const one = (node: RichNodeJSON, at: number, bullet: boolean, level: number): void => {
+    if (words(node)) {
+      // Words straight in a container: kept as a paragraph of their own.
+      found.push({ from: at, runs: runsOf([node]), bullet, level });
+    } else if (textblock(node)) {
+      // A block whose children are words, whatever it is called, were it empty.
+      found.push({ from: at + 1, runs: runsOf(node.content ?? []), bullet, level });
+    } else if (node.type === "bulletList") {
+      list(node, at + 1, level);
+    } else {
+      // Any other container: each block in it is a block.
+      each(node, at + 1, bullet, level);
+    }
+  };
+  /** The children of a node whose content begins at `at`. */
+  const each = (node: RichNodeJSON, at: number, bullet: boolean, level: number): void => {
+    let inner = at;
+    for (const child of node.content ?? []) {
+      one(child, inner, bullet, level);
+      inner += sizeOf(child);
+    }
+  };
+  /** A list whose content begins at `at`: what each item holds is in the list; a list in an item is one deeper, and no deeper than `DEPTH`. */
+  const list = (node: RichNodeJSON, at: number, level: number): void => {
+    let item = at;
+    for (const entry of node.content ?? []) {
+      let inner = item + 1;
+      for (const child of entry.content ?? []) {
+        if (child.type === "bulletList") list(child, inner + 1, Math.min(level + 1, DEPTH - 1));
+        else one(child, inner, true, level);
+        inner += sizeOf(child);
+      }
+      item += sizeOf(entry);
+    }
+  };
+  // The document's content begins at 0.
+  each(doc, 0, false, 0);
+  return found;
+};
+
 /**
  * The editor's document as a rich text. Each paragraph is a block, in a list
  * where the document has it, a list in an item being one deeper. What is not
  * a paragraph, a list or an item is read for what it holds.
  */
 export function richOfDoc(doc: RichNodeJSON): RichText {
-  const rich: RichText = [];
-  const read = (node: RichNodeJSON, bullet: boolean, level: number): void => {
-    if (node.type === "bulletList") {
-      for (const item of node.content ?? []) {
-        for (const child of item.content ?? []) read(child, true, child.type === "bulletList" ? Math.min(level + 1, DEPTH - 1) : level);
-      }
-    } else if (node.type === "listItem") {
-      for (const child of node.content ?? []) read(child, bullet, level);
-    } else if (node.text !== undefined || node.type === "hardBreak") {
-      // Words straight in a container: kept as a paragraph of their own.
-      rich.push({ runs: runsOf([node]), ...(bullet ? { bullet: true, level } : {}) });
-    } else if (node.type === "paragraph" || node.type === "heading" || (node.content ?? []).some((child) => child.text !== undefined || child.type === "hardBreak")) {
-      // A block whose children are words, whatever it is called, were it empty.
-      rich.push({ runs: runsOf(node.content ?? []), ...(bullet ? { bullet: true, level } : {}) });
-    } else {
-      // Any other container: each block in it is a block.
-      for (const child of node.content ?? []) read(child, bullet, level);
-    }
-  };
-  for (const node of doc.content ?? []) read(node, false, 0);
-  return tidyRich(rich);
+  return tidyRich(placedOfDoc(doc).map(({ runs, bullet, level }) => ({ runs, ...(bullet ? { bullet: true, level } : {}) })));
 }
 
-/** How many positions a node takes up in its document: its text, a hard break's one, or its children's and the two that open and close it. */
-const sizeOf = (node: RichNodeJSON): number => (node.text !== undefined ? node.text.length : node.type === "hardBreak" ? 1 : 2 + (node.content ?? []).reduce((sum, child) => sum + sizeOf(child), 0));
+/**
+ * The document's blocks with the empty paragraphs at its two ends left out,
+ * and their words, a block a line. A rich text does not keep those, so they
+ * are not in the words it becomes: a place in one is the start or the end of
+ * the words. The empty bullet a deeper bullet stands in is kept, so it stays.
+ */
+const linesOf = (doc: RichNodeJSON): { placed: Placed[]; words: string } => {
+  const all = placedOfDoc(doc);
+  // What a rich text keeps of an empty block: the one an empty text is, which is every block here, and an empty bullet a deeper bullet stands in.
+  const kept = (at: number): boolean => lengthOf(all[at].runs) > 0 || (all[at].bullet && all[at + 1]?.bullet === true && (all[at + 1].level ?? 0) > 0);
+  let first = 0;
+  let last = all.length;
+  while (first < all.length - 1 && !kept(first)) first++;
+  while (last > first + 1 && !kept(last - 1)) last--;
+  const placed = all.slice(first, last);
+  return { placed, words: placed.map((block) => block.runs.map((run) => run.text).join("")).join("\n") };
+};
 
 /**
- * Where each paragraph of a document begins and how long its text is, in the
- * document's positions, as ProseMirror counts them: a node's content begins
- * one past where the node begins, and the document's at 0 (L51).
+ * Where a place in a document stands in the words of it: a block a line,
+ * an empty paragraph in the middle of it an empty line. The place is in the
+ * document's positions.
  */
-const paragraphsOf = (doc: RichNodeJSON): { from: number; length: number }[] => {
-  const found: { from: number; length: number }[] = [];
-  /** `at` is where the node's content begins. */
-  const walk = (node: RichNodeJSON, at: number): void => {
-    let inner = at;
-    for (const child of node.content ?? []) {
-      if (child.type === "paragraph") {
-        found.push({ from: inner + 1, length: sizeOf(child) - 2 });
-        inner += sizeOf(child);
-      } else {
-        // Another container begins where this one's next child does, and its content one past that.
-        walk(child, inner + 1);
-        inner += sizeOf(child);
-      }
+const offsetIn = (placed: readonly Placed[], pos: number): { block: number; offset: number; flat: number } => {
+  let flat = 0;
+  for (const [block, span] of placed.entries()) {
+    const length = lengthOf(span.runs);
+    if (pos <= span.from + length) {
+      const offset = Math.min(Math.max(0, pos - span.from), length);
+      return { block, offset, flat: flat + offset };
     }
-  };
-  // The document's content begins at 0.
-  walk(doc, 0);
-  return found;
+    flat += length + 1;
+  }
+  const offset = placed.at(-1) ? lengthOf(placed.at(-1)!.runs) : 0;
+  return { block: Math.max(0, placed.length - 1), offset, flat: Math.max(0, flat - 1) };
 };
+
+/** A place in a document as a place in its words: a block a line, and a line for each empty paragraph between them. */
+export function offsetOfPos(doc: RichNodeJSON, pos: number): { block: number; offset: number; flat: number } {
+  return offsetIn(linesOf(doc).placed, pos);
+}
+
+/** A place in the words of a rich text as a place in the document made of it. */
+export function posOfOffset(rich: RichText, flat: number): number {
+  const found = placedOfDoc(docOf(rich));
+  let at = 0;
+  for (const span of found) {
+    const length = lengthOf(span.runs);
+    if (flat <= at + length) return span.from + (flat - at);
+    at += length + 1;
+  }
+  return found.at(-1) ? found.at(-1)!.from + lengthOf(found.at(-1)!.runs) : 1;
+}
 
 /** Whether `at` falls between the two halves of one character. */
 const splits = (text: string, at: number): boolean => at > 0 && at < text.length && high(text.charCodeAt(at - 1)) && low(text.charCodeAt(at));
 const high = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
 const low = (unit: number): boolean => unit >= 0xdc00 && unit <= 0xdfff;
-
-/** A place in a rich text as a place in its words: a block a line. */
-const flatOf = (rich: RichText, block: number, offset: number): number => rich.slice(0, block).reduce((sum, one) => sum + one.runs.reduce((n, run) => n + run.text.length, 0) + 1, 0) + offset;
-
-/**
- * Where a place in a document stands in the words of it: a block a line. The
- * place is in the document's positions; the answer counts the characters of
- * its blocks and a line break for each block's end.
- */
-export function offsetOfPos(doc: RichNodeJSON, pos: number): { block: number; offset: number; flat: number } {
-  const rich = richOfDoc(doc);
-  const found = paragraphsOf(doc);
-  for (const [block, span] of found.entries()) {
-    if (pos <= span.from + span.length) return { block, offset: Math.max(0, pos - span.from), flat: flatOf(rich, block, Math.max(0, pos - span.from)) };
-  }
-  const block = found.length - 1;
-  return { block, offset: found.at(-1)?.length ?? 0, flat: flatOf(rich, block, found.at(-1)?.length ?? 0) };
-}
-
-/** A place in the words of a rich text as a place in the document made of it. */
-export function posOfOffset(rich: RichText, flat: number): number {
-  const found = paragraphsOf(docOf(rich));
-  let at = 0;
-  for (const span of found) {
-    if (flat <= at + span.length) return span.from + (flat - at);
-    at += span.length + 1;
-  }
-  return found.at(-1) ? found.at(-1)!.from + found.at(-1)!.length : 1;
-}
 
 /**
  * Where a place in a text stands once the text has changed: where it was
@@ -320,12 +367,33 @@ export function placeAfter(before: string, after: string, at: number): number {
  * editor could follow, so the place is found from the words (D21).
  */
 export function selectionAfter(before: RichNodeJSON, after: RichText, from: number, to: number): { from: number; to: number } {
-  const was = richOfDoc(before);
-  const words = textOf(was);
+  // As the document holds it, an empty paragraph in the middle of it an empty line: the line is where a caret in it stands.
+  const { placed, words } = linesOf(before);
   const now = textOf(tidyRich(after));
-  const start = offsetOfPos(before, from);
-  const end = offsetOfPos(before, to);
+  const start = offsetIn(placed, from);
+  const end = offsetIn(placed, to);
   return { from: posOfOffset(after, placeAfter(words, now, start.flat)), to: posOfOffset(after, placeAfter(words, now, end.flat)) };
+}
+
+/**
+ * The runs of a document's text between two places, in the document's
+ * positions, an empty paragraph between them left out. A run is given as it
+ * is in the document, cut to what lies between the two places; a hard break
+ * is a line break in it and one position, as a character is.
+ */
+export function runsBetween(doc: RichNodeJSON, from: number, to: number): RichRun[] {
+  const found: RichRun[] = [];
+  for (const { from: start, runs } of placedOfDoc(doc)) {
+    let at = start;
+    for (const run of runs) {
+      const end = at + run.text.length;
+      const lead = Math.max(0, from - at);
+      const tail = Math.max(0, end - to);
+      if (end > from && at < to && run.text.length > lead + tail) found.push({ ...run, text: run.text.slice(lead, run.text.length - tail) });
+      at = end;
+    }
+  }
+  return found;
 }
 
 /** A run of a text set in bold, as a file from before the summary was a rich text writes it: from `start` to `end` in the characters of its string. */

@@ -2,7 +2,7 @@
 // from the other, and a place in one found in the other.
 import { expect, test } from "nsh/test";
 import type { RichNodeJSON } from "nsh/base";
-import { bulletRich, docOf, emptyRich, legacyRich, offsetOfPos, placeAfter, plainRich, posOfOffset, richEmpty, richOfDoc, richOfJson, safeLink, sameRich, selectionAfter, textOf, tidyRich } from "./rich";
+import { bulletRich, docOf, emptyRich, legacyRich, offsetOfPos, placeAfter, plainRich, posOfOffset, richEmpty, richOfDoc, richOfJson, runsBetween, safeLink, sameRich, selectionAfter, textOf, tidyRich } from "./rich";
 import type { RichText } from "./rich";
 
 test("a rich text is kept tidy: runs made the same way are one, nothing empty stays, and a bullet goes only one deep", () => {
@@ -96,6 +96,55 @@ test("a place in a document is a place in its words, and back: a block a line, a
   }
   // Past the end is the end.
   expect(posOfOffset(mixed, 999)).toBe(36);
+});
+
+const para = (...texts: RichNodeJSON[]): RichNodeJSON => ({ type: "paragraph", content: texts });
+
+/** A document as the editor holds it after a Return at the start of "ab" and one between "ab" and "cd". The empty paragraphs are the editor's: a rich text keeps none of them. */
+const gapped: RichNodeJSON = { type: "doc", content: [para(), para({ type: "text", text: "ab" }), para(), para({ type: "text", text: "cd" }), para()] };
+
+test("an empty paragraph is a place in the editor's document, though a rich text keeps none of it", () => {
+  expect(richOfDoc(gapped)).toEqual([{ runs: [{ text: "ab" }] }, { runs: [{ text: "cd" }] }]);
+  // As ProseMirror counts (L51): the first paragraph's place at 1, "ab" at 3, the empty paragraph's at 7, "cd" at 9, the last place at 13. A caret in an empty
+  // paragraph at the start of the document is the start of the words, and one at its end is their end.
+  expect(offsetOfPos(gapped, 1)).toEqual({ block: 0, offset: 0, flat: 0 });
+  expect(offsetOfPos(gapped, 4)).toEqual({ block: 0, offset: 1, flat: 1 });
+  // One between two paragraphs is a line between them: the caret in it stands between the two breaks.
+  expect(offsetOfPos(gapped, 7)).toEqual({ block: 1, offset: 0, flat: 3 });
+  expect(offsetOfPos(gapped, 10)).toEqual({ block: 2, offset: 1, flat: 5 });
+  expect(offsetOfPos(gapped, 13)).toEqual({ block: 2, offset: 2, flat: 6 });
+});
+
+test("the selection of a document with empty paragraphs is placed by its words once they have changed, as an undo changes them", () => {
+  const after = richOfDoc(gapped);
+  // The words the same and the empty paragraphs gone: each place stands by the words it stood by. It was moved on before, by a line for each empty paragraph above it (L58).
+  expect(selectionAfter(gapped, after, 4, 4)).toEqual({ from: 2, to: 2 });
+  expect(selectionAfter(gapped, after, 10, 10)).toEqual({ from: 6, to: 6 });
+  expect(selectionAfter(gapped, after, 9, 11)).toEqual({ from: 5, to: 7 });
+  // A caret in an empty paragraph stands, once the paragraph is gone, where the words after it begin; in the last one, where the words end.
+  expect(selectionAfter(gapped, after, 7, 7)).toEqual({ from: 5, to: 5 });
+  expect(selectionAfter(gapped, after, 1, 1)).toEqual({ from: 1, to: 1 });
+  expect(selectionAfter(gapped, after, 13, 13)).toEqual({ from: 7, to: 7 });
+});
+
+test("what the text between two places of a document is made of: each run as the document holds it, cut to the place on either side", () => {
+  const doc = docOf(mixed);
+  // Over "ab" of the second paragraph, and over "b" alone.
+  expect(runsBetween(doc, 6, 8)).toEqual(mixed[1].runs);
+  expect(runsBetween(doc, 7, 8)).toEqual([{ text: "b", italic: true, underline: true }]);
+  // From "One" to "c" of the list: the paragraphs and the list between them are no text.
+  expect(runsBetween(doc, 4, 13)).toEqual([{ text: "a", bold: true, link: "https://example.com" }, { text: "b", italic: true, underline: true }, { text: "c" }]);
+  // Cut inside a run: a hard break is one character of it, as it is one position of the document.
+  expect(runsBetween(doc, 19, 21)).toEqual([{ text: " e" }]);
+  expect(runsBetween(doc, 18, 19)).toEqual([{ text: "\n" }]);
+  expect(runsBetween(doc, 20, 28)).toEqual([{ text: "e" }, { text: "f" }]);
+  // Nothing between the two places.
+  expect(runsBetween(doc, 4, 6)).toEqual([]);
+  expect(runsBetween(doc, 2, 2)).toEqual([]);
+  expect(runsBetween(gapped, 1, 3)).toEqual([]);
+  // The whole document, whatever is asked past its ends.
+  expect(runsBetween(doc, 0, 999).map((run) => run.text)).toEqual(["One", "a", "b", "c", "d\n e", "f", "Last"]);
+  expect(runsBetween(gapped, 0, 999)).toEqual([{ text: "ab" }, { text: "cd" }]);
 });
 
 test("a place in a text stands where it should once the text has changed", () => {

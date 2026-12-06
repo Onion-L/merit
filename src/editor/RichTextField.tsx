@@ -6,10 +6,10 @@
 // taken, and the editor's document follows them, its selection going with the
 // words.
 import { Bold, Italic, RichEditor, StarterKit, Underline, chain, clearNodes, createRichEditor, extendMarkRange, liftListItem, setLink, setTextSelection, sinkListItem, toggleList, toggleMark, unsetAllMarks, unsetLink } from "nsh/base";
-import type { RichCommand, RichEditorSession } from "nsh/base";
+import type { RichCommand, RichEditorSession, RichSelectionJSON } from "nsh/base";
 import { Text, View, effect, keymap, platform, signal } from "nsh";
 import type { Accessor } from "nsh";
-import { docOf, posOfOffset, richOfDoc, safeLink, sameRich, selectionAfter, textOf, tidyRich } from "../domain/rich";
+import { docOf, posOfOffset, richOfDoc, runsBetween, safeLink, sameRich, selectionAfter, textOf, tidyRich } from "../domain/rich";
 import type { RichText } from "../domain/rich";
 import { tx } from "../i18n";
 import { Button, Dialog, IconButton, TextField } from "../ui";
@@ -92,16 +92,24 @@ interface Active {
   clear: boolean;
 }
 
-/** What the toolbar shows of the selection now. */
+/**
+ * What the toolbar shows of the selection now. Over a range of text, a mark is shown as made where any of the range is in it: the key
+ * and the tool then take it off the range, all of it, and set it where none is, which is what a tool shown as made comes to. The editor
+ * would say it is active where all of the range is in it, so that a tool unlit took the mark off (L56). A caret keeps the editor's word.
+ * The attributes of a link are those of the first the selection meets.
+ */
 const activeOf = (session: RichEditorSession, points = false): Active => {
-  // The editor says a mark is active where the selection is in it all, not where it is in it in part; the attributes it gives are those of the first it meets.
+  // The document is read once: it is made as JSON each time it is read.
+  const range = rangeOf(session.selection);
+  const inRange = range ? runsBetween(session.doc, range[0], range[1]) : null;
+  const made = (name: "bold" | "italic" | "underline"): boolean => (inRange ? inRange.some((run) => run[name] === true) : session.isActive(name));
   const inLink = session.isActive("link");
   const href = (session.getAttributes("link") as { href?: unknown } | null)?.href;
   const met = typeof href === "string" ? href : null;
   return {
-    bold: session.isActive("bold"),
-    italic: session.isActive("italic"),
-    underline: session.isActive("underline"),
+    bold: made("bold"),
+    italic: made("italic"),
+    underline: made("underline"),
     link: inLink ? met : null,
     met,
     list: points && session.isActive("bulletList"),
@@ -109,6 +117,13 @@ const activeOf = (session: RichEditorSession, points = false): Active => {
     outdent: points && session.can(liftListItem("listItem")),
     clear: session.can(chain([unsetAllMarks(), clearNodes()])),
   };
+};
+
+/** A selection's two places where it is a range of text, the lower first: the whole document for one of all the text. `null` where it is a caret, or a node's. */
+const rangeOf = (selection: RichSelectionJSON): [number, number] | null => {
+  if (selection.type === "all") return [0, Number.MAX_SAFE_INTEGER];
+  if (selection.type !== "text" || selection.anchor === undefined || selection.head === undefined || selection.anchor === selection.head) return null;
+  return [Math.min(selection.anchor, selection.head), Math.max(selection.anchor, selection.head)];
 };
 
 /** What asking for a link comes to: its address, taking it off, or nothing. */

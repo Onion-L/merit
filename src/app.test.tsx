@@ -810,6 +810,34 @@ const line = (text: string, from = 0, to = text.length, marks: Partial<RichRun> 
   { runs: [{ text: text.slice(0, from) }, { text: text.slice(from, to), ...marks }, { text: text.slice(to) }].filter((run) => run.text !== "") },
 ];
 
+/** A piece of a paragraph and what is made of it. */
+type Pieces = (readonly [string, Partial<RichRun>])[];
+
+/** What is made of a run as a rich text keeps it, in the order it keeps it: `comesTo` compares the two written out. */
+const kept = (marks: Partial<RichRun>): Partial<RichRun> => ({ ...(marks.bold ? { bold: true } : {}), ...(marks.italic ? { italic: true } : {}), ...(marks.underline ? { underline: true } : {}), ...(marks.link ? { link: marks.link } : {}) });
+
+/** One paragraph of `text` where each piece is made as said, and the words between them as they were. The pieces stand in the text in the order given. */
+const made = (text: string, pieces: Pieces): RichText => {
+  const runs: RichRun[] = [];
+  let cursor = 0;
+  for (const [piece, marks] of pieces) {
+    const at = text.indexOf(piece, cursor);
+    if (at < 0) throw new Error(`"${piece}" is not in the text after ${cursor}`);
+    if (at > cursor) runs.push({ text: text.slice(cursor, at) });
+    runs.push({ text: piece, ...kept(marks) });
+    cursor = at + piece.length;
+  }
+  if (cursor < text.length) runs.push({ text: text.slice(cursor) });
+  return [{ runs }];
+};
+
+/**
+ * The summary in Chinese with English words in it. As the field lays it out, a line holds nineteen Chinese characters, so the third line begins with the nine
+ * characters before `个`: the middle of the field, where a drag starts, is in the right half of that character, and its height's middle is on that line. The
+ * word after `session` is English: where that line ends does not depend on how wide the host's font makes the English (L57).
+ */
+const MIXED = "负责后端服务的架构设计与技术选型，并推" + "动了支付系统的重构，把交易延迟降低三成" + "当时我在其中负责一个project里的session documentation，并把接口文档补齐";
+
 /** Waits for the device to hold the summary as `rich`, and says what it holds where it never does. */
 async function comesTo(app: App, rich: RichText): Promise<void> {
   await app.waitUntil(() => holds(app, rich), { timeout: 6000 }).catch(() => {
@@ -832,6 +860,15 @@ async function draws(app: App): Promise<boolean> {
     () => false,
   );
 }
+
+/** Whether the host's agent reads a window's state: the macOS one does, the web one does not yet. */
+const readsWindowState = (app: App): boolean => {
+  try {
+    return app.window("main").state() !== null;
+  } catch {
+    return false;
+  }
+};
 
 test("what is typed in the summary is the summary, character for character, and a paste brings its marks in and leaves what the field cannot make", async () => {
   const app = await start();
@@ -1189,6 +1226,146 @@ test("text of the summary is selected with the mouse and set in bold with the ke
   await app.wait(500);
   await app.screenshot(".nsh/screenshots/rich-field-dragged.png");
 });
+
+test("over a range of the text made in a mark in part, the tool for the mark is lit, as a press on it takes the mark off the whole range, and the key comes to the same", async () => {
+  const app = await start();
+  await openSample(app);
+  await app.clear("id:input-summary");
+  await app.paste("id:input-summary", { text: "Led the team", html: "<p>Led <b>the</b> <i>team</i></p>" });
+  await comesTo(app, [{ runs: [{ text: "Led " }, { text: "the", bold: true }, { text: " " }, { text: "team", italic: true }] }]);
+  const field = "id:input-summary";
+  const lit = (tool: string) => app.accessibility(`${field}-${tool}`)?.selected;
+  // All of it, and a mark of none of it: over a range, the tool sets it on all of the range. Where the key made no range, the tool changes nothing, and the rest
+  // cannot be asked of that host.
+  await app.keyboard.press("mod+a");
+  await app.press(`${field}-underline`);
+  const under = [{ runs: [{ text: "Led ", underline: true }, { text: "the", bold: true, underline: true }, { text: " ", underline: true }, { text: "team", italic: true, underline: true }] }];
+  if (!(await becomes(app, under))) {
+    app.dispose();
+    return;
+  }
+  // The range is in bold in part and in italic in part: each tool is lit, where the editor would say of the range that it is in neither. A tool shown as made
+  // takes the mark off: it was unlit, and took it off all the same (L56). What is made the same way is one run again.
+  expect([lit("bold"), lit("italic"), lit("underline")]).toEqual([true, true, true]);
+  await app.press(`${field}-bold`);
+  const noBold = [{ runs: [{ text: "Led the ", underline: true }, { text: "team", italic: true, underline: true }] }];
+  await comesTo(app, noBold);
+  expect([lit("bold"), lit("italic"), lit("underline")]).toEqual([false, true, true]);
+  await app.press(`${field}-italic`);
+  await comesTo(app, line("Led the team", 0, 12, { underline: true }));
+  expect([lit("bold"), lit("italic")]).toEqual([false, false]);
+  // While the field has the focus again, undo gives the marks back over the range, and the tools say what is made of it.
+  await app.keyboard.press("mod+z");
+  await comesTo(app, noBold);
+  expect(lit("italic")).toBe(true);
+  await app.keyboard.press("mod+z");
+  await comesTo(app, under);
+  expect(lit("bold")).toBe(true);
+  // Over the range, the key comes to what the tool does: the mark is taken off all of it where any of it was in it, and set on all of it where none was — on
+  // "team" too, which was never in bold.
+  await app.keyboard.press("mod+b");
+  await comesTo(app, noBold);
+  await app.keyboard.press("mod+b");
+  await comesTo(app, [{ runs: [{ text: "Led the ", bold: true, underline: true }, { text: "team", bold: true, italic: true, underline: true }] }]);
+  expect(lit("bold")).toBe(true);
+});
+
+test("in Chinese and English text, a selection made with the pointer is what the pointer swept, and a tool makes exactly that: the character before an English word, the word alone by a double press, and from it to the line's two ends", async () => {
+  const app = await start();
+  await openSample(app);
+  await app.clear("id:input-summary");
+  await app.paste("id:input-summary", { text: MIXED });
+  await comesTo(app, plainRich(MIXED));
+  // A headless run draws nothing and drags nothing.
+  if (!(await draws(app))) {
+    app.dispose();
+    return;
+  }
+  const field = "id:input-summary";
+  const word = MIXED.indexOf("project");
+  const before = word - 1;
+  expect(MIXED.slice(before - 1, word + 16)).toBe("一个project里的session");
+  // The pointer rests between two of its steps: two presses at one point in quick succession are a double press.
+  const rest = () => app.wait(1300);
+  // Thirteen points to the left of the middle is the right half of the character before it, a character being twelve points wide: the drag ends at the
+  // character's start, and what it swept is that character alone — not the English word after it, and not the character before it (L57).
+  await app.drag(field, { x: -13, y: 0 });
+  await app.wait(200);
+  await app.press(`${field}-bold`);
+  await comesTo(app, made(MIXED, [["个", { bold: true }]]));
+  // Over one character in bold and one not in it, the tool for bold is lit: a press takes the bold off both (L56). Italic is asked of the same range.
+  await rest();
+  await app.drag(field, { x: -25, y: 0 });
+  await app.wait(200);
+  expect(app.accessibility(`${field}-bold`)?.selected).toBe(true);
+  await app.press(`${field}-italic`);
+  await comesTo(app, made(MIXED, [["一", { italic: true }], ["个", { italic: true, bold: true }]]));
+  await app.press(`${field}-bold`);
+  await comesTo(app, made(MIXED, [["一个", { italic: true }]]));
+  // Far to the left of the middle, the pointer passes the words back to where the line begins, and no further: the two lines above stay as they were.
+  await rest();
+  await app.drag(field, { x: -200, y: 0 });
+  await app.wait(200);
+  await app.press(`${field}-underline`);
+  const toTheStart: Pieces = [["当时我在其中负责", { underline: true }], ["一个", { underline: true, italic: true }]];
+  await comesTo(app, made(MIXED, toTheStart));
+  // Far to the right, the English word and the Chinese after it to where the line ends: the line's end is the word after `session`, which does not fit.
+  await rest();
+  await app.drag(field, { x: 200, y: 0 });
+  await app.wait(200);
+  await app.press(`${field}-bold`);
+  const toTheEnd: Pieces = [...toTheStart, ["project里的session", { bold: true }]];
+  await comesTo(app, made(MIXED, toTheEnd));
+  // Two presses at the middle: the English word between two Chinese characters, alone. A harness that sends them as two single presses leaves a caret, and
+  // the tool changes nothing (L59): that is said of a host whose agent reads no window's state, as the web's does not, and fails anywhere else.
+  await rest();
+  await app.drag(field, { x: 0, y: 0 });
+  await app.drag(field, { x: 0, y: 0 });
+  await app.wait(200);
+  await app.press(`${field}-italic`);
+  const wordAlone = made(MIXED, [...toTheStart, ["project", { bold: true, italic: true }], ["里的session", { bold: true }]]);
+  if (!(await becomes(app, wordAlone))) {
+    expect(readsWindowState(app) ? `the word alone, not ${JSON.stringify(summaryOnDevice(app))}` : "no double press on this host").toBe("no double press on this host");
+    expect(holds(app, made(MIXED, toTheEnd))).toBe(true);
+  }
+  await app.keyboard.press("right");
+  await app.setColorScheme("light");
+  await app.wait(500);
+  await app.screenshot(".nsh/screenshots/rich-field-chinese-english.png");
+}, 90000);
+
+test("a Return at the start of the summary makes a paragraph the résumé does not keep; a selection under it, undone, is over the same words still", async () => {
+  const app = await start();
+  await openSample(app);
+  await app.clear("id:input-summary");
+  await app.paste("id:input-summary", { text: MIXED });
+  await comesTo(app, plainRich(MIXED));
+  // A headless run draws nothing and drags nothing.
+  if (!(await draws(app))) {
+    app.dispose();
+    return;
+  }
+  // The caret, at the end of the text, goes to its start, and a Return makes an empty paragraph before it: the editor's alone, for the résumé's words are as they were.
+  await app.keyboard.press("mod+left");
+  await app.keyboard.press("enter");
+  expect(holds(app, plainRich(MIXED))).toBe(true);
+  // The field's middle is on the text's second line now, as it was on its third: its tenth character is selected by a drag thirteen points to the left.
+  const comma = MIXED.indexOf("重构，把") + 2;
+  await app.wait(1000);
+  await app.drag("id:input-summary", { x: -13, y: 0 });
+  await app.press("id:input-summary-bold");
+  const bold = line(MIXED, comma, comma + 1, { bold: true });
+  // A host whose keys move no caret made no paragraph, and another line stands at its middle: the rest cannot be asked of it.
+  if (!(await becomes(app, bold))) {
+    app.dispose();
+    return;
+  }
+  // One step back: the selection is over the same words, so that what is typed replaces them. It was at the end of the text before, moved on by the paragraph above it (L58).
+  await app.keyboard.press("mod+z");
+  await comesTo(app, plainRich(MIXED));
+  await app.type("id:input-summary", "x");
+  await comesTo(app, plainRich(`${MIXED.slice(0, comma)}x${MIXED.slice(comma + 1)}`));
+}, 60000);
 
 test("a record's points are written as a list: Return makes a point, a point goes a level in and out with the keys and the tools, Backspace takes one out of the list, and what is made of the words is a step of its own", async () => {
   const app = await start();

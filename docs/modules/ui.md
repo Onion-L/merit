@@ -14,7 +14,7 @@ The interface: the component kit screens are built with, the design it is styled
 
 `button.tsx`, `field.tsx`, `tabs.tsx`, `menu.tsx`, `dialog.tsx`, `toast.tsx`, `surface.tsx`, `misc.tsx` and `icon.tsx`, exported through `index.ts`.
 
-- **A labeled action is a `Button`; an icon-only one is an `IconButton`.** Both wrap `nsh/base`'s press target, which owns press, keyboard, focus and accessibility. A screen has one filled `primary` action; the others are `secondary`, `outline` or `ghost`. An `IconButton` may be `selected` (lit, as a tool is for a selection it is on about), and takes a `tooltip`, an accessibility `label` and a `hint` that says what a press does to the selection.
+- **A labeled action is a `Button`; an icon-only one is an `IconButton`.** Both wrap `nsh/base`'s press target, which owns press, keyboard, focus and accessibility. A screen has one filled `primary` action; the others are `secondary`, `outline` or `ghost`. An `IconButton` may be `selected` (lit, as a tool is for a selection it is on about — a mark's tool where any of the selection is in the mark, as a press then takes the mark off it, L56), and takes a `tooltip`, an accessibility `label` and a `hint` that says what a press does to the selection.
 - **A press target of your own wraps `nsh/base`'s `Button` and dresses it with `buttonLook(variant, size)`**: a menu's trigger, a tab that acts, the portrait in the editor's basics.
 - **A menu's trigger that is an icon alone shows the icon it was given** (`icon`, or an ellipsis when it names none) and says its label to the pointer that rests on it. Every tooltip of the app has `TextTooltip`'s look, in `button.tsx`.
 - **A `shortcut` is a label, and what it names is bound.** On a menu item and an `IconButton` it shows the keys as `keymap.label` writes them (`⌘N`, not `mod+n`). The app binds keys itself, with `keymap.bind`: the shell binds the app's (new, import, settings; D15), `src/editor/Editor.tsx` each résumé's, and a rich field its own while it has the focus (`screens.md`). A key shown and not bound is a promise the app does not keep.
@@ -64,6 +64,7 @@ The interface: the component kit screens are built with, the design it is styled
 - A screen builds a dialog of its own to offer a third answer: `choose()` has it, and a second host answers one question twice.
 - A key is shown on a control and never bound: the user presses it and nothing happens.
 - A tool of a selection is `selected` for what a press would put on, not for what the selection already has: it says on where a press turns something off, the other way from what its lit look promises.
+- A mark's tool is lit only where all of the selection is in the mark: over a selection bold in part it is unlit, and a press takes the bold off all the same (L56).
 - A toolbar of icons has a tool with no tooltip and no `hint`: whoever does not know the icon has nothing to read.
 - A toolbar of icons stands where a reader would look for words: beside the field it works on it is the way of every editor, and nowhere else.
 - A tooltip shows a key as `keymap` writes it (`mod+n`) instead of as the keyboard does (`⌘N`).

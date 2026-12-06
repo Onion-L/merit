@@ -218,6 +218,22 @@ test("what the summary sets in bold is set in the bold face's own glyphs, and re
   expect(text).toContain(summary);
 });
 
+test("an English word set in bold between Chinese words is the bold face's own glyphs there, and nothing around it is made bold", async () => {
+  // A selection's mark is its own: the Chinese on either side of the word is not stroked for the word's being bold (L57).
+  const summary = "当时我在其中负责一个project里的session";
+  const { file } = await fileOf("classic", (resume) => {
+    resume.summary = [{ runs: [{ text: "当时我在其中负责一个" }, { text: "project", bold: true }, { text: "里的session" }] }];
+  });
+  const { contents, said } = writtenBy(file);
+  expect(said.get("Inter-Bold")).toContain("project");
+  expect(said.get("Inter-Regular")).toContain("session");
+  expect(said.get("NotoSansSC-Regular")).toContain("当时我在其中负责一个");
+  expect(said.get("NotoSansSC-Regular")).toContain("里的");
+  // Chinese in bold is the same glyphs, stroked as well as filled: no stroke is written on the page, for no Chinese is in bold.
+  expect(contents).not.toMatch(/\n[1-9]\d* Tr\n/);
+  expect(pdfToMarkdown(file)).toContain(summary);
+});
+
 test("what the summary makes of its words is written so in the PDF: bold in italic, italic under a line, a link to open", async () => {
   const { file } = await fileOf("classic", (resume) => {
     resume.summary = [

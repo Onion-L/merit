@@ -268,6 +268,26 @@ for (const template of templates) {
 }
 
 for (const template of templates) {
+  test(`${template}: an English word set in bold between Chinese words is set in bold there, and the words around it as they were`, () => {
+    // A Chinese character is a line-break opportunity of its own, so the word may stand at a line's start or end: it keeps its face, and its neighbours theirs.
+    const text = "当时我在其中负责一个project里的session开发与上线，也把接口的文档补齐";
+    const at = text.indexOf("project");
+    const resume: Resume = { ...createSampleResume(), template, summary: [{ runs: [{ text: text.slice(0, at) }, { text: "project", bold: true }, { text: text.slice(at + 7) }] }] };
+    const said = layoutResume(resume, measurer)
+      .document.pages.flatMap((page) => page.items)
+      .filter((item): item is TextItem => item.kind === "text" && item.ref.module === "summary")
+      .sort((a, b) => a.y - b.y || a.x - b.x)
+      // The section's own name stands over the text and is not part of it.
+      .map((item) => ({ piece: item.text.trim(), bold: item.face.weight >= 700 }))
+      .filter(({ piece }) => text.includes(piece));
+    // Read in order, the pieces are the whole text; the bold pieces are the word, and nothing else is bold.
+    expect(said.map(({ piece }) => piece).join("")).toBe(text);
+    expect(said.filter(({ bold }) => bold).map(({ piece }) => piece)).toEqual(["project"]);
+    expect(said.filter(({ bold }) => !bold).map(({ piece }) => piece).join("")).toBe(text.replace("project", ""));
+  });
+}
+
+for (const template of templates) {
   test(`${template}: a record's points are set as their words are made, a deeper point stands a step in, and a line with no point has no mark`, () => {
     const sample = createSampleResume();
     const description = [
