@@ -1,7 +1,8 @@
 // How a file the app makes reaches the user: on the desktops it is written
-// to the app's Exports folder, and offered from there to save or send on; on
-// the web the page offers it to the browser as a download.
-import { Share, host, platform } from "nsh";
+// to the app's Exports folder, and on the web the page offers it to the
+// browser as a download. What was saved is offered on by `share.ts`, which
+// keeps the one module the app adds to NSH's out of everything else.
+import { host, platform } from "nsh";
 import process from "process";
 import { mkdir, readdir, writeFile } from "fs/promises";
 
@@ -88,18 +89,4 @@ export async function deliver(files: readonly MadeFile[]): Promise<Given[]> {
     given.push({ how: "downloaded", path: null, name: file.name });
   }
   return given;
-}
-
-/** Whether a saved file can be offered to save elsewhere or send on: the system's share sheet, on the desktops. */
-export const canShare = (): boolean => platform.os !== "web";
-
-/** Offers saved files to the user: AirDrop, Mail, another folder... */
-export async function offer(paths: string[], title: string): Promise<"shared" | "dismissed" | "unavailable"> {
-  if (!canShare() || paths.length === 0) return "unavailable";
-  try {
-    const result = await Share.show({ files: paths, title });
-    return result.action === "shared" ? "shared" : "dismissed";
-  } catch {
-    return "unavailable";
-  }
 }

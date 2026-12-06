@@ -9,7 +9,7 @@ There is no linter and no formatter here (no `package.json` to configure one), s
 - **Write like the file you are in.** Semicolons, double quotes, two-space indentation, trailing commas in multiline object, array and import literals. Lines are not wrapped: long JSX and call chains are normal, and an edit does not re-wrap the code around it.
 - **Every module opens with a comment** saying what it is and where it sits, in plain prose. Every exported function has a one-sentence JSDoc of what it does or returns ("Gives the user a file.", "Whether the library was read from the device."). Comments say why, not what.
 - **Imports are relative and extensionless** (`../domain/resume`); there are no path aliases. External modules come first. Types come on their own `import type` line, after the value import of the same module.
-- **A dependency is a decision.** Nothing is imported from outside `src/` except the NSH modules (`nsh`, `nsh/base`, `nsh/desktop`, `nsh/i18n`, `nsh/test`) and `process`, `fs/promises`, `zlib`. Anything else has to ship inside the app, so it gets an entry in `docs/DECISION.md` first.
+- **A dependency is a decision.** Nothing is imported from outside `src/` except the NSH modules (`nsh`, `nsh/base`, `nsh/desktop`, `nsh/i18n`, `nsh/test`) with the one the app depends on (`nsh-extra`, for `Share` since NSH 0.8.0 moved it out of `nsh`: D22) and `process`, `fs/promises`, `zlib`. An NSH module is added with `nsh add`, which writes `nsh.json`'s `dependencies` and `nsh.lock`. Anything else has to ship inside the app, so it gets an entry in `docs/DECISION.md` first.
 - **This is NSH, not React.** `class=`, `testID=`, `onPress=`; `<If>` and `<Each>`; text inside `<Text>`.
 
 ## State and data

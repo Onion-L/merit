@@ -33,7 +33,7 @@ The interface: the component kit screens are built with, the design it is styled
 - **A shadow is a token too**: one of the eight under `tailwind.shadow` in `nsh.json` (`shadow-card`, `shadow-menu`, `shadow-sheet`, and so on).
 - **Inter is the app's font.** `fonts.ts` registers it for its side effect before the first frame, and `font-sans` names it.
 - **Motion comes from `motion.ts`.** `fast`, `base` and `slow` are milliseconds; `spring` is for popups and sheets; `fold` is for a section that folds, which stops where it is going and does not overshoot; `feedback` and `opening` are transition classes. Nothing picks a duration of its own.
-- **The window's width is read, not inferred from classes.** `viewport()` is `wide` from 1280 points, `medium` from 1024 and `compact` below. `responsive(wide, medium, compact)` picks a value. NSH 0.7.2's breakpoint classes (`md:`, `lg:`) follow the window on the web and do not on macOS (L4).
+- **The window's width is read, not inferred from classes.** `viewport()` is `wide` from 1280 points, `medium` from 1024 and `compact` below. `responsive(wide, medium, compact)` picks a value. The width is still read rather than taken from NSH's breakpoint classes (`md:`, `lg:`): until 0.7.2 they followed the window on the web and not on macOS (L4), and the app's breaks are its own.
 - **The window is 1024 × 680 at its smallest and 1440 × 900 by default** (`nsh.json`). Below `medium`, the editor's panels come forward as sheets.
 
 ## Messages (`src/i18n/`)

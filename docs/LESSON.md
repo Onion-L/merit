@@ -50,6 +50,9 @@ Search this file when something behaves strangely and the code looks right. Othe
 - L42 · A test's keys made no selection in a browser, and its pointer dragged the selected words
 - L43 · The selected words were counted where they were not
 - L44 · An input method's composition was drawn where the caret had gone, not where it began
+- L45 · A test told a headless run from a real host by a selection, and 0.8.1 made one
+- L46 · A unit test on a real host could not load the app's one module
+- L47 · The web runtime would not build: a target, and an archiver, were missing
 
 ## When to add
 
@@ -98,7 +101,8 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Symptom**: on macOS, a layout meant to change with the window's width did not change. On the web it did.
 - **Cause**: NSH 0.7.2's breakpoint classes (`md:`, `lg:`) follow the window on the web and do not on macOS.
 - **Fix**: the layout reads the width itself, with `viewport()` and `responsive()` in `src/ui/window.ts` (over `windowSize()`).
-- **Recognize it by**: an `md:` or `lg:` class in a screen. Until NSH changes, it means "on the web only".
+- **Since 0.8.1** (2026-12-06, a probe on the macOS target: `md:flex-row` is a row at 1000 points wide and a column at 600), the classes follow the window on macOS too. The layout goes on reading the width itself: its breaks are its own, 1280 and 1024, and not Tailwind's.
+- **Recognize it by**: an `md:` or `lg:` class in a screen. Until 0.8.1, it meant "on the web only".
 
 ### L5 · The ZIP the browser downloaded would not open
 
@@ -182,7 +186,7 @@ Search this file when something behaves strangely and the code looks right. Othe
 
 ### L15 · `nsh test` with a directory failed with "no App.tsx"
 
-- **Where**: the `nsh` CLI, 0.7.2 (found 2026-11-28).
+- **Where**: the `nsh` CLI, 0.7.2 (found 2026-11-28); the same in 0.8.1 (2026-12-06).
 - **Symptom**: `nsh test src/i18n` stops with `error no App.tsx in …/src/i18n: add one, or pass the entry module`, although its help says a directory is accepted.
 - **Cause**: the directory is taken as an app's directory, not as a folder of tests.
 - **Fix**: none found. Give a test file (`nsh test src/i18n/index.test.ts`), or run from the root with `--filter` and words of the test's name.
@@ -419,3 +423,27 @@ Search this file when something behaves strangely and the code looks right. Othe
 - **Cause**: macOS sets what is being composed as marked text and moves the caret on to its end, and tells of that selection (`onSelectionChange` 9, 9) before it tells of the composition (`onCompositionChange`); the mark was placed at the selection as it stood when the composition was told of. A browser does the opposite: it tells of the composition first, with nothing in it, and then reports each step of it as typed text, in `onChange`, as it does for every input. So the mark was lost there on every `onChange`; and where a browser's `input` comes before its `compositionupdate` (Safari's order), the same step was drawn twice.
 - **Fix**: the last two selections the input told of are kept, with when. A caret told together with the composition (a fifth of a millisecond after it moved, against tens at the least for what a user did), which has just moved on from where the selection before it stood by as many characters as are being composed, was moved by the composition: it stands where that selection was, in place of what was selected (`whereCompositionStands`, `src/domain/bold.ts`). The time is what makes it sure: by the distance alone the headless engine, which tells of the composition long after the typing moved the caret on by one character, took the typing's caret for the composition's. A timer set when the selection is told fires before the composition is told, even on macOS where the two are a fifth of a millisecond apart, so a turn of the event loop cannot tell them apart. The mark stays while the text holds it where it stands (`holdsMark`), and goes with the composition's end. The orders of macOS, of the headless engine and of a browser are unit tests of the domain's functions; `src/app.test.tsx` composes after "one ", over a selection and at the start on macOS and headless, and on macOS commits over a selection with a key and undoes it (the headless engine ends a composition with nothing committed when a key is pressed in it). In a browser the composition is shown marked where it stands in both orders, the bold of a selection it replaces follows it, and ⌘Z takes the composition back as one step; there the runtime gives the app no key while a composition goes on, and the page shows the text of the composition in progress, where on macOS it waits for the commit.
 - **Recognize it by**: anything placed "at the caret" on an event the platform sends after it has moved the caret already, and a test that passes at the end of a text. The events are logged in the order they come before either is trusted.
+
+### L45 · A test told a headless run from a real host by a selection, and 0.8.1 made one
+
+- **Where**: `src/app.test.tsx`, 2026-12-06, the headless engine of NSH 0.8.1 (D22).
+- **Symptom**: a test that a headless run skipped on 0.7.2 went on there on 0.8.1, and stopped at its first picture ("a screenshot needs a real platform"), then at a part of the text to be selected with the arrow keys.
+- **Cause**: the test asked whether `mod+a` had made a selection, and took the answer for a real host's. 0.7.2's headless engine made none; 0.8.1's makes one, and moves no caret still, so all of the text stayed selected.
+- **Fix**: what a run draws is asked with `draws` (its `screenshot`), and what its keys do is asked by doing: the part that needs a caret that moves goes on only where the bold came out as it would with one.
+- **Recognize it by**: a capability read as a proxy for another. A headless engine gains a key between two versions of `nsh`: a test asks the run for what its next step needs, not for something that used to go with it.
+
+### L46 · A unit test on a real host could not load the app's one module
+
+- **Where**: `src/platform/share.ts`, 2026-12-06, `nsh test --target macos` with `nsh-extra` (D22).
+- **Symptom**: three unit test files that import `files.ts` stopped on the macOS target before their first test: "could not load module 'nsh-extra' (only registered native modules and bundle chunks can be imported at run time)". The headless run passed, and so did the app's own tests.
+- **Cause**: `Share` was imported at the top of `files.ts` for one function at its end, and everything the unit tests wanted of the file was plain functions above it. The host that runs a real target's unit tests does not have the module; the host built for the app does.
+- **Fix**: what needs the module is a module of its own (`share.ts`), imported by the exporter alone.
+- **Recognize it by**: a unit test that fails at the bundle on a real target and passes headless, with the name of an NSH module in the error.
+
+### L47 · The web runtime would not build: a target, and an archiver, were missing
+
+- **Where**: the machine's Rust toolchain, 2026-12-06, the first `nsh test --target web` with `nsh-extra` (D22).
+- **Symptom**: "can't find crate for `core`… the `wasm32-unknown-unknown` target may not be installed", then, with it installed, "failed to find tool `llvm-ar`" in the build script of `zstd-sys`, and then, with that found, "the app's web runtime calls JS through wasm-bindgen 0.2.129… which needs the wasm-bindgen CLI of that version".
+- **Cause**: an app with a Rust nshm builds its web runtime from source, where the stock runtime was only downloaded before. The build sets `AR_wasm32_unknown_unknown=llvm-ar` for it and looks for the archiver nowhere else, and the module's JS glue is cut by a tool the toolchain does not bring.
+- **Fix**: `rustup target add wasm32-unknown-unknown`; the `llvm-tools` component's `bin` on `PATH` (`$(rustc --print sysroot)/lib/rustlib/aarch64-apple-darwin/bin`), which holds `llvm-ar`; and `cargo install wasm-bindgen-cli --version 0.2.129 --locked`. The installation page names the target and neither of the other two.
+- **Recognize it by**: a web build that compiles crates where it used to download a runtime, and a `cc-rs` error about a tool.
