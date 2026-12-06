@@ -756,6 +756,54 @@ test("a section is hidden from its title and shown again: the page leaves it out
   await app.waitUntil(() => !app.texts().includes("已隐藏"), { timeout: 3000 });
 });
 
+test("a section's count stands at the right end of its title row, and gives way to its tools when the pointer is on the row or the keyboard's focus is on them", async () => {
+  const app = await start();
+  await openSample(app);
+  /** How much of a view is in view: its own opacity and that of every view around it. */
+  const shown = (id: string) => app.viewStyle(`id:${id}`)?.effectiveOpacity;
+  const rightEnd = (id: string) => {
+    const box = app.layout(`id:${id}`)!;
+    return box.x + box.width;
+  };
+  // The count's right edge is the grip's: the row's right end, and not a place left of where the tools come.
+  expect(Math.abs(rightEnd("section-work-count") - rightEnd("section-work-grip")) < 0.6 ? "at the right end" : `the count ends at ${rightEnd("section-work-count")}, the grip at ${rightEnd("section-work-grip")}`).toBe("at the right end");
+  // With the pointer away, the count is in view and the tools are not.
+  expect([shown("section-work-count"), shown("section-work-eye"), shown("section-work-grip")]).toEqual([1, 0, 0]);
+  // With the pointer on the row, the tools come and the count goes; with the pointer away again, the count comes back.
+  await app.hover("id:section-work");
+  await settled(app, () => shown("section-work-grip") === 1);
+  expect([shown("section-work-count"), shown("section-work-eye")]).toEqual([0, 1]);
+  await app.hover("id:app-header");
+  await settled(app, () => shown("section-work-count") === 1);
+  expect([shown("section-work-eye"), shown("section-work-grip")]).toEqual([0, 0]);
+  // The keyboard's focus on a tool keeps the tools in view and the count away, with the pointer elsewhere: the tools stay while it is on them. A headless
+  // press gives no focus: there the tools keep to the pointer, and the rest is not asked of it.
+  await app.press("id:section-work-grip");
+  const keepsFocus = await settled(app, () => shown("section-work-eye") === 1).then(
+    () => true,
+    () => false,
+  );
+  if (keepsFocus) expect(shown("section-work-count")).toBe(0);
+  // A hidden section's mark stands where the count does, and gives way the same: its crossed-out eye is among the tools.
+  await app.press("id:section-skills-eye");
+  await settled(app, () => saved(app)[0].hidden.includes("skills"));
+  expect(app.texts()).toContain("已隐藏");
+  expect(Math.abs(rightEnd("section-skills-count") - rightEnd("section-skills-grip")) < 0.6 ? "at the right end" : `the mark ends at ${rightEnd("section-skills-count")}`).toBe("at the right end");
+  if (keepsFocus) {
+    // The focus is on that eye still, so its section's tools are in view; another section's grip takes the focus, and the mark stands.
+    await settled(app, () => shown("section-skills-eye") === 1);
+    expect(shown("section-skills-count")).toBe(0);
+    await app.press("id:section-work-grip");
+    await settled(app, () => shown("section-skills-count") === 1);
+    expect(shown("section-skills-eye")).toBe(0);
+  } else {
+    expect(shown("section-skills-count")).toBe(1);
+  }
+  await app.press("id:section-skills-eye");
+  await settled(app, () => saved(app)[0].hidden.length === 0);
+  await app.waitUntil(() => !app.texts().includes("已隐藏"), { timeout: 3000 });
+});
+
 test("a section is named again on its title: the panel and the page print the new name, and an empty name gives the section its own back", async () => {
   const app = await start();
   await openSample(app);

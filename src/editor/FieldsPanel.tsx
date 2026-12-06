@@ -6,7 +6,7 @@
 // on a title row the section is hidden or named again, and dragged by its
 // grip to another place.
 import { Button as BaseButton, Collapsible, Select } from "nsh/base";
-import { Image, LayoutAnimation, Picker, Scroll, Text, View, effect, untracked } from "nsh";
+import { Image, LayoutAnimation, Picker, Scroll, Text, View, effect, signal, untracked } from "nsh";
 import type { Accessor, JSX, ScrollRef } from "nsh";
 import { dateStyleOf, formatMonth, isHidden, isProficiency, proficiencies, sectionOrderOf } from "../domain/resume";
 import type { Entry, ListModule, OrderedModule } from "../domain/resume";
@@ -130,34 +130,41 @@ function Section(props: { id: string; icon: IconName; title: string; count: numb
         >
           <Icon name="chevron-down" size={12} class={`tint-muted-foreground transition-transform duration-200 ${props.folded() ? "-rotate-90" : ""}`} />
           <Icon name={props.icon} size={14} class="tint-muted-foreground" />
-          {naming() ? null : (
-            <>
-              <Text class={`min-w-0 flex-1 truncate text-[13px] font-medium ${hidden() ? "text-muted-foreground" : "text-foreground"}`}>{props.title}</Text>
-              {hidden() ? <Text class="rounded-full bg-well px-1.5 text-center text-[10.5px] font-medium leading-4 text-muted-foreground">{tx("editor.sectionHidden")}</Text> : props.count > 0 ? <Count n={props.count} /> : null}
-            </>
-          )}
+          {naming() ? null : <Text class={`min-w-0 flex-1 truncate text-[13px] font-medium ${hidden() ? "text-muted-foreground" : "text-foreground"}`}>{props.title}</Text>}
         </BaseButton>
         {naming() && mine ? <SectionName mine={mine} /> : null}
-        {mine !== null && !naming() ? <SectionActions mine={mine} title={props.title} /> : null}
+        {mine !== null && !naming() ? <SectionActions mine={mine} title={props.title} count={props.count} /> : null}
       </View>
     </Collapsible>
   );
 }
 
-/** What the title row of a section offers besides folding: to hide it or show it, to name it again, and the grip that drags it. They come with the pointer; a hidden section keeps its way back in view. */
-function SectionActions(props: { mine: { section: OrderedModule; tools: Tools }; title: string }) {
+/**
+ * What the title row of a section offers besides folding: to hide it or show it, to name it again, and the grip that drags it. They come with the pointer and
+ * stay while the keyboard's focus is on them. Where they come stands, till then, how many records the section holds — at the row's right end — or a hidden
+ * section's 已隐藏: it gives way to the tools and comes back with them gone.
+ */
+function SectionActions(props: { mine: { section: OrderedModule; tools: Tools }; title: string; count: number }) {
   const { section, tools } = props.mine;
   const hidden = () => isHidden(tools.state.resume(), section);
   const sight = () => tx(hidden() ? "editor.showSection" : "editor.hideSection", { module: props.title });
+  /** Whether the keyboard focus is on one of the tools: they are in view then, as with the pointer, and what stands in their place is not. */
+  const focused = signal(false);
   return (
-    <View class="flex-row items-center gap-0.5">
-      <View class="flex-row items-center gap-0.5 transition-opacity duration-100" classList={{ "opacity-100": hidden(), "opacity-0 group-hover:opacity-100 focus-within:opacity-100": !hidden() }}>
+    <View class="relative flex-row items-center gap-0.5" onFocusIn={() => focused.set(true)} onFocusOut={() => focused.set(false)}>
+      <View class="flex-row items-center gap-0.5 opacity-0 transition-opacity duration-100 group-hover:opacity-100 focus-within:opacity-100">
         <IconButton icon={hidden() ? "eye-off" : "eye"} iconSize={14} box={24} onPress={() => tools.edit.hideSection(section, !hidden())} label={sight()} tooltip={sight()} testID={`section-${section}-eye`} />
         <IconButton icon="pen" iconSize={14} box={24} onPress={() => tools.state.renaming.set(section)} label={tx("editor.renameSection", { module: props.title })} tooltip={tx("editor.renameSection", { module: props.title })} testID={`section-${section}-rename`} />
       </View>
       <View class="flex-row items-center opacity-0 transition-opacity duration-100 group-hover:opacity-100 focus-within:opacity-100" {...tools.drag.grip(section)}>
         <IconButton icon="grip-vertical" iconSize={14} box={24} label={tx("editor.dragSection")} tooltip={tx("editor.dragSection")} testID={`section-${section}-grip`} />
       </View>
+      {/* Over the tools, at the row's right end. It takes no press of its own, so the tools underneath still take theirs. */}
+      <If when={hidden() || props.count > 0}>
+        <View class="pointer-events-none absolute inset-y-0 right-0 flex-row items-center justify-end transition-opacity duration-100 group-hover:opacity-0" classList={{ "opacity-100": !focused(), "opacity-0": focused() }} testID={`section-${section}-count`}>
+          {hidden() ? <Text class="rounded-full bg-well px-1.5 text-center text-[10.5px] font-medium leading-4 text-muted-foreground">{tx("editor.sectionHidden")}</Text> : <Count n={props.count} />}
+        </View>
+      </If>
     </View>
   );
 }
