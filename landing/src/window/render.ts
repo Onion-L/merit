@@ -7,6 +7,7 @@ import { FONT_OPTIONS } from "./layout";
 import { A4, blockKey } from "./types";
 import { ACCENTS, TEMPLATE_IDS, TEMPLATE_NAMES } from "./templates";
 import { ICONS } from "./icons";
+import { controlOf, focusAfterRedraw } from "./focus";
 import type { BlockRef, Entry, Item, ListModule, Page, PlacedBlock, Resume, ResumeStyle, RichBlock, TemplateId } from "./types";
 import type { Frame } from "./engine";
 
@@ -686,7 +687,12 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
   el.zoom.innerHTML = zoomPillInner({ zoom: "fit" }, locale);
   el.insp.innerHTML = inspectorHTML({ resume: lastInspectorResume }, thumbs, locale, fontMenuOpen);
   const redrawInspector = () => {
+    // The inspector is set whole, so the control under the keyboard focus is a new element after it: the focus keeps its place by the rule in `focus.ts`.
+    const active = document.activeElement;
+    const was = active instanceof Element && el.insp.contains(active) ? controlOf(active) : null;
     el.insp.innerHTML = inspectorHTML({ resume: lastInspectorResume }, thumbs, locale, fontMenuOpen);
+    const back = focusAfterRedraw(was, fontMenuOpen);
+    if (back !== null) el.insp.querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
   };
   const triggerInspector = (target: EventTarget | null) => {
     if (!(target instanceof Element)) return;
