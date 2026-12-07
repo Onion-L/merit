@@ -15,10 +15,11 @@ The edge of the app: where files come in and go out. It is the only folder that 
 - **Everything becomes Markdown first, then a résumé.** A PDF is read through its fonts' `ToUnicode` tables and a DOCX through its `word/document.xml`; both come out as Markdown, and one reader (`parseMarkdown`) maps the headings to the fixed modules.
 - **An import is always a new résumé** (D8): its own id, its own times, and a name nothing else in the library has (`uniqueName`). The file is never modified, and no résumé already there changes.
 - **Each way of failing uses `DataError` ([resume.md](resume.md#the-backup-file-srcdomainbackup.ts))** (`src/domain/backup.ts`); `importer.tsx` maps each `DataProblem` to a user-facing title and body.
-- **The Markdown's marks are read wherever they stand in a rich text** (`markdownRuns` in `src/platform/inline.ts`): `**…**` is bold, `*…*` italic, `<u>…</u>` underlined, `[words](address)` a link. A link is kept as `safeLink` says.
+- **The Markdown's marks are read wherever they stand in a rich text** (`markdownRuns` in `src/platform/inline.ts`): `**…**` is bold, `*…*` italic, `<u>…</u>` underlined, `[words](address)` a link — inside `<` and `>` where the address has brackets of its own — and a backslash at a line's end a break inside the same block, so that no line of it is read as a line of a record. A link is kept as `safeLink` says. The export writes each of these as Markdown reads it, that what comes back is what went in.
 
 See tests for behavioral verification:
 - [document reader](../../src/platform/office.test.ts)
+- [inline marks, written and read](../../src/platform/inline.test.ts)
 - [Markdown round-trip](../../src/platform/markdown.test.ts)
 - [PDF text extraction](../../src/platform/pdf.test.ts)
 - [portrait extraction](../../src/platform/portrait.test.ts)

@@ -64,17 +64,18 @@ export function toMarkdown(resume: Resume, language: "zh" | "en" = dateStyleOf(r
   const ways = [basics.email, basics.phone, basics.location, basics.website].map(clean).filter(Boolean);
   if (ways.length > 0) out.push("", ways.join(" · "));
   /**
-   * A record's points as Markdown: a bullet a block, in the marks of its words, a deeper one two spaces in (the width of `- `). A
-   * block that is no point is a bullet too: on the way back in, a line of a record that is no bullet is read as its role, its place
-   * or its time where it can be, and a bullet is read as a point.
+   * A record's points as Markdown: a bullet a block, in the marks of its words, a deeper one two spaces in (the width of `- `). A break in a point
+   * is a backslash at the line's end, and the line under it as far in as the point's words. A block that is no point is a bullet too: on the way
+   * back in, a line of a record that is no bullet is read as its role, its place or its time where it can be, and a bullet is read as a point.
    */
-  const bullets = (points: RichText) => points.filter((block) => block.runs.some((run) => run.text.trim() !== "")).map((block) => `${"  ".repeat(block.level ?? 0)}- ${blockAsMarkdown(block)}`);
+  const bullets = (points: RichText) =>
+    points.filter((block) => block.runs.some((run) => run.text.trim() !== "")).map((block) => `${"  ".repeat(block.level ?? 0)}- ${blockAsMarkdown(block, "  ".repeat((block.level ?? 0) + 1))}`);
   const filled = <M extends ListModule>(module: M): Resume[M] => resume[module].filter((entry) => !isEntryEmpty(module, entry)) as Resume[M];
   /** What each section writes of itself, under its own heading. */
   const sections: Record<OrderedModule, () => void> = {
     summary: () => {
       // Each paragraph is a line of its own, apart from the others by an empty line, its words in the marks Markdown writes them in.
-      const lines = resume.summary.filter((block) => block.runs.some((run) => run.text.trim() !== "")).map(blockAsMarkdown);
+      const lines = resume.summary.filter((block) => block.runs.some((run) => run.text.trim() !== "")).map((block) => blockAsMarkdown(block));
       out.push("", title("summary", 2), "", lines.join("\n\n"));
     },
     work: () => {
@@ -276,6 +277,33 @@ function simple(module: string): module is "skills" | "certificates" | "language
 }
 
 /**
+ * The lines of a Markdown text with the ones a hard break joins made one
+ * line again, as the app writes a break inside a point or a paragraph: a
+ * backslash at a line's end says the line under it goes on. A list item's
+ * words begin two spaces in and a deeper item's four: so much of the room the
+ * line under has is the list's, and the rest is its own. A line that opens a
+ * block of its own — a heading, a list item — continues nothing, and neither
+ * does the line under a heading.
+ */
+function unbroken(lines: string[]): string[] {
+  const out: string[] = [];
+  for (const raw of lines) {
+    const last = out.at(-1);
+    if (last === undefined) {
+      out.push(raw);
+      continue;
+    }
+    const backslashes = /\\+$/.exec(last)?.[0].length ?? 0;
+    const item = /^ *[-*+•] +/.exec(last)?.[0].length ?? 0;
+    const room = /^ */.exec(raw)?.[0].length ?? 0;
+    const under = backslashes % 2 === 1 && !/^#{1,6} /.test(last.trimStart()) && raw.trim() !== "" && !/^(?:#{1,6} |[-*+•] |\d+[.)] )/.test(raw.trimStart());
+    if (under) out[out.length - 1] = `${last.slice(0, -1)}\n${raw.slice(Math.min(item, room))}`;
+    else out.push(raw);
+  }
+  return out;
+}
+
+/**
  * Reads a resume out of Markdown. A first-level heading is the name; what
  * precedes the first section says how to reach the person. A second-level
  * heading names a section, in English or in Chinese; under it a deeper
@@ -283,7 +311,7 @@ function simple(module: string): module is "skills" | "certificates" | "language
  * bullets are its points. What cannot be recognised is left out, not guessed.
  */
 export function parseMarkdown(source: string): Partial<Resume> {
-  const lines = source.replace(/\r\n?/g, "\n").split("\n");
+  const lines = unbroken(source.replace(/\r\n?/g, "\n").split("\n"));
   const basics = emptyBasics();
   // The name is the first-level heading, wherever the file writes it: a sidebar's sections may come before it.
   for (const raw of lines) {
@@ -400,7 +428,7 @@ export function parseMarkdown(source: string): Partial<Resume> {
       }
       continue;
     }
-    const bullet = heading ? null : /^[-*•]\s+(.*)$/.exec(line);
+    const bullet = heading ? null : /^[-*•]\s+([\s\S]*)$/.exec(line);
     const body = (bullet ? bullet[1] : bare).replace(/\*/g, "").trim();
     if (simple(module)) {
       // A list a sidebar writes as a name on one line and the rest under it: the line under the heading is the entry's other part.

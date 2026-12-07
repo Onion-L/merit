@@ -455,5 +455,60 @@ test("a record's points keep their marks and their levels through Markdown, and 
   const loose = createSampleResume();
   loose.work[0].description = [{ runs: [{ text: "Only a line." }] }];
   expect(toMarkdown(loose, "en")).toContain("- Only a line.");
+  // A link whose address has a bracket of a pair is written inside the destination's brackets, where the bracket does not end it, and reads back as it was.
+  const linked = createSampleResume();
+  linked.work[0].description = [{ runs: [{ text: "See " }, { text: "the wiki", link: "https://en.wikipedia.org/wiki/Foo_(bar)" }], bullet: true, level: 0 }];
+  expect(toMarkdown(linked, "en")).toContain("- See [the wiki](<https://en.wikipedia.org/wiki/Foo_(bar)>)");
+  expect(round(linked, "en").work[0].description).toEqual(linked.work[0].description);
 });
 
+test("a break in a point or in a paragraph is written as Markdown writes one, and reads back as a break in the same words: the line under it is no line of the record and no point of its own", () => {
+  const resume = createSampleResume();
+  resume.work[0].description = [
+    // A break between plain words, one inside a marked stretch, one where the marks end, two together, and one before a line that reads as a list item.
+    { runs: [{ text: "Led the team:\nthe design system" }, { text: "and \nshipped it\n", bold: true }, { text: "wrote docs\n\nand more\n- a line that reads as a list item\n1. a number" }], bullet: true, level: 0 },
+    { runs: [{ text: "A deeper point\n", underline: true }, { text: "its second line" }], bullet: true, level: 1 },
+  ];
+  resume.summary = [{ runs: [{ text: "First line\nsecond line" }] }, { runs: [{ text: "Another paragraph" }] }];
+  const text = toMarkdown(resume, "en");
+  expect(text).toContain(
+    [
+      "- Led the team:\\",
+      "  the design system**and** \\",
+      "  **shipped it**\\",
+      "  wrote docs\\",
+      "  \\",
+      "  and more\\",
+      "  \\- a line that reads as a list item\\",
+      "  1\\. a number",
+      "  - <u>A deeper point</u>\\",
+      "    its second line",
+    ].join("\n"),
+  );
+  expect(text).toContain("First line\\\nsecond line\n\nAnother paragraph");
+  const back = round(resume, "en");
+  expect(withoutId(back.work[0])).toEqual(withoutId(resume.work[0]));
+  expect(back.summary).toEqual(resume.summary);
+  // A break with nothing after it is not written, and does not come back: Markdown has no line left to say it on.
+  const trailing = createSampleResume();
+  trailing.work[0].description = [...resume.work[0].description, { runs: [{ text: "Ends in a break\n" }], bullet: true, level: 0 }];
+  expect(toMarkdown(trailing, "en")).toContain("\n- Ends in a break\n");
+  expect(round(trailing, "en").work[0].description).toEqual([...resume.work[0].description, { runs: [{ text: "Ends in a break" }], bullet: true, level: 0 }]);
+});
+
+test("a break as another tool writes it, a backslash at a line's end, is read into the same point; a backslash that no line goes on from is a character", () => {
+  const read = coerceResume(
+    parseMarkdown(
+      ["## Experience", "### Acme — Engineer · 2020 – 2022", "- Built\\", "  the thing", "  - and the other\\", "    too", "- Then\\", "  - a list under it", "- C:\\", "- Ends in one\\", "", "## Education"].join("\n"),
+    ),
+  );
+  // A line that opens a block of its own, here a list, continues nothing; nor does a blank line under a backslash.
+  expect(read?.work[0].description).toEqual([
+    { runs: [{ text: "Built\nthe thing" }], bullet: true, level: 0 },
+    { runs: [{ text: "and the other\ntoo" }], bullet: true, level: 1 },
+    { runs: [{ text: "Then\\" }], bullet: true, level: 0 },
+    { runs: [{ text: "a list under it" }], bullet: true, level: 1 },
+    { runs: [{ text: "C:\\" }], bullet: true, level: 0 },
+    { runs: [{ text: "Ends in one\\" }], bullet: true, level: 0 },
+  ]);
+});
