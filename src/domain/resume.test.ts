@@ -114,6 +114,34 @@ test("a backup reads back as the resume it was written from", () => {
   expect(back.basics.avatar?.startsWith("data:image/png;base64,")).toBe(true);
 });
 
+test("a backup carries everything a resume of today holds, and reads back as it was", () => {
+  const sample = createSampleResume();
+  const campus = ownText("own-campus", "校园经历", "Led the photography club");
+  const awards = ownList("own-awards", "获奖荣誉", "国奖", bulletRich(["全国大学生数学建模一等奖"]));
+  const resume: Resume = {
+    ...sample,
+    summary: [{ runs: [{ text: "Led " }, { text: "the team", bold: true, italic: true, underline: true, link: "https://example.com/post" }] }, { runs: [{ text: "More." }] }],
+    work: [{ ...sample.work[0], description: [{ runs: [{ text: "Led " }, { text: "the team", bold: true }], bullet: true, level: 0 }, { runs: [{ text: "Deeper", underline: true }], bullet: true, level: 1 }] }],
+    education: [{ ...sample.education[0], notes: [{ runs: [{ text: "Honours", italic: true }] }] }],
+    basics: {
+      ...sample.basics,
+      showAvatar: false,
+      extras: [
+        { id: "x1", label: "微信", value: "wx_12345" },
+        { id: "x2", label: "求职状态", value: "随时到岗" },
+        { id: "x3", label: "年龄", value: "24 岁" },
+        { id: "x4", label: "期望城市", value: "杭州" },
+      ],
+    },
+    custom: [campus, awards],
+    style: { ...sample.style, ...densityPresets.compact },
+    sectionOrder: [campus.id as SectionKey, ...sample.sectionOrder, awards.id],
+    hidden: [awards.id],
+    sectionTitles: { work: "工作经历" },
+  };
+  expect(parseBackup(toBackup(resume))).toEqual(resume);
+});
+
 test("a damaged or foreign file says what is wrong with it", () => {
   expect(() => parseBackup("{not json")).toThrow(DataError);
   expect(() => parseBackup("[1,2,3]")).toThrow(DataError);
@@ -253,6 +281,50 @@ test("a backup keeps the summary as it was made, and one from before the summary
   ).toEqual([{ runs: [{ text: "oksite" }, { text: "mail", link: "mailto:me@example.com" }] }]);
   // A summary that is nothing at all is the empty rich text, not nothing.
   expect(coerceResume({})?.summary).toEqual([{ runs: [] }]);
+});
+
+test("a resume from before the new fields reads back whole, needing no hand on it", () => {
+  // As a file of the first version was written: points lists of strings, a note one string, the bold kept beside the summary's
+  // words, and none of what came after — the head's extras, the photo's switch, the modules of the user's own, an order.
+  const v1 = {
+    format: "merit-resume",
+    version: 1,
+    resume: {
+      id: "r1",
+      name: "旧简历",
+      createdAt: 1700000000000,
+      updatedAt: 1700000000000,
+      template: "twocolumn",
+      style: { font: "inter", fontSize: 10.5, accent: "#2563EB", lineHeight: 1.4, sectionGap: 14, margin: 48 },
+      basics: { name: "张小三", title: "前端工程师", email: "zhang.san@example.com", phone: "+1 212 555 0147", location: "北京", website: "example.com/zhang-san", avatar: "data:image/png;base64,x" },
+      summary: "认真做事。\n团队协作。",
+      summaryBold: [[0, 2]],
+      work: [{ id: "w1", company: "示例公司", role: "实习生", location: "北京", start: "2023-07", end: "2024-06", current: false, description: ["做过一些事", "学过一些东西"] }],
+      education: [{ id: "e1", school: "南山学院", degree: "学士", field: "软件工程", start: "2019-09", end: "2023-06", notes: "光荣榜\n2023届" }],
+      projects: [{ id: "p1", name: "示例项目", role: "", link: "", start: "2024-01", end: "2024-05", description: ["一个人做的"] }],
+      skills: [{ id: "s1", name: "TypeScript", level: "熟练" }],
+      certificates: [{ id: "c1", name: "示例证书", issuer: "示例机构", date: "2024-06" }],
+      languages: [{ id: "l1", name: "中文", proficiency: "native" }],
+    },
+  };
+  const back = parseBackup(JSON.stringify(v1));
+  expect(back.id).toBe("r1");
+  expect(back.name).toBe("旧简历");
+  expect(back.template).toBe("twocolumn");
+  expect(back.style).toEqual(v1.resume.style);
+  // What the head of that day held is kept; what it could not have had is read as a resume of today starts with.
+  expect(back.basics).toEqual({ ...v1.resume.basics, showAvatar: true, extras: [] });
+  // The bold it kept beside the words is in the words now, a list of strings a point a line, a note one point with its breaks in it.
+  expect(back.summary).toEqual([{ runs: [{ text: "认真", bold: true }, { text: "做事。" }] }, { runs: [{ text: "团队协作。" }] }]);
+  expect(back.work[0].description).toEqual(bulletRich(["做过一些事", "学过一些东西"]));
+  expect(back.education[0].notes).toEqual([{ runs: [{ text: "光荣榜\n2023届" }], bullet: true, level: 0 }]);
+  expect(back.projects[0].description).toEqual(bulletRich(["一个人做的"]));
+  expect(back.skills.map((skill) => [skill.name, skill.level])).toEqual([["TypeScript", "熟练"]]);
+  // The resume starts its sections as one starts them, nothing of its own to order or to hide.
+  expect(back.custom).toEqual([]);
+  expect(back.sectionOrder).toEqual([...orderedModules]);
+  expect(back.hidden).toEqual([]);
+  expect(back.sectionTitles).toEqual({});
 });
 
 test("a style reads as the density whose numbers it has, or has each less than 15% off its own: between two densities as the nearer, and with one number 15% off as none", () => {

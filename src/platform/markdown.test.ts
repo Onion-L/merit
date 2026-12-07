@@ -1,5 +1,6 @@
 import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
+import { isResumeEmpty } from "../domain/resume";
 import type { CustomModule, OrderedModule, Resume, SectionKey } from "../domain/resume";
 import { bulletRich, emptyRich, legacyRich, plainRich } from "../domain/rich";
 import type { RichText } from "../domain/rich";
@@ -17,6 +18,9 @@ const withoutId = <T extends { id: string }>(entry: T): Omit<T, "id"> => {
   void id;
   return rest;
 };
+
+/** A module of the user's own as it reads, without the id each reading makes anew — the ids of its records with it. */
+const ownWords = (module: CustomModule) => ({ kind: module.kind, title: module.title, content: module.content, records: module.records.map(withoutId) });
 
 const round = (resume: Resume, language: "zh" | "en"): Resume => {
   const back = coerceResume({ ...parseMarkdown(toMarkdown(resume, language)), name: resume.name });
@@ -651,8 +655,12 @@ test("a module of the user's own is written where its resume puts it, named as i
   expect(text).toContain("*Sep 2023*");
   expect(text).toContain("- 全国大学生数学建模一等奖");
   // The marks it writes are the marks Markdown reads: what comes back of the text module's line is the rich text it was.
-  // (The way back into a résumé is REQ-27, task 08: until then a file's own module is kept by its marks alone.)
   expect(markdownRuns("Led the **photography club** for two years.")).toEqual(campus.content[0].runs);
+  // The way back in: the file reads back as the modules it was written from, each under the name its user gave it.
+  const back = round(resume, "en");
+  expect(back.custom.map(ownWords)).toEqual([campus, awards].map(ownWords));
+  // The reader keeps no section order (D19): what the file wrote of the user's own follows the built-ins, in the order the file wrote it.
+  expect(back.sectionOrder.slice(-2)).toEqual(back.custom.map((module) => module.id));
 });
 
 test("an empty or hidden module of the user's own is left out of the Markdown, as it is off the page", () => {
@@ -668,4 +676,52 @@ test("an empty or hidden module of the user's own is left out of the Markdown, a
   };
   const text = toMarkdown(resume, "en");
   for (const words of ["自我评价", "获奖荣誉", "获奖经历", "kept off the page"]) expect(text).not.toContain(words);
+});
+
+test("a section named as no built-in is kept as a module of the user's own, and none of its lines reach the head", () => {
+  const text = ["# 张小三", "wx_12345", "", "## 校园经历", "带领**摄影社**两年。", "- 组织迎新晚会", "", "## 工作经历", "### 示例公司 — 实习生 · 2023-07 – 2024-06", "- 做过一些事"].join("\n");
+  const read = coerceResume({ ...parseMarkdown(text), name: "校园" });
+  expect(read !== null).toBe(true);
+  if (!read) return;
+  // The section the app has no name for is kept whole: its title, its words with their marks, its bullets as lines of their own.
+  expect(read.custom.map(ownWords)).toEqual([
+    { kind: "text", title: "校园经历", content: [{ runs: [{ text: "带领" }, { text: "摄影社", bold: true }, { text: "两年。" }] }, { runs: [{ text: "组织迎新晚会" }] }], records: [] },
+  ]);
+  // Not one of its lines is taken for the person or a way to reach them: the head holds what the file said of the head, no more.
+  expect(read.basics).toEqual({ name: "张小三", title: "wx_12345", email: "", phone: "", location: "", website: "", avatar: null, showAvatar: true, extras: [] });
+  // A section whose name the app knows is read as it was, beside the one it does not.
+  expect(read.work.map((entry) => [entry.company, entry.role, entry.start, entry.end])).toEqual([["示例公司", "实习生", "2023-07", "2024-06"]]);
+});
+
+test("the records under a section of the user's own are read back as a list module", () => {
+  const text = ["## 获奖荣誉", "### 国奖 — 一等奖", "*2023年9月*", "- 全国大学生数学建模一等奖", "### 挑战杯 — 二等奖", "- 二等奖，2024年10月"].join("\n");
+  const read = coerceResume({ ...parseMarkdown(text), name: "获奖" });
+  expect(read !== null).toBe(true);
+  if (!read) return;
+  // A deeper heading starts a record, as a project's does: what it says apart is the name and what the person was, the line under
+  // it the time, the bullets its points. A record no line dates keeps no time.
+  expect(read.custom.map(ownWords)).toEqual([
+    {
+      kind: "list",
+      title: "获奖荣誉",
+      content: [{ runs: [] }],
+      records: [
+        { name: "国奖", role: "一等奖", start: "2023-09", end: "", current: false, description: bulletRich(["全国大学生数学建模一等奖"]) },
+        { name: "挑战杯", role: "二等奖", start: "", end: "", current: false, description: bulletRich(["二等奖，2024年10月"]) },
+      ],
+    },
+  ]);
+});
+
+test("a file whose only words are in a section of the user's own is still a resume", () => {
+  const draft = parseMarkdown("## 兴趣爱好\n- 业余摄影\n- 城市骑行");
+  // Its sections are its words; there is nothing left to refuse the file for.
+  expect(() => assertReadable(draft)).not.toThrow();
+  const read = coerceResume({ ...draft, name: "兴趣" });
+  expect(read !== null).toBe(true);
+  if (!read) return;
+  expect(isResumeEmpty(read)).toBe(false);
+  expect(read.custom.map(ownWords)).toEqual([
+    { kind: "text", title: "兴趣爱好", content: [{ runs: [{ text: "业余摄影" }] }, { runs: [{ text: "城市骑行" }] }], records: [] },
+  ]);
 });

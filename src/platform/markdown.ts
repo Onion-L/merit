@@ -3,7 +3,7 @@
 import { DataError } from "../domain/backup";
 import { customModuleOf, dateStyleOf, defaultStyle, emptyBasics, formatMonth, isEntryEmpty, isUrl, proficiencies, sectionOrderOf, showsSection, uid } from "../domain/resume";
 import type { CustomModule, ListModule, OrderedModule, Resume } from "../domain/resume";
-import { richEmpty, tidyRich } from "../domain/rich";
+import { emptyRich, richEmpty, tidyRich } from "../domain/rich";
 import type { RichBlock, RichText } from "../domain/rich";
 import { sectionTitleIn, txIn } from "../i18n";
 import { blockAsMarkdown, markdownRuns } from "./inline";
@@ -331,15 +331,126 @@ function unbroken(lines: string[]): string[] {
   return out;
 }
 
+/** A section of a file that names no built-in: its heading, and the lines under it to the next heading of a level the app names sections by. */
+interface OwnSection {
+  title: string;
+  lines: string[];
+}
+
+/** A record of a list module of the user's own as the reader gathers it: its fields, its points beside it not yet set under it. */
+interface OwnDraft {
+  id: string;
+  name: string;
+  role: string;
+  start: string;
+  end: string;
+  current: boolean;
+  points: RichBlock[];
+}
+
+/**
+ * A file's lines apart: what the sections of the app's hold, and what each
+ * heading of no built-in's holds by itself, to be read as a module of the
+ * user's own. A heading of the first or second level that the app has a name
+ * for keeps its lines in the main — the first-level one that names no section
+ * being the person's name — and a heading of a deeper level goes wherever the
+ * lines about it go.
+ */
+function sectionsOf(lines: string[]): { main: string[]; own: OwnSection[] } {
+  const main: string[] = [];
+  const own: OwnSection[] = [];
+  let open: OwnSection | null = null;
+  for (const raw of lines) {
+    const heading = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(raw.trim());
+    const bare = heading ? heading[2].replace(/\*\*|__/g, "").trim() : "";
+    if (heading && heading[1].length <= 2 && (heading[1].length === 1 || sectionOfHeading(bare) !== null)) {
+      open = null;
+      main.push(raw);
+    } else if (heading && heading[1].length === 2 && bare !== "") {
+      open = { title: bare, lines: [] };
+      own.push(open);
+    } else if (open) {
+      open.lines.push(raw);
+    } else {
+      main.push(raw);
+    }
+  }
+  return { main, own };
+}
+
+/**
+ * A module of the user's own from the lines a heading of no built-in's holds.
+ * A deeper heading in it starts a record, as a project's does — what the
+ * heading says apart is the name and what the person was, a line under it
+ * that says a time the record's dates, the bullets and the lines under that
+ * its points — and the section is a list of the records. What has no deeper
+ * heading is a text: a line a paragraph, the marks of its words read as
+ * written, a bullet's mark left off as the summary's reader leaves it.
+ */
+function ownOf(section: OwnSection): CustomModule {
+  const drafts: OwnDraft[] = [];
+  const start = (body: string): OwnDraft => {
+    const [name, role] = namedRole(body.replace(/\*/g, "").trim());
+    const draft: OwnDraft = { id: uid(), name, role, start: "", end: "", current: false, points: [] };
+    drafts.push(draft);
+    return draft;
+  };
+  const said: RichBlock[] = [];
+  // The deeper headings decide the kind before a line is read: a text is read as whole lines, a list as records under its headings.
+  const listed = section.lines.some((line) => /^#{3,6}\s/.test(line.trim()));
+  let open: OwnDraft | null = null;
+  for (const raw of section.lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    const heading = /^#{3,6}\s+(.*?)\s*#*\s*$/.exec(line);
+    if (heading) {
+      open = start(heading[1]);
+      continue;
+    }
+    if (!listed) {
+      const runs = markdownRuns(line.replace(/^[-*•]\s+/, ""));
+      if (runs.some((run) => run.text.trim() !== "")) said.push({ runs });
+      continue;
+    }
+    // The line a record's heading stands under says when it was, as the writing this app reads back says it. A record of the
+    // user's own says no place of its own, so nothing else of the line is kept.
+    const when = open !== null && !open.start && !open.end && !/^[-*•]\s+/.test(line) ? timeIn(line.replace(/\*/g, "").trim()) : null;
+    if (when && open) {
+      open.start = when.period.start;
+      open.end = when.period.end;
+      open.current = when.period.current;
+      continue;
+    }
+    // A bullet is a point, and so is a line with no mark, as a record's points are read in the main; one two spaces or more
+    // under the point before it is a level deeper.
+    const bullet = /^[-*•]\s+([\s\S]*)$/.exec(line);
+    open ??= start("");
+    const depth = (/^\s*/.exec(raw)?.[0] ?? "").replace(/\t/g, "  ").length;
+    open.points.push({ runs: markdownRuns(bullet ? bullet[1] : line), bullet: true, level: bullet && open.points.at(-1)?.bullet && depth >= 2 ? 1 : 0 });
+  }
+  return {
+    id: uid(),
+    kind: listed ? "list" : "text",
+    title: section.title,
+    content: listed ? emptyRich() : tidyRich(said),
+    records: drafts.map(({ points, ...draft }) => ({ ...draft, description: tidyRich(points) })),
+  };
+}
+
 /**
  * Reads a resume out of Markdown. A first-level heading is the name; what
  * precedes the first section says how to reach the person. A second-level
  * heading names a section, in English or in Chinese; under it a deeper
  * heading starts a record, the line under that says where and when, and the
- * bullets are its points. What cannot be recognised is left out, not guessed.
+ * bullets are its points. A second-level heading the app has no name for
+ * holds a section of the user's own, read whole in the shape its lines take.
+ * What cannot be recognised is left out, not guessed.
  */
 export function parseMarkdown(source: string): Partial<Resume> {
-  const lines = unbroken(source.replace(/\r\n?/g, "\n").split("\n"));
+  const all = unbroken(source.replace(/\r\n?/g, "\n").split("\n"));
+  // What a heading of no built-in's holds goes to its own reader, out of the main's way: its lines are words of a section
+  // of the user's own, not of the person or the ways to reach them.
+  const { main: lines, own } = sectionsOf(all);
   const basics = emptyBasics();
   // The name is the first-level heading, wherever the file writes it: a sidebar's sections may come before it.
   for (const raw of lines) {
@@ -592,6 +703,8 @@ export function parseMarkdown(source: string): Partial<Resume> {
     skills: lists.skills as unknown as Resume["skills"],
     certificates: lists.certificates as unknown as Resume["certificates"],
     languages: lists.languages as unknown as Resume["languages"],
+    // The sections of the user's own, shaped by their own reader; the importer reads them back through `coerceResume`, as the rest.
+    custom: own.map(ownOf),
     // A resume in Chinese reads its dates the Chinese way and starts in the classic look.
     style: { ...defaultStyle, font: written === "zh" ? "system" : "inter" },
     template: "classic",
@@ -604,7 +717,13 @@ export function assertReadable(content: Partial<Resume>): void {
     typeof value === "string" ? value.trim() !== "" : Array.isArray(value) ? value.length > 0 : value !== null && value !== undefined;
   // A summary is kept as blocks, one of them even where nothing is written: what has nothing in it is nothing.
   const said = content.summary === undefined ? undefined : richEmpty(content.summary) ? undefined : content.summary;
-  if (![content.basics?.name, said, content.work, content.education, content.projects, content.skills, content.certificates, content.languages].some(something)) {
+  // A section of the user's own is words like any section's: one with something to show keeps the file a resume, asked as
+  // `isModuleEmpty` asks one — a text by its words, a list by its records.
+  const own = (content.custom ?? []).some((module) => (module.kind === "text" ? !richEmpty(module.content) : module.records.some((record) => !isEntryEmpty(null, record))));
+  if (
+    ![content.basics?.name, said, content.work, content.education, content.projects, content.skills, content.certificates, content.languages].some(something) &&
+    !own
+  ) {
     throw new DataError("scanned");
   }
 }
