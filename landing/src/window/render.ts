@@ -87,6 +87,7 @@ const WIN_COPY: Record<Locale, {
   role: string;
   workLocation: string;
   photo: string;
+  showAvatar: string;
   change: string;
   extrasAdd: string;
   extrasLabel: string;
@@ -136,6 +137,7 @@ const WIN_COPY: Record<Locale, {
     role: "职位",
     workLocation: "工作地点",
     photo: "照片",
+    showAvatar: "显示头像",
     change: "更换",
     extrasAdd: "添加补充信息",
     extrasLabel: "名称",
@@ -185,6 +187,7 @@ const WIN_COPY: Record<Locale, {
     role: "Role",
     workLocation: "Location",
     photo: "Photo",
+    showAvatar: "Show photo",
     change: "Change",
     extrasAdd: "Add extra info",
     extrasLabel: "Label",
@@ -198,6 +201,9 @@ const WIN_COPY: Record<Locale, {
 };
 
 const esc = (s: unknown): string => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** The switch the head's photo is drawn by, as the app's own toggle is. `dim` says there is nothing for it to draw. */
+const toggleHTML = (on: boolean, dim: boolean, testId: string, label: string): string =>
+  `<span class="tgl${on ? " on" : ""}${dim ? " dim" : ""}" role="switch" aria-checked="${on}"${dim ? ' aria-disabled="true"' : ""} aria-label="${esc(label)}" data-testid="${testId}"><span class="thb"></span></span>`;
 const n = (v: number): string => String(+v.toFixed(4));
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const nr2 = (v: number): number => Math.round(v * 2 + 1e-7) / 2; // a horizontal edge: the nearest half point
@@ -450,7 +456,7 @@ const FONT_LABEL: Record<string, string> = {
 };
 
 /* ---- the inspector ---- */
-function inspectorHTML(S: { resume: Pick<Resume, "template"> & { style: ResumeStyle } }, thumbs: Record<TemplateId, Page>, locale: Locale, fontMenuOpen = false): string {
+function inspectorHTML(S: { resume: { template: TemplateId; style: ResumeStyle; basics: { avatar: string | null; showAvatar: boolean } } }, thumbs: Record<TemplateId, Page>, locale: Locale, fontMenuOpen = false): string {
   const w = WIN_COPY[locale];
   const st = S.resume.style;
   const fontId = st.font;
@@ -462,6 +468,8 @@ function inspectorHTML(S: { resume: Pick<Resume, "template"> & { style: ResumeSt
   };
   // The sample starts in standard density, so that segment is the one lit (D25). The row sits above the font, and the font menu opens under the font row.
   const activeDensity = densityOf(st);
+  // The photo's switch, above the density: dimmed where the head keeps no photo, as the app's is.
+  const avatarRow = `<div class="srow" data-testid="row-avatar">${T(w.showAvatar, 13, 16)}<span class="sp"></span>${toggleHTML(S.resume.basics.showAvatar, S.resume.basics.avatar === null, "setting-avatar", w.showAvatar)}</div>`;
   const densities = [["loose", w.densityLoose], ["standard", w.densityStandard], ["compact", w.densityCompact]] as const;
   const segW = (251 - boxWidth(w.density, 13) - 12 - 8) / 3;
   const densityRow = `<div class="srow" data-testid="row-density">${T(w.density, 13, 16)}<div class="dseg" role="tablist" aria-label="${esc(w.density)}" data-testid="setting-density">${densities.map(([id, label]) => {
@@ -485,6 +493,7 @@ function inspectorHTML(S: { resume: Pick<Resume, "template"> & { style: ResumeSt
     <div class="gtitle" ${fb("group-style", "title")} data-testid="group-style-toggle">${ic("chevron-down", 12)}${T(w.style, 13, 16, { weight: 500 })}</div>
     <div class="gcontent" data-testid="style-settings" style="position:relative">
       <div class="scard">
+        ${avatarRow}
         ${densityRow}
         <div class="srow frow" role="button" tabindex="0" aria-haspopup="listbox" aria-expanded="${fontMenuOpen}" data-font-trigger="1" data-testid="row-font" style="gap:0">${T(w.font, 13, 16)}<span class="set" data-testid="setting-font" style="width:${251 - boxWidth(w.font, 13)}px;">${T(fontLabel, 13, 16, { color: MUTED, align: "r", w: 251 - boxWidth(w.font, 13) })}</span></div>
         ${row("row-setting-size", "setting-size", w.fontSize, String(st.fontSize), "pt")}
@@ -660,6 +669,7 @@ function leftHTML(S: Frame, locale: Locale): string {
   <div class="brow arow" data-testid="field-basics-avatar">
     <span class="avatar" ${fb("change-avatar", "icon")} data-testid="change-avatar">${b.avatar ? `<img src="${b.avatar}" alt="">` : ic("image-plus", 16)}</span>
     ${T(copy.photo, 13, 16, { style: "flex:1;min-width:0" })}
+    ${b.avatar ? toggleHTML(b.showAvatar, false, "avatar-toggle", copy.showAvatar) : ""}
     <span class="acts-r">${b.avatar ? `<span class="small ic-only" ${fb("remove-avatar", "icon")} data-testid="remove-avatar">${ic("trash-2", 13)}</span>` : ""}<span class="small" ${fb("change-avatar-text", "small")} data-testid="change-avatar-text">${T(copy.change, 13, 16, { color: MUTED })}</span></span>
   </div>`;
   for (const [key, label] of copy.basicsRows) {
@@ -722,7 +732,7 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
   let fontMenuOpen = false;
   let sparseDismissed = false;
   let lastSparse = false;
-  let lastInspectorResume: { template: TemplateId; style: ResumeStyle } = { template: "classic", style: { ...DEFAULT_STYLE } };
+  let lastInspectorResume: { template: TemplateId; style: ResumeStyle; basics: { avatar: string | null; showAvatar: boolean } } = { template: "classic", style: { ...DEFAULT_STYLE }, basics: { avatar: null, showAvatar: true } };
   const mw = document.createElement("div");
   mw.className = "mw";
   mw.innerHTML = `<div class="hdr" data-testid="app-header"></div>
@@ -890,7 +900,7 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
         if (!C.scroll) el.fscroll.scrollTop = prevScroll;
       }
       if (C.insp) {
-        lastInspectorResume = { template: S.resume.template, style: { ...S.resume.style } };
+        lastInspectorResume = { template: S.resume.template, style: { ...S.resume.style }, basics: { avatar: S.resume.basics.avatar, showAvatar: S.resume.basics.showAvatar } };
         redrawInspector();
       }
       if (C.page || C.scale) {

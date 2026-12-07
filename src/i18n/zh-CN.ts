@@ -137,6 +137,7 @@ export const zh = {
   "field.changeAvatar": "更换头像",
   "field.removeAvatar": "移除头像",
   "field.photo": "照片",
+  "field.showAvatar": "显示头像",
   "field.change": "更换",
   "field.extras": "补充信息",
   "field.extras.add": "添加补充信息",

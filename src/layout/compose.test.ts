@@ -4,7 +4,7 @@ import { densityPresets, emptyCustomRecord, listModules, templateIds, uid } from
 import type { CustomModule, OrderedModule, Resume, SectionKey, TemplateId } from "../domain/resume";
 import { bulletRich, emptyRich, legacyRich, plainRich } from "../domain/rich";
 import { itemOverflows } from "./document";
-import type { Document, Face, Item, TextItem } from "./document";
+import type { Document, Face, ImageItem, Item, TextItem } from "./document";
 import { A4, paper, screenColor } from "./document";
 import { layoutResume, readableAccent } from "./compose";
 import { wrap } from "./flow";
@@ -151,6 +151,39 @@ for (const template of templates) {
         }
       }
     }
+  });
+}
+
+for (const template of templates) {
+  test(`${template}: the head draws its photo while the resume shows it, at the one size, and hides it whole when the resume does not`, () => {
+    const sample = createSampleResume();
+    const margin = sample.style.margin;
+    const width = A4.width - margin * 2;
+    /** A page's words of the head. */
+    const headWords = (document: Document) => document.pages[0].items.filter((item): item is TextItem => item.kind === "text" && item.ref.module === "basics");
+    // Shown: one photo, at the size every template keeps it, and the head's words placed clear of it.
+    const shown = layoutResume({ ...sample, template }, measurer).document;
+    const photos = shown.pages.flatMap((page) => page.items).filter((item): item is ImageItem => item.kind === "image");
+    expect(photos.length).toBe(1);
+    expect([photos[0].width, photos[0].height]).toEqual([64, 64]);
+    const name = headWords(shown).find((item) => item.text === sample.basics.name)!;
+    // A centered look hangs the photo over the name; a side column centers it in its own width; the others set the words beside it.
+    if (template === "serif") {
+      expect(Math.abs(photos[0].x - (margin + (width - 64) / 2))).toBeLessThan(0.01);
+      expect(photos[0].y).toBeLessThan(name.y);
+    } else if (template === "twocolumn") {
+      expect(Math.abs(photos[0].x - (margin + (Math.round(width * 0.34) - 64) / 2))).toBeLessThan(0.01);
+    } else {
+      expect(photos[0].x).toBe(margin);
+      expect(headWords(shown).reduce((top, item) => (item.y < top.y ? item : top)).x).toBe(margin + 76);
+    }
+    // Hidden: the photo is nowhere on any page, and the head lays out as if there were no photo at all.
+    const hidden = layoutResume({ ...sample, template, basics: { ...sample.basics, showAvatar: false } }, measurer).document;
+    expect(hidden.pages.flatMap((page) => page.items).some((item) => item.kind === "image")).toBe(false);
+    const withoutPhoto = layoutResume({ ...sample, template, basics: { ...sample.basics, avatar: null } }, measurer).document;
+    expect(withoutPhoto.pages.flatMap((page) => page.items).some((item) => item.kind === "image")).toBe(false);
+    const said = (document: Document) => headWords(document).map((item) => [item.text, item.x, item.y]);
+    expect(said(hidden)).toEqual(said(withoutPhoto));
   });
 }
 

@@ -49,15 +49,16 @@ export interface Option {
 /** Whether a month field has something in it that is not a month. */
 export const monthIsOff = (value: string) => value !== "" && !isMonth(value);
 
-/** A switch, on or off. */
-export function Toggle(props: { checked?: boolean; onChange?: (checked: boolean) => void; accessibilityLabel: string; class?: string; testID?: string }) {
+/** A switch, on or off; `disabled` leaves it on the page but takes no press. */
+export function Toggle(props: { checked?: boolean; disabled?: boolean; onChange?: (checked: boolean) => void; accessibilityLabel: string; class?: string; testID?: string }) {
   return (
     <Switch
       class={props.class}
       checked={props.checked}
+      disabled={props.disabled}
       onChange={(e) => props.onChange?.(e.checked)}
       accessibilityLabel={props.accessibilityLabel}
-      trackClass="h-[18px] w-8 rounded-lg bg-secondary p-0.5 transition-colors duration-200 checked:bg-primary"
+      trackClass="h-[18px] w-8 rounded-lg bg-secondary p-0.5 transition-colors duration-200 checked:bg-primary disabled:opacity-40"
       thumbClass="size-3 rounded-full bg-muted-foreground shadow-sm transition-transform duration-200 checked:translate-x-4 checked:bg-primary-foreground"
       testID={props.testID}
     />

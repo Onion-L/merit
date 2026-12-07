@@ -2,7 +2,7 @@
 // is a stand-in (see `testing.ts`), so what is checked is where things go, not how wide a line truly is.
 import { describe, expect, test } from "bun:test";
 import { A4 } from "./types";
-import type { Page, TemplateId } from "./types";
+import type { Item, Page, TemplateId } from "./types";
 import { standInForThePage } from "./testing";
 
 standInForThePage();
@@ -46,6 +46,37 @@ describe("the page's layout", () => {
       }
     }
   });
+
+  for (const id of TEMPLATES) {
+    test(`the head draws its photo in ${id} at the one size, and hides it whole when the résumé does not`, () => {
+      const margin = SAMPLE.style.margin;
+      const width = A4.width - margin * 2;
+      // Shown: one photo, at the size every template keeps it.
+      const shown = layoutResume(asTemplate(id)).pages.flatMap((page) => page.items).filter((i) => i.kind === "image");
+      expect(shown.length).toBe(1);
+      expect([shown[0]!.width, shown[0]!.height]).toEqual([64, 64]);
+      const words = layoutResume(asTemplate(id)).pages[0]!.items.filter((i): i is Extract<Item, { kind: "text" }> => i.kind === "text" && i.ref?.module === "basics");
+      const name = words.find((i) => i.text === "Sam Taylor")!;
+      // A centered look hangs the photo over the name; a side column centers it in its own width; the others set the words beside it.
+      const first = words.reduce((top, i) => (i.y < top.y ? i : top));
+      if (id === "serif") {
+        expect(Math.abs(shown[0]!.x - (margin + (width - 64) / 2))).toBeLessThan(0.01);
+        expect(shown[0]!.y).toBeLessThan(name.y);
+      } else if (id === "twocolumn") {
+        expect(Math.abs(shown[0]!.x - (margin + (Math.round(width * 0.34) - 64) / 2))).toBeLessThan(0.01);
+      } else {
+        expect(shown[0]!.x).toBe(margin);
+        expect(first.x).toBe(margin + 76);
+      }
+      // Hidden: the photo is nowhere, and the head lays out as if there were no photo at all.
+      const hidden = layoutResume({ ...asTemplate(id), basics: { ...SAMPLE.basics, showAvatar: false } });
+      expect(hidden.pages.flatMap((page) => page.items).some((i) => i.kind === "image")).toBe(false);
+      const withoutPhoto = layoutResume({ ...asTemplate(id), basics: { ...SAMPLE.basics, avatar: null } });
+      expect(withoutPhoto.pages.flatMap((page) => page.items).some((i) => i.kind === "image")).toBe(false);
+      const said = (laid: { pages: Page[] }) => laid.pages[0]!.items.filter((i): i is Extract<Item, { kind: "text" }> => i.kind === "text" && i.ref?.module === "basics").map((i) => [i.text, i.x, i.y]);
+      expect(said(hidden)).toEqual(said(withoutPhoto));
+    });
+  }
 
   test("an empty résumé is one blank page, and a hidden section leaves the page", () => {
     const sample = SAMPLE;

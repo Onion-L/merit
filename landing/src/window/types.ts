@@ -79,6 +79,8 @@ export interface Basics {
   website: string;
   /** A photo, as the page can show it: an address or a data URL; or none. */
   avatar: string | null;
+  /** Whether the head draws the photo it keeps. Hiding it changes no page but this one: the photo's data stays. */
+  showAvatar: boolean;
   /** What the user adds to the head beside its fields; a pair with both its sides in is said on the page. */
   extras: Extra[];
 }

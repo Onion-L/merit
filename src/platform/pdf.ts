@@ -9,6 +9,7 @@ import type { FillItem, ImageItem, Item, Page, RuleItem, TextItem } from "../lay
 import { baselineOf } from "../layout/measure";
 import type { Measurer } from "../layout/measure";
 import { roundedPath } from "../layout/paint";
+import { coverIn } from "../layout/picture";
 import { TypeSetter } from "./pdfFonts";
 import type { Picture, Typeface } from "./pdfFonts";
 import { decodePng } from "./png";
@@ -340,7 +341,10 @@ class Names {
       roundedPath(cx, 0, 0, item.width, item.height, item.radius);
       cx.clip();
     }
-    cx.drawImage(item.src, 0, 0, item.width, item.height);
+    // The centered piece, where the picture's own size can be read, else the whole of it as it was drawn.
+    const piece = coverIn(item.src, item.width, item.height);
+    if (piece) cx.drawImage(item.src, piece.x, piece.y, piece.width, piece.height, 0, 0, item.width, item.height);
+    else cx.drawImage(item.src, 0, 0, item.width, item.height);
     const pixels = await rendered(canvas, Math.min(PICTURE_SCALE, IMAGE_LIMIT / Math.max(item.width, item.height)));
     this.image(item);
     this.set(`item:${item.src}`, pixels, item.width, item.height, 0, 0);

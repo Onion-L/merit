@@ -203,7 +203,7 @@ export function meritEngine() {
     name: UNTITLED,
     template: "classic",
     style: { ...DEFAULT_STYLE },
-    basics: { name: "", title: "", email: "", phone: "", location: "", website: "", avatar: null, extras: [] },
+    basics: { name: "", title: "", email: "", phone: "", location: "", website: "", avatar: null, showAvatar: true, extras: [] },
     summary: [],
     work: [],
     education: [],
@@ -425,7 +425,7 @@ export function meritEngine() {
   wait(50);
   press("change-avatar-text", null, 110, setBlur());
   wait(370);
-  step((S) => { S.resume.basics.avatar = PORTRAIT; S.dirty = true; S.edits++; });
+  step((S) => { S.resume.basics.avatar = PORTRAIT; S.resume.basics.showAvatar = true; S.dirty = true; S.edits++; });
   wait(270);
 
   /* 1 — the name, unhurried: a first thing written into a blank page. */

@@ -246,3 +246,40 @@ test("the head's extras are added, written, moved and taken out like a record's,
   expect(resume()).toBe(before);
   expect(historyOf("extras")).toEqual({ canUndo: true, canRedo: false });
 });
+
+test("the photo's switch is a step of its own each press, and a press that reads no change writes nothing", async () => {
+  await device("shown");
+  const edit = editWith("shown");
+  const resume = () => library().find((one) => one.id === "shown")!;
+  // A resume starts with its photo shown.
+  expect(resume().basics.showAvatar).toBe(true);
+  // Pressed when it already reads so, nothing is written and no step is taken.
+  edit.showAvatar(true);
+  expect(historyOf("shown")).toEqual({ canUndo: false, canRedo: false });
+  // Two presses are two steps of their own: one undo takes one press back.
+  edit.showAvatar(false);
+  expect(resume().basics.showAvatar).toBe(false);
+  edit.showAvatar(true);
+  expect(resume().basics.showAvatar).toBe(true);
+  undo("shown");
+  expect(resume().basics.showAvatar).toBe(false);
+  undo("shown");
+  expect(resume().basics.showAvatar).toBe(true);
+  expect(historyOf("shown")).toEqual({ canUndo: false, canRedo: true });
+});
+
+test("a photo picked comes in shown, and one undo takes the pick whole back", async () => {
+  await device("picked");
+  const edit = editWith("picked");
+  const resume = () => library().find((one) => one.id === "picked")!;
+  // Hidden first, so the test proves the pick brings its showing with it.
+  edit.showAvatar(false);
+  const was = resume().basics.avatar;
+  edit.pickAvatar("data:image/png;base64,AQID");
+  expect(resume().basics.avatar).toBe("data:image/png;base64,AQID");
+  expect(resume().basics.showAvatar).toBe(true);
+  // One undo, not two: the photo and its showing came in as one action.
+  undo("picked");
+  expect(resume().basics.avatar).toBe(was);
+  expect(resume().basics.showAvatar).toBe(false);
+});

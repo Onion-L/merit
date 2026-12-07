@@ -84,7 +84,7 @@ const classic: Look = {
   nameWeight: 700,
   nameTracking: -0.3,
   centered: false,
-  photo: { width: 62, height: 78, radius: 4 },
+  photo: { width: 64, height: 64, radius: 4 },
   titleScale: 1.12,
   titleWeight: 500,
   titleTracking: 0,
@@ -108,7 +108,7 @@ const serif: Look = {
   nameWeight: 700,
   nameTracking: 0.4,
   centered: true,
-  photo: null,
+  photo: { width: 64, height: 64, radius: 4 },
   titleScale: 1.05,
   titleWeight: 400,
   titleTracking: 0.2,
@@ -132,7 +132,7 @@ const swiss: Look = {
   nameWeight: 800,
   nameTracking: -0.5,
   centered: false,
-  photo: { width: 62, height: 78, radius: 3 },
+  photo: { width: 64, height: 64, radius: 3 },
   titleScale: 1.12,
   titleWeight: 500,
   titleTracking: 0,
@@ -156,7 +156,7 @@ const minimal: Look = {
   nameWeight: 300,
   nameTracking: 0.6,
   centered: false,
-  photo: null,
+  photo: { width: 64, height: 64, radius: 32 },
   titleScale: 1,
   titleWeight: 400,
   titleTracking: 0.4,
@@ -180,7 +180,7 @@ const timeline: Look = {
   nameWeight: 700,
   nameTracking: -0.2,
   centered: false,
-  photo: { width: 56, height: 56, radius: 28 },
+  photo: { width: 64, height: 64, radius: 32 },
   titleScale: 1.1,
   titleWeight: 600,
   titleTracking: 0,
@@ -326,8 +326,11 @@ function contacts(resume: Resume, kit: Kit): Run[] {
 function head(flow: Flow, kit: Kit, look: Look): void {
   const resume = kit.resume;
   const ref: BlockRef = { module: "basics" };
-  const photo = look.photo && resume.basics.avatar ? { ...look.photo, src: resume.basics.avatar } : null;
-  const beside = photo ? photo.width + 14 : 0;
+  // The photo is drawn only while its resume shows it: hidden, the head lays out as if there were none, and the photo's data stays.
+  const photo = look.photo && resume.basics.avatar && resume.basics.showAvatar ? { ...look.photo, src: resume.basics.avatar } : null;
+  // A look that centers its words hangs the photo over them; the others set the words beside it.
+  const above = photo !== null && look.centered;
+  const beside = photo === null || above ? 0 : photo.width + 12;
   const align = look.centered ? "center" : "left";
   flow.group({ ref, top: 0, keepWithNext: true }, (group) => {
     const lines = kit.flow(flow.width - beside);
@@ -336,13 +339,13 @@ function head(flow: Flow, kit: Kit, look: Look): void {
     const ways = contacts(resume, kit);
     if (ways.length > 0) lines.para(ways, { ref, top: 4, align });
     if (look.headRule) lines.rule({ ref, top: 8, thickness: 0.6, color: paper.faint });
-    let y = 0;
+    let y = above ? photo!.height + 8 : 0;
     for (const cluster of lines.clusters) {
-      group.add(cluster.items, beside, y + cluster.top);
+      group.add(cluster.items, above ? 0 : beside, y + cluster.top);
       y += cluster.top + cluster.height;
     }
-    if (photo) group.add([{ kind: "image", x: 0, y: 0, width: photo.width, height: photo.height, radius: photo.radius, src: photo.src, ref }], 0, 0);
-    group.atLeast(photo?.height ?? 0);
+    if (photo) group.add([{ kind: "image", x: above ? (flow.width - photo.width) / 2 : 0, y: 0, width: photo.width, height: photo.height, radius: photo.radius, src: photo.src, ref }], 0, 0);
+    group.atLeast(photo ? (above ? photo.height + 8 : photo.height) : 0);
   });
 }
 
@@ -639,8 +642,8 @@ function twoColumns(kit: Kit, margin: number, width: number): Item[][] {
   // The resume's order holds in each column on its own: a section never changes columns.
   const order = sectionOrderOf(resume);
 
-  // The side column: the photo, how to reach the person, and what they know.
-  if (resume.basics.avatar) side.image({ ref: basics, width: 64, height: 64, radius: 32, src: resume.basics.avatar, align: "center", keepWithNext: true });
+  // The side column: the photo, how to reach the person, and what they know. The photo is drawn only while its resume shows it.
+  if (resume.basics.avatar && resume.basics.showAvatar) side.image({ ref: basics, width: 64, height: 64, radius: 32, src: resume.basics.avatar, align: "center", keepWithNext: true });
   const ways = contacts(resume, kit).filter((run) => run.text !== "  ·  ");
   ways.forEach((run, index) => {
     side.para([run], { ref: basics, top: 5, align: "center" }, { keepWithNext: index < ways.length - 1 });

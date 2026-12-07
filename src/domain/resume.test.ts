@@ -90,6 +90,23 @@ test("a backup keeps the extras of the head, and a damaged one or an older one r
   expect(EXTRAS_LIMIT).toBe(4);
 });
 
+test("the head's photo shows until its resume hides it, and a file from before the switch reads as shown", () => {
+  // A resume starts with its photo shown, as does a fresh head.
+  expect(emptyBasics().showAvatar).toBe(true);
+  expect(createResume({ name: "", template: "classic" }).basics.showAvatar).toBe(true);
+  // A backup keeps the switch: hiding keeps the photo beside it, so turning it back on brings the photo with it.
+  const sample = createSampleResume();
+  const hidden = { ...sample, basics: { ...sample.basics, showAvatar: false } };
+  const back = parseBackup(toBackup(hidden));
+  expect(back.basics.showAvatar).toBe(false);
+  expect(back.basics.avatar).toBe(sample.basics.avatar);
+  // A file from before the head knew of the switch reads as shown, and what is no boolean reads as shown too.
+  expect(coerceResume({ basics: { name: "Ann", avatar: "data:image/png;base64,x" } })?.basics.showAvatar).toBe(true);
+  expect(coerceResume({ basics: { showAvatar: "no" } })?.basics.showAvatar).toBe(true);
+  expect(coerceResume({ basics: { showAvatar: null } })?.basics.showAvatar).toBe(true);
+  expect(coerceResume({ basics: { showAvatar: false } })?.basics.showAvatar).toBe(false);
+});
+
 test("a backup reads back as the resume it was written from", () => {
   const sample = createSampleResume();
   const back = parseBackup(toBackup(sample));
@@ -119,7 +136,7 @@ test("a resume with missing or bad fields keeps what can be read", () => {
   if (resume === null) return;
   expect(resume.id).toBe("r1");
   expect(resume.template).toBe("classic");
-  expect(resume.basics).toEqual({ name: "Ann", title: "", email: "", phone: "", location: "", website: "", avatar: null, extras: [] });
+  expect(resume.basics).toEqual({ name: "Ann", title: "", email: "", phone: "", location: "", website: "", avatar: null, showAvatar: true, extras: [] });
   expect(resume.work.length).toBe(1);
   // A description from before, a list of strings, is read as points: a string a point, as the page set each, a break in the string and all.
   expect(resume.work[0].description).toEqual(bulletRich(["Built things", "Shipped them\nlate"]));

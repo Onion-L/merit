@@ -35,10 +35,10 @@ function Shape(props: { item: () => FillItem | RuleItem; dark: boolean }) {
   );
 }
 
-/** A portrait. */
+/** A portrait. A picture of another shape than its box fills it with its centered piece, as the page's painters crop it (`coverIn`). */
 function Portrait(props: { item: () => ImageItem }) {
   const item = props.item;
-  return <Image src={item().src} class="absolute" style={{ left: item().x, top: item().y, width: item().width, height: item().height, borderRadius: item().radius }} />;
+  return <Image src={item().src} class="absolute" style={{ left: item().x, top: item().y, width: item().width, height: item().height, borderRadius: item().radius, objectFit: "cover" }} />;
 }
 
 /** A line of text. One that is a link is pressed where it is written. */

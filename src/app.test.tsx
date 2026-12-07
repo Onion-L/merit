@@ -724,6 +724,72 @@ test("a PDF's portrait comes in with its words as the resume's photo", async () 
   app.dispose();
 });
 
+test("the photo's switch stands in both panels, and each writes the one field", async () => {
+  const app = await start();
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  // The photo row's and the inspector's, both live while there is a photo.
+  expect(app.shows("id:avatar-toggle")).toBe(true);
+  expect(app.shows("id:setting-avatar")).toBe(true);
+  expect(app.enabled("id:setting-avatar")).toBe(true);
+  await app.press("id:avatar-toggle");
+  await settled(app, () => saved(app)[0].basics.showAvatar === false);
+  // The photo's data stays, for the switch to bring back.
+  expect(saved(app)[0].basics.avatar?.startsWith("data:image/")).toBe(true);
+  // The inspector's says the same of the same field.
+  await app.press("id:setting-avatar");
+  await settled(app, () => saved(app)[0].basics.showAvatar === true);
+  app.dispose();
+});
+
+test("without a photo the photo row has no switch and the inspector's stands dimmed", async () => {
+  const sample = createSampleResume();
+  const bare = { ...sample, id: "bare", name: "No Photo — Resume", basics: { ...sample.basics, avatar: null } };
+  const app = await start({ [LIBRARY_KEY]: JSON.stringify({ version: 1, resumes: [bare] }) });
+  await app.press("text:No Photo — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  expect(app.shows("id:avatar-toggle")).toBe(false);
+  expect(app.enabled("id:setting-avatar")).toBe(false);
+  app.dispose();
+});
+
+test("switching templates keeps the photo and what its resume says of showing it", async () => {
+  const app = await start();
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  // Hidden first, so the switch's saying travels with the photo, not only the photo.
+  await app.press("id:avatar-toggle");
+  await settled(app, () => saved(app)[0].basics.showAvatar === false);
+  await app.press("id:template-option-serif");
+  await settled(app, () => saved(app)[0].template === "serif");
+  expect(saved(app)[0].basics.avatar?.startsWith("data:image/")).toBe(true);
+  expect(saved(app)[0].basics.showAvatar).toBe(false);
+  await app.press("id:template-option-classic");
+  await settled(app, () => saved(app)[0].template === "classic");
+  expect(saved(app)[0].basics.avatar?.startsWith("data:image/")).toBe(true);
+  app.dispose();
+});
+
+test("a photo picked while its switch is off comes in shown, and one undo takes the pick whole back", async () => {
+  const app = await start();
+  if (await draws(app)) return;
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  await app.press("id:avatar-toggle");
+  await settled(app, () => saved(app)[0].basics.showAvatar === false);
+  const was = saved(app)[0].basics.avatar;
+  // A photo of three bytes the test made: what the pick carries is not the point.
+  app.onPick(() => [{ name: "photo.png", type: "image/png", data: new Uint8Array([1, 2, 3]) }]);
+  await app.press("id:change-avatar-text");
+  await settled(app, () => saved(app)[0].basics.avatar !== was);
+  // The photo that just came in shows.
+  expect(saved(app)[0].basics.showAvatar).toBe(true);
+  await app.press("id:undo");
+  await settled(app, () => saved(app)[0].basics.avatar === was);
+  expect(saved(app)[0].basics.showAvatar).toBe(false);
+  app.dispose();
+});
+
 test("the preview is dark while the app is, and turns back with it", async () => {
   const app = await start({ "merit.settings.v1": JSON.stringify({ language: "zh", appearance: "dark" }) });
   await app.press("text:Sam Taylor — Resume");

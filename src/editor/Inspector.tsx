@@ -11,7 +11,7 @@ import { sampleIn } from "../domain/sample";
 import { A4 } from "../layout/document";
 import { Sheet } from "../layout/render";
 import { laidOut } from "../layout/use";
-import { ColorSwatches, Icon, SegmentedControl, TextField } from "../ui";
+import { ColorSwatches, Icon, SegmentedControl, TextField, Toggle } from "../ui";
 import type { Option } from "../ui/field";
 import type { Choice } from "../ui/tabs";
 import { motion } from "../ui/motion";
@@ -171,9 +171,16 @@ function Style(props: { state: EditorState; edit: Edit }) {
   });
   // The template's own font, and the numbers every resume starts with; the accent is the accent card's.
   const reset = () => props.edit.style({ ...defaultStyle, font: templateDefaults[props.state.resume().template].font }, "resetStyle");
+  // Whether the head keeps a photo at all: without one there is nothing for the switch to draw.
+  const hasPhoto = () => props.state.resume().basics.avatar !== null;
   return (
     <View class="flex-col gap-3" testID="style-settings">
       <Card>
+        <View class="h-11 flex-row items-center gap-3 border-b border-card-border px-3" testID="row-avatar">
+          <Text class="shrink-0 text-[13px] text-foreground">{tx("field.showAvatar")}</Text>
+          <View class="min-w-0 flex-1" />
+          <Toggle checked={props.state.resume().basics.showAvatar} disabled={!hasPhoto()} onChange={(show) => props.edit.showAvatar(show)} accessibilityLabel={tx("field.showAvatar")} testID="setting-avatar" />
+        </View>
         <View class="h-11 flex-row items-center gap-3 border-b border-card-border px-3" testID="row-density">
           <Text class="shrink-0 text-[13px] text-foreground">{tx("inspector.density")}</Text>
           <SegmentedControl size="sm" items={densityItems()} value={densityOf(style()) ?? ""} onChange={(id) => chooseDensity(id as Density)} accessibilityLabel={tx("inspector.density")} testID="setting-density" />

@@ -32,6 +32,7 @@ export function createSampleResume(now = Date.now()): Resume {
       location: "New York, USA",
       website: "example.com/sam-taylor",
       avatar: samplePortrait,
+      showAvatar: true,
       extras: [],
     },
     summary: plainRich("Product engineer with five years of experience building web tools that people enjoy using. I care about small details, fast interfaces and clear code."),

@@ -104,6 +104,8 @@ export function coerceResume(value: unknown): Resume | null {
   const basics = isObject(value.basics) ? value.basics : {};
   const style = isObject(value.style) ? value.style : {};
   const avatar = typeof basics.avatar === "string" && /^data:image\//.test(basics.avatar) ? basics.avatar : null;
+  // The photo's switch: a file from before the head knew of it, and one that says nothing boolean, reads as shown.
+  const showAvatar = typeof basics.showAvatar === "boolean" ? basics.showAvatar : true;
   // The head's extras: each with its id, as every record's — two that share an id would be edited as one — and no more than the head may carry.
   const extras = records(basics.extras, (f) => ({ label: text(f.label), value: text(f.value) })).slice(0, EXTRAS_LIMIT);
   // A font the app does not have gives way to the template's own, as an unknown template gives way to `classic`.
@@ -145,6 +147,7 @@ export function coerceResume(value: unknown): Resume | null {
       location: text(basics.location),
       website: text(basics.website),
       avatar,
+      showAvatar,
       extras,
     },
     summary: rich(value.summary, value.summaryBold),

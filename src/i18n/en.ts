@@ -139,6 +139,7 @@ export const en: Record<MessageKey, string> = {
   "field.changeAvatar": "Change photo",
   "field.removeAvatar": "Remove photo",
   "field.photo": "Photo",
+  "field.showAvatar": "Show photo",
   "field.change": "Change",
   "field.extras": "Extra info",
   "field.extras.add": "Add extra info",

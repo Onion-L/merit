@@ -3,9 +3,10 @@
 import { OffscreenCanvas } from "nsh";
 import type { CanvasRenderingContext2D } from "nsh";
 import { paper } from "./document";
-import type { Page } from "./document";
+import type { ImageItem, Page } from "./document";
 import { baselineOf } from "./measure";
 import type { Measurer } from "./measure";
+import { coverIn } from "./picture";
 
 /** The pixels of a page exported as an image, per point: twice the page's points, sharp on any screen and in print. */
 export const EXPORT_SCALE = 2;
@@ -19,6 +20,13 @@ export function roundedPath(cx: CanvasRenderingContext2D, x: number, y: number, 
   cx.arcTo(x, y + height, x, y, r);
   cx.arcTo(x, y, x + width, y, r);
   cx.closePath();
+}
+
+/** The picture in its box: its centered piece, where its own size can be read, else the whole of it as it was drawn. */
+function drawPicture(cx: CanvasRenderingContext2D, item: ImageItem): void {
+  const piece = coverIn(item.src, item.width, item.height);
+  if (piece) cx.drawImage(item.src, piece.x, piece.y, piece.width, piece.height, item.x, item.y, item.width, item.height);
+  else cx.drawImage(item.src, item.x, item.y, item.width, item.height);
 }
 
 /** Paints the page on a canvas of the page's size, in points. */
@@ -42,10 +50,10 @@ export function paintPage(page: Page, cx: CanvasRenderingContext2D, measurer: Me
           roundedPath(cx, item.x, item.y, item.width, item.height, item.radius);
           cx.save();
           cx.clip();
-          cx.drawImage(item.src, item.x, item.y, item.width, item.height);
+          drawPicture(cx, item);
           cx.restore();
         } else {
-          cx.drawImage(item.src, item.x, item.y, item.width, item.height);
+          drawPicture(cx, item);
         }
         break;
       case "text": {

@@ -61,6 +61,8 @@ export interface Basics {
   website: string;
   /** A photo as a data URL, or none. */
   avatar: string | null;
+  /** Whether the head draws the photo it keeps. Hiding it changes no page but this one: the photo's data stays, and it is drawn again when the switch comes back on. */
+  showAvatar: boolean;
   /** What the user adds to the head beside its fields. One with both its label and its value in is something to show; a half-written one renders nowhere. */
   extras: Entry<Extra>[];
 }
@@ -291,7 +293,7 @@ export function uid(): string {
   return Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 8);
 }
 
-export const emptyBasics = (): Basics => ({ name: "", title: "", email: "", phone: "", location: "", website: "", avatar: null, extras: [] });
+export const emptyBasics = (): Basics => ({ name: "", title: "", email: "", phone: "", location: "", website: "", avatar: null, showAvatar: true, extras: [] });
 
 /** A new, empty record of a list module. */
 export function emptyEntry(module: "work"): Entry<Work>;

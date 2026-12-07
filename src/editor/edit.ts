@@ -57,6 +57,16 @@ const edit = (resumeId: string) => {
         const follows = UNTITLED.test(resume.name) || resume.name === resume.basics.name.trim();
         return { ...resume, basics, name: person && follows ? person : resume.name };
       }, `basics.${field}`),
+    /**
+     * Whether the head draws the photo it keeps. The photo's data stays whatever the switch says, so turning it back on
+     * brings the photo with it. Each press is a step of its own, as a section's hiding is; a press that reads no change
+     * returns the resume as it was, which the store records as no step at all.
+     */
+    showAvatar: (show: boolean) =>
+      change((resume) => (resume.basics.showAvatar === show ? resume : { ...resume, basics: { ...resume.basics, showAvatar: show } }), undefined),
+    /** The photo a pick brought in, shown from then on: one edit for both, so the one action is one step and one undo takes it whole back. */
+    pickAvatar: (dataUrl: string) =>
+      change((resume) => ({ ...resume, basics: { ...resume.basics, avatar: dataUrl, showAvatar: true } }), undefined),
     /** A new, empty extra of the head: its id, for the panel to write it by. `null` where the head carries its fill already — nothing is made, and no step of the history is taken. */
     addExtra: (): string | null => {
       const extra = { id: uid(), label: "", value: "" };
