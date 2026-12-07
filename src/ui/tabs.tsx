@@ -87,7 +87,7 @@ export function SegmentedControl(props: {
     <Tabs
       orientation="horizontal"
       accessibilityLabel={props.accessibilityLabel}
-      class={`flex-row flex-1 bg-secondary ${size.track} ${props.class ?? ""}`}
+      class={`flex-row flex-1 bg-segment-track ${size.track} ${props.class ?? ""}`}
       testID={props.testID}
     >
       <Each of={props.items} key={(item) => item.id}>
@@ -96,7 +96,7 @@ export function SegmentedControl(props: {
             selected={props.value === item().id}
             onPress={() => props.onChange?.(item().id)}
             accessibilityLabel={item().label}
-            class={`group flex-1 flex-row items-center justify-center gap-[5px] hover:text-foreground selected:bg-surface ${size.segment} ${quietText}`}
+            class={`group flex-1 flex-row items-center justify-center gap-[5px] border border-transparent hover:text-foreground selected:border-segment-border selected:bg-segment selected:shadow-sm ${size.segment} ${quietText}`}
             style={{ height: size.height }}
             testID={`${props.testID}-${item().id}`}
           >

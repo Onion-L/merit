@@ -17,7 +17,7 @@ See tests for behavioral verification:
 ## Design tokens (`theme.json`, `nsh.json`, `src/ui/`)
 
 - **Colors and surfaces**: use semantic tokens from `theme.json` (`bg-*`, `text-*`, `border-*`), never raw hex values in screens. Define every new token in both `light` and `dark`.
-  - Surface hierarchy (back to front): `background` / `home-background` (window canvas) → `sidebar` (persistent panels) → `card` / `surface` (elevated containers and controls) → `well` / `well-muted` (recessed tracks and wells).
+  - Surface hierarchy (back to front): `background` / `home-background` (window canvas) → `sidebar` (persistent panels) → `card` / `surface` (elevated containers and controls) → `well` / `well-muted` (recessed tracks and wells); `segment-track` / `segment` / `segment-border` give segmented controls distinct track-to-thumb separation in both themes.
   - Text contrast tiers: `foreground` → `soft-foreground` → `muted-foreground` → `faint-foreground`.
   - Semantic accents: `primary` (main emphasis), `secondary` / `muted` / `accent` (quiet fills and hover states), `destructive` / `success` / `info` (status and feedback), `ring` (focus), plus `border` / `card-border` / `input`.
   - `paper-*` and `sheet-*` tokens belong exclusively to the résumé page canvas and template previews so paper stays decoupled from the app theme ([D4](../DECISION.md#d4--dark-paper-is-a-remap-on-screen-only)).

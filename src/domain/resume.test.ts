@@ -1,7 +1,7 @@
 import { expect, test } from "nsh/test";
 import { DataError, coerceResume, parseBackup, toBackup } from "./backup";
-import { createResume, fileStem, formatMonth, isEmail, isHidden, isModuleEmpty, isProficiency, isResumeEmpty, isUrl, orderedModules, sectionOrderOf, showsSection, toUrl, uid } from "./resume";
-import type { OrderedModule, Resume } from "./resume";
+import { createResume, defaultStyle, densityIds, densityOf, densityPresets, fileStem, formatMonth, hasDensityPreset, isEmail, isHidden, isModuleEmpty, isProficiency, isResumeEmpty, isUrl, orderedModules, PT_PER_MM, sectionOrderOf, showsSection, styleLimits, toUrl, uid } from "./resume";
+import type { DensityStyle, OrderedModule, Resume } from "./resume";
 import { bulletRich, emptyRich, plainRich } from "./rich";
 import { createSampleResume } from "./sample";
 
@@ -171,4 +171,83 @@ test("a backup keeps the summary as it was made, and one from before the summary
   ).toEqual([{ runs: [{ text: "oksite" }, { text: "mail", link: "mailto:me@example.com" }] }]);
   // A summary that is nothing at all is the empty rich text, not nothing.
   expect(coerceResume({})?.summary).toEqual([{ runs: [] }]);
+});
+
+test("a style reads as the density whose numbers it has, or has each less than 15% off its own: between two densities as the nearer, and with one number 15% off as none", () => {
+  // Each density reads as itself, whatever the font and the accent: a density sets numbers alone.
+  for (const density of densityIds) expect(densityOf({ ...defaultStyle, font: "georgia", accent: "#2F5D50", ...densityPresets[density] })).toBe(density);
+  // A new resume starts within the standard density, though its 48pt margin is not yet the exact 18mm preset.
+  expect(densityOf(createSampleResume().style)).toBe("standard");
+  const loose = { ...defaultStyle, ...densityPresets.loose };
+  /** The loose numbers with `key` set to `value`. */
+  const withNumber = (key: keyof DensityStyle, value: number) => ({ ...loose, [key]: value });
+  /** A margin as the inspector takes it typed, in millimeters. */
+  const typed = (mm: number) => Number((mm * PT_PER_MM).toFixed(2));
+  // Each number on its own, a tenth off the density's, and then nearly the tolerance off, is still the density's.
+  for (const [key, value] of [
+    ["fontSize", 13.2],
+    ["lineHeight", 1.65],
+    ["sectionGap", 22],
+    ["margin", typed(21.3)],
+  ] as const) {
+    const reads = densityOf(withNumber(key, value));
+    expect(reads === "loose" ? reads : `${key} at ${value} reads as ${reads}`).toBe("loose");
+  }
+  // Each number on its own, 15% off — the step the inspector's numbers take past that — is off the density, and none other is near: nothing is lit.
+  for (const [key, value] of [
+    ["fontSize", 13.8],
+    ["lineHeight", 1.725],
+    ["sectionGap", 23],
+    ["sectionGap", 17],
+    ["margin", typed(21.25)],
+  ] as const) {
+    const reads = densityOf(withNumber(key, value));
+    expect(reads === null ? "none" : `${key} at ${value} reads as ${reads}`).toBe("none");
+  }
+  // Between two densities, each within the tolerance, the nearer is the one that reads.
+  const standard = { ...defaultStyle, ...densityPresets.standard };
+  expect(densityOf({ ...standard, fontSize: 10.2 })).toBe("standard");
+  expect(densityOf({ ...defaultStyle, ...densityPresets.compact, fontSize: 10.2, lineHeight: 1.35 })).toBe("compact");
+  // `hasDensityPreset` is exact across the four numbers (ignoring font and accent), unlike `densityOf`.
+  for (const density of densityIds) {
+    expect(hasDensityPreset({ ...defaultStyle, font: "georgia", accent: "#2F5D50", ...densityPresets[density] }, density)).toBe(true);
+  }
+  expect(hasDensityPreset(createSampleResume().style, "standard")).toBe(false);
+  expect(hasDensityPreset(withNumber("sectionGap", 21), "loose")).toBe(false);
+});
+
+test("a resume set in a density, written as a backup and read back, reads as that density still", () => {
+  const sample = createSampleResume();
+  for (const density of densityIds) {
+    const set = { ...sample, style: { ...sample.style, ...densityPresets[density] } };
+    const back = parseBackup(toBackup(set));
+    // Each number is one the app lets a user set, so the reader clamps none of it.
+    expect(back.style).toEqual(set.style);
+    expect(densityOf(back.style)).toBe(density);
+  }
+});
+
+test("density presets sit inside style limits, stay ordered, and never cross-trigger on single-axis edits", () => {
+  const keys = ["fontSize", "lineHeight", "sectionGap", "margin"] as const;
+  for (const density of densityIds) {
+    const preset = densityPresets[density];
+    for (const key of keys) {
+      expect(preset[key] > styleLimits[key].min).toBe(true);
+      expect(preset[key] < styleLimits[key].max).toBe(true);
+    }
+  }
+  for (const key of keys) {
+    expect(densityPresets.loose[key] > densityPresets.standard[key]).toBe(true);
+    expect(densityPresets.standard[key] > densityPresets.compact[key]).toBe(true);
+  }
+  for (const from of densityIds) {
+    for (const to of densityIds) {
+      if (from === to) continue;
+      for (const key of keys) {
+        const edited = { ...defaultStyle, ...densityPresets[from], [key]: densityPresets[to][key] };
+        const matched = densityOf(edited);
+        expect(matched === null || matched === from).toBe(true);
+      }
+    }
+  }
 });

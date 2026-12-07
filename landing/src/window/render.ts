@@ -3,7 +3,8 @@
    what moves every frame (the pointer, a hover, a caret, the sheet's zoom) is set on the elements it touches.
    It runs in a page only. */
 import type { Locale } from "../i18n";
-import { FONT_OPTIONS } from "./layout";
+import { DEFAULT_STYLE, densityOf, FONT_OPTIONS, PT_PER_MM } from "./layout";
+import type { Density } from "./layout";
 import { A4, blockKey } from "./types";
 import { ACCENTS, TEMPLATE_IDS, TEMPLATE_NAMES } from "./templates";
 import { ICONS } from "./icons";
@@ -58,6 +59,10 @@ const WIN_COPY: Record<Locale, {
   template: string;
   style: string;
   font: string;
+  density: string;
+  densityLoose: string;
+  densityStandard: string;
+  densityCompact: string;
   fontSize: string;
   lineHeight: string;
   sectionGap: string;
@@ -97,6 +102,10 @@ const WIN_COPY: Record<Locale, {
     template: "模板",
     style: "样式",
     font: "字体",
+    density: "排版密度",
+    densityLoose: "宽松",
+    densityStandard: "标准",
+    densityCompact: "紧凑",
     fontSize: "正文字号",
     lineHeight: "行距",
     sectionGap: "模块间距",
@@ -136,6 +145,10 @@ const WIN_COPY: Record<Locale, {
     template: "Template",
     style: "Style",
     font: "Font",
+    density: "Density",
+    densityLoose: "Loose",
+    densityStandard: "Standard",
+    densityCompact: "Compact",
     fontSize: "Body size",
     lineHeight: "Line spacing",
     sectionGap: "Section spacing",
@@ -419,16 +432,26 @@ const FONT_LABEL: Record<string, string> = {
 };
 
 /* ---- the inspector ---- */
-function inspectorHTML(S: { resume: Pick<Resume, "template"> & { style: Pick<ResumeStyle, "accent" | "font"> } }, thumbs: Record<TemplateId, Page>, locale: Locale, fontMenuOpen = false): string {
+function inspectorHTML(S: { resume: Pick<Resume, "template"> & { style: ResumeStyle } }, thumbs: Record<TemplateId, Page>, locale: Locale, fontMenuOpen = false): string {
   const w = WIN_COPY[locale];
-  const fontId = S.resume.style.font;
+  const st = S.resume.style;
+  const fontId = st.font;
   const fontLabel = FONT_LABEL[fontId] ?? "Inter";
   const fontFamily = FONT_OPTIONS.find((f) => f.id === fontId)?.family ?? FONT_OPTIONS[0]!.family;
   const row = (rowId: string, setId: string, label: string, value: string, unit: string): string => {
     const setW = 251 - boxWidth(label, 13) - (unit ? 24 + boxWidth(unit, 13) : 12);
     return `<div class="srow" data-testid="${rowId}">${T(label, 13, 16)}<span class="set" data-testid="${setId}" style="width:${setW}px;">${T(value, 13, 16, { color: MUTED, align: "r", w: setW })}</span>${unit ? T(unit, 13, 16, { color: MUTED }) : ""}</div>`;
   };
-  const accent = S.resume.style.accent.toUpperCase();
+  // The sample starts in standard density, so that segment is the one lit (D25). The row sits above the font, and the font menu opens under the font row.
+  const activeDensity = densityOf(st);
+  const densities = [["loose", w.densityLoose], ["standard", w.densityStandard], ["compact", w.densityCompact]] as const;
+  const segW = (251 - boxWidth(w.density, 13) - 12 - 8) / 3;
+  const densityRow = `<div class="srow" data-testid="row-density">${T(w.density, 13, 16)}<div class="dseg" role="tablist" aria-label="${esc(w.density)}" data-testid="setting-density">${densities.map(([id, label]) => {
+    const on = id === activeDensity;
+    return `<div class="dopt${on ? " on" : ""}" role="tab" tabindex="${on || (activeDensity === null && id === "loose") ? 0 : -1}" aria-selected="${on}" data-density="${id}" data-testid="setting-density-${id}">${T(label, 11, 16, { weight: on ? 500 : 400, w: segW, align: "c" })}</div>`;
+  }).join("")}</div></div>`;
+  const accent = st.accent.toUpperCase();
+  const marginsMm = (st.margin / PT_PER_MM).toFixed(1);
   const fontMenu = fontMenuOpen
     ? `<div class="fmenu" role="listbox" aria-label="${esc(w.font)}" data-testid="font-menu">${FONT_OPTIONS.map((f) => {
         const label = FONT_LABEL[f.id] ?? f.id;
@@ -444,24 +467,25 @@ function inspectorHTML(S: { resume: Pick<Resume, "template"> & { style: Pick<Res
     <div class="gtitle" ${fb("group-style", "title")} data-testid="group-style-toggle">${ic("chevron-down", 12)}${T(w.style, 13, 16, { weight: 500 })}</div>
     <div class="gcontent" data-testid="style-settings" style="position:relative">
       <div class="scard">
+        ${densityRow}
         <div class="srow frow" role="button" tabindex="0" aria-haspopup="listbox" aria-expanded="${fontMenuOpen}" data-font-trigger="1" data-testid="row-font" style="gap:0">${T(w.font, 13, 16)}<span class="set" data-testid="setting-font" style="width:${251 - boxWidth(w.font, 13)}px;">${T(fontLabel, 13, 16, { color: MUTED, align: "r", w: 251 - boxWidth(w.font, 13) })}</span></div>
-        ${row("row-setting-size", "setting-size", w.fontSize, "10.5", "pt")}
-        ${row("row-setting-leading", "setting-leading", w.lineHeight, "1.4", "")}
-        ${row("row-setting-gap", "setting-gap", w.sectionGap, "14", "pt")}
-        ${row("row-setting-margins", "setting-margins", w.margins, "16.9", "mm")}
+        ${row("row-setting-size", "setting-size", w.fontSize, String(st.fontSize), "pt")}
+        ${row("row-setting-leading", "setting-leading", w.lineHeight, String(st.lineHeight), "")}
+        ${row("row-setting-gap", "setting-gap", w.sectionGap, String(st.sectionGap), "pt")}
+        ${row("row-setting-margins", "setting-margins", w.margins, marginsMm, "mm")}
       </div>
       ${fontMenu}
       <div class="reset" role="button" tabindex="0" aria-label="${esc(w.reset)}" ${fb("style-reset", "reset")} data-testid="style-reset">${ic("undo-2", 14, INFO)}${T(w.reset, 13, 16, { color: INFO })}</div>
       <div class="acard" data-testid="accent-card">
-        <div class="arow">${T(w.accent, 13, 16)}<span class="sp"></span><span class="adot" style="background:${S.resume.style.accent}"></span><span class="ahex" data-testid="setting-accent-hex">${T(accent, 13, 16, { color: MUTED, align: "r", w: 88 })}</span></div>
+        <div class="arow">${T(w.accent, 13, 16)}<span class="sp"></span><span class="adot" style="background:${st.accent}"></span><span class="ahex" data-testid="setting-accent-hex">${T(accent, 13, 16, { color: MUTED, align: "r", w: 88 })}</span></div>
         <div class="swatches" data-testid="setting-accent">${ACCENTS.map(([id, hex]) => {
-          const on = S.resume.style.accent.toUpperCase() === hex;
+          const on = st.accent.toUpperCase() === hex;
           return `<span class="swb${on ? " on" : ""}" role="button" tabindex="0" aria-pressed="${on}" aria-label="${hex}" data-accent="${hex}" ${fb(`setting-accent-${id}`, on ? "" : "swatch")} data-testid="setting-accent-${id}" style="${on ? "border-color:var(--fg);" : ""}"><span class="d" style="background:${hex};${on ? "width:16px;height:16px;box-shadow:0 0 0 2px var(--sidebar);" : ""}"></span></span>`;
         }).join("")}</div>
       </div>
       <div class="acard" data-testid="preview-card" style="margin-top:12px">
-        <div class="prow">${T(w.preview, 13, 16, { color: FG })}<span class="sp"></span>${T(`${fontLabel.toUpperCase()} 10.5 / 1.4`, 11, 14, { color: FAINT, ls: 0.275, tabular: true })}</div>
-        <div class="psample">${T(w.typeSample, 10.5, 1.4, { color: FG, family: fontFamily, id: "type-sample" })}</div>
+        <div class="prow">${T(w.preview, 13, 16, { color: FG })}<span class="sp"></span>${T(`${fontLabel.toUpperCase()} ${st.fontSize} / ${st.lineHeight}`, 11, 14, { color: FAINT, ls: 0.275, tabular: true })}</div>
+        <div class="psample"${st.fontSize > 10.5 ? ` style="height:${Math.round(12 + st.fontSize * st.lineHeight + 8)}px;"` : ""}>${T(w.typeSample, st.fontSize, st.lineHeight, { color: FG, family: fontFamily, id: "type-sample" })}</div>
       </div>
       <div class="hint" style="margin-top:12px">${T(w.inspectorHint, 11, 16, { color: MUTED })}</div>
     </div>
@@ -653,6 +677,7 @@ export interface Window {
 
 export interface WindowHandlers {
   onTemplate?: (id: TemplateId) => void;
+  onDensity?: (density: Density) => void;
   onAccent?: (hex: string) => void;
   onFont?: (font: string) => void;
   onReset?: () => void;
@@ -663,7 +688,7 @@ export interface WindowHandlers {
 export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>, initialLocale: Locale = "zh", handlers: WindowHandlers = {}): Window {
   let locale: Locale = initialLocale;
   let fontMenuOpen = false;
-  let lastInspectorResume: { template: TemplateId; style: { accent: string; font: string } } = { template: "classic", style: { accent: "#1F1F1F", font: "inter" } };
+  let lastInspectorResume: { template: TemplateId; style: ResumeStyle } = { template: "classic", style: { ...DEFAULT_STYLE } };
   const mw = document.createElement("div");
   mw.className = "mw";
   mw.innerHTML = `<div class="hdr" data-testid="app-header"></div>
@@ -717,6 +742,11 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
       handlers.onTemplate?.(tpl.dataset.template as TemplateId);
       return;
     }
+    const dens = target.closest<HTMLElement>("[data-density]");
+    if (dens) {
+      handlers.onDensity?.(dens.dataset.density as Density);
+      return;
+    }
     const sw = target.closest<HTMLElement>("[data-accent]");
     if (sw) {
       handlers.onAccent?.(sw.dataset.accent!);
@@ -733,8 +763,18 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
       redrawInspector();
       return;
     }
+    const seg = (e.target as Element | null)?.closest<HTMLElement>("[data-density]");
+    if (seg && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      e.preventDefault();
+      const order: Density[] = ["loose", "standard", "compact"];
+      const at = order.indexOf(seg.dataset.density as Density);
+      const next = order[(at + (e.key === "ArrowRight" ? 1 : 2)) % order.length]!;
+      el.insp.querySelector<HTMLElement>(`[data-density="${next}"]`)?.focus({ preventScroll: true });
+      handlers.onDensity?.(next);
+      return;
+    }
     if (e.key !== "Enter" && e.key !== " ") return;
-    if ((e.target as Element | null)?.closest("[data-template],[data-accent],[data-testid='style-reset'],[data-font-trigger],[data-font]")) {
+    if ((e.target as Element | null)?.closest("[data-template],[data-density],[data-accent],[data-testid='style-reset'],[data-font-trigger],[data-font]")) {
       e.preventDefault();
       triggerInspector(e.target);
     }
@@ -798,7 +838,7 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
         if (!C.scroll) el.fscroll.scrollTop = prevScroll;
       }
       if (C.insp) {
-        lastInspectorResume = { template: S.resume.template, style: { accent: S.resume.style.accent, font: S.resume.style.font } };
+        lastInspectorResume = { template: S.resume.template, style: { ...S.resume.style } };
         redrawInspector();
       }
       if (C.page || C.scale) {

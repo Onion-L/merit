@@ -3,7 +3,7 @@
 import { expect, open, test } from "nsh/test";
 import type { App } from "nsh/test";
 import { toBackup } from "./domain/backup";
-import { templateIds } from "./domain/resume";
+import { densityPresets, templateIds } from "./domain/resume";
 import type { Resume } from "./domain/resume";
 import { bulletRich, emptyRich, legacyRich, plainRich, textOf } from "./domain/rich";
 import type { RichRun, RichText } from "./domain/rich";
@@ -365,6 +365,77 @@ test("a template is switched to without losing a word, and so is each style sett
   await app.clear("id:setting-leading");
   await app.type("id:setting-leading", "1.7");
   await settled(app, () => saved(app)[0].style.lineHeight === 1.7);
+});
+
+test("the style offers three densities: one sets the size, the leading, the section spacing and the margins at once, stays lit while each is less than 15% off its own, and undoes in one step", async () => {
+  const app = await start();
+  await openSample(app);
+  /** Whether the inspector lights a density. */
+  const lit = (density: string) => app.accessibility(`id:setting-density-${density}`)?.selected;
+  /** The lights of the three, loose, standard and compact. */
+  const lights = () => [lit("loose"), lit("standard"), lit("compact")];
+  // A new resume starts in the standard density: that segment is lit.
+  for (const word of ["排版密度", "宽松", "标准", "紧凑"]) expect(app.texts()).toContain(word);
+  expect(lights()).toEqual([false, true, false]);
+  const sample = createSampleResume().style;
+  const head = () => app.layout("id:block-basics-section")!.y;
+  const headBefore = head();
+  await app.press("id:setting-density-loose");
+  await settled(app, () => saved(app)[0].style.fontSize === densityPresets.loose.fontSize);
+  // The four numbers at once, with the font and the accent as they were. The rows say what was set, the margins as they are typed.
+  const loose = { font: sample.font, accent: sample.accent, ...densityPresets.loose };
+  expect(saved(app)[0].style).toEqual(loose);
+  expect([app.value("id:setting-size"), app.value("id:setting-leading"), app.value("id:setting-gap"), app.value("id:setting-margins")]).toEqual(["12", "1.5", "20", "25.0"]);
+  expect(lights()).toEqual([true, false, false]);
+  // The page follows: its head stands lower on the wider margin.
+  await app.waitUntil(() => head() > headBefore, { timeout: 3000 });
+  // Pressed once more, the density in use sets nothing: one undo takes back the one change, the four numbers together.
+  await app.press("id:setting-density-loose");
+  await app.press("id:undo");
+  await settled(app, () => saved(app)[0].style.fontSize === sample.fontSize);
+  expect(saved(app)[0].style).toEqual(sample);
+  expect(lights()).toEqual([false, true, false]);
+  await app.press("id:redo");
+  await settled(app, () => saved(app)[0].style.fontSize === densityPresets.loose.fontSize);
+  expect(saved(app)[0].style).toEqual(loose);
+  // A number typed a tenth off the density's own leaves it lit; one typed 15% off takes the light off every density, and typed back, it is lit again.
+  const gap = async (value: number) => {
+    await app.clear("id:setting-gap");
+    await app.type("id:setting-gap", String(value));
+    await settled(app, () => saved(app)[0].style.sectionGap === value);
+  };
+  await gap(22);
+  expect(lights()).toEqual([true, false, false]);
+  await gap(23);
+  expect(lights()).toEqual([false, false, false]);
+  await gap(20);
+  expect(lights()).toEqual([true, false, false]);
+  // Tweaked within tolerance, pressing that same density snaps its four numbers back, and updates a focused number row at once.
+  await gap(22);
+  await app.press("id:setting-density-loose");
+  await settled(app, () => saved(app)[0].style.sectionGap === densityPresets.loose.sectionGap);
+  expect(app.value("id:setting-gap")).toBe("20");
+  await gap(22);
+  await app.press("id:setting-density-compact");
+  await settled(app, () => saved(app)[0].style.sectionGap === densityPresets.compact.sectionGap);
+  expect([app.value("id:setting-size"), app.value("id:setting-leading"), app.value("id:setting-gap"), app.value("id:setting-margins")]).toEqual(["10", "1.3", "10", "15.0"]);
+  expect(lights()).toEqual([false, false, true]);
+});
+
+test("the density segments fit inside the narrow medium inspector in English without clipping", async () => {
+  const app = await start({ "merit.settings.v1": JSON.stringify({ language: "en", appearance: "system", autoSave: true }) });
+  await app.setViewport(1200, 900);
+  await app.waitUntil(() => Math.abs((app.layout("id:app")?.width ?? 0) - 1200) < 1, { timeout: 3000 });
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitUntil(() => app.texts().includes("Export"), { timeout: 5000 });
+  expect(app.layout("id:right-column")?.width).toBe(268);
+  const rowBox = app.layout("id:row-density")!;
+  for (const id of ["loose", "standard", "compact"]) {
+    const seg = app.layout(`id:setting-density-${id}`)!;
+    expect(seg.x).toBeGreaterThanOrEqual(rowBox.x);
+    expect(seg.x + seg.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+    expect(seg.height).toBeLessThanOrEqual(rowBox.height);
+  }
 });
 
 test("both new-resume menus offer every template, and choosing one opens a blank resume in its style", async () => {

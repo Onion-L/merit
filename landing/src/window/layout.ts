@@ -2,7 +2,7 @@
    where the app asks the platform's own text engine. It gives the pages the window shows: the same items the app's
    preview draws, in page points. It runs in a page only: it measures as it loads. */
 import { A4, blockKey } from "./types";
-import type { BlockRef, Entry, Face, Item, LaidOut, ListModule, Page, PlacedBlock, Resume, RichBlock } from "./types";
+import type { BlockRef, Entry, Face, Item, LaidOut, ListModule, Page, PlacedBlock, Resume, ResumeStyle, RichBlock } from "./types";
 
 export const PAPER = { white: "#FFFFFF", ink: "#1A1A1A", muted: "#5E5E5E", faint: "#8A8A8A" };
 export const FONT_OPTIONS = [
@@ -22,6 +22,35 @@ export const TEMPLATE_DEFAULTS: Record<string, { font: string; accent: string }>
   timeline: { font: "inter", accent: "#2563EB" },
 };
 export const DEFAULT_STYLE = { ...TEMPLATE_DEFAULTS.classic!, fontSize: 10.5, lineHeight: 1.4, sectionGap: 14, margin: 48 };
+export const PT_PER_MM = 72 / 25.4;
+const marginInPoints = (mm: number) => Number((mm * PT_PER_MM).toFixed(2));
+export const DENSITY_IDS = ["loose", "standard", "compact"] as const;
+export type Density = (typeof DENSITY_IDS)[number];
+export type DensityStyle = Pick<ResumeStyle, "fontSize" | "lineHeight" | "sectionGap" | "margin">;
+const DENSITY_NUMBERS = ["fontSize", "lineHeight", "sectionGap", "margin"] as const satisfies readonly (keyof DensityStyle)[];
+export const DENSITY_PRESETS: Record<Density, DensityStyle> = {
+  loose: { fontSize: 12, lineHeight: 1.5, sectionGap: 20, margin: marginInPoints(25) },
+  standard: { fontSize: 10.5, lineHeight: 1.4, sectionGap: 14, margin: marginInPoints(18) },
+  compact: { fontSize: 10, lineHeight: 1.3, sectionGap: 10, margin: marginInPoints(15) },
+};
+const DENSITY_TOLERANCE = 0.15;
+const KEPT_TO_HUNDREDTHS = 0.001;
+/** The density a style reads as, read off its four numbers alone (app D25). */
+export function densityOf(style: ResumeStyle): Density | null {
+  let match: Density | null = null;
+  let nearest = Infinity;
+  for (const density of DENSITY_IDS) {
+    const preset = DENSITY_PRESETS[density];
+    const off = DENSITY_NUMBERS.map((key) => Math.abs(style[key] - preset[key]) / preset[key]);
+    if (Math.max(...off) >= DENSITY_TOLERANCE - KEPT_TO_HUNDREDTHS) continue;
+    const all = off.reduce((sum, share) => sum + share, 0);
+    if (all < nearest) {
+      nearest = all;
+      match = density;
+    }
+  }
+  return match;
+}
 export const ORDERED = ["summary", "work", "education", "projects", "skills", "certificates", "languages"];
 const PAGE_WORDS = {
   en: {

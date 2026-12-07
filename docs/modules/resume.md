@@ -22,6 +22,7 @@ See tests for behavioral verification:
 - **User section titles**: `sectionTitles` overrides a module's title in the language written; blank/absent titles fall back via `sectionTitleIn` to the résumé's own language.
 - **Record identity**: every list record is `Entry<T>` with an `id` from `uid()`, used across undo, reordering and preview block matching.
 - **Style belongs to the résumé** ([D5](../DECISION.md#d5--style-belongs-to-the-r-sum-not-to-its-template)): `templateDefaults` is only an initial preset; `defaultStyle` and `styleLimits` govern both the inspector and backup coercion.
+- **A density is read off the style's numbers, not kept beside them** ([D25](../DECISION.md#d25--a-density-is-read-off-the-style-s-numbers-not-kept-beside-them)): `densityPresets` holds what each of the three sets and `densityOf(style)` says which one a style reads as. Nothing of it is stored, so the backup format and `coerceResume` have no field for it. See [backup and migration](../../src/domain/resume.test.ts).
 - **Visibility vs emptiness**: `isEntryEmpty` / `isModuleEmpty` and `isHidden` combine in `showsSection` to decide what reaches pages and exports. `isResumeEmpty` checks content alone (hiding all sections does not make a résumé blank).
 - **Dates and fonts**: dates are stored as `YYYY-MM` or `YYYY` (`isMonth`) and formatted via `formatMonth` in the résumé's own language (`dateStyleOf`). `fonts` pairs family lists with ascent/descent fallbacks for the measurer.
 - **Rich text (`src/domain/rich.ts`)**: owns normalization (`tidyRich`), comparison (`sameRich`), legacy migration (`legacyRich`), and `RichEditor` document/selection mapping ([D21](../DECISION.md#d21--a-rich-text-is-the-r-sum-s-own-shape-and-its-field-is-nsh-base-s-richeditor-under-the-r-sum-s-one-history)).
@@ -44,6 +45,7 @@ See tests for behavioral verification:
 ## Breaks when
 
 - A field is added to `Resume`, `Basics` or a record type without updating `emptyEntry` and `coerceResume` in `src/domain/` and `src/editor/schema.ts`.
+- A density's number stands outside `styleLimits`: the reader clamps it, and a résumé set in that density reads back as none.
 - The stored shape changes without incrementing the storage key version or teaching `coerceResume` the prior shape.
 - A reader throws a plain `Error` instead of `DataError` (surfaces as generic corruption).
 - Code mutates a résumé outside `updateResume`, or writes `merit.library.v1` directly (breaks undo, dirty state and write serialization).
@@ -53,6 +55,6 @@ See tests for behavioral verification:
 
 ## When to update
 
-- A module, field, template, style limit, font option or rich-text field changes.
+- A module, field, template, style limit, density, font option or rich-text field changes.
 - `BACKUP_VERSION`, storage key versions or `DataProblem` kinds change.
 - Store boundaries (`updateResume`, `written` snapshot, `session.ts`, `settings.ts`) or coalescing/save guarantees change.

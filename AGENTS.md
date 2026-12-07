@@ -41,7 +41,7 @@ Real targets build `nsh-extra` with the Rust toolchain. The web build needs `rus
 
 Read the relevant guide before changing code (tests specify *what*; docs explain *why* and constraints per D12/D23 — see [conventions](docs/modules/conventions.md) for documentation rules):
 
-- [Decisions](docs/DECISION.md) — architectural decisions (`D1`–`D24`). Read the relevant `D<n>` before changing an architectural choice.
+- [Decisions](docs/DECISION.md) — architectural decisions (`D1`–`D25`). Read the relevant `D<n>` before changing an architectural choice.
 - [Conventions](docs/modules/conventions.md) — cross-module rules: style, imports, state, tests and documentation. Read when adding a file, dependency or doc update, or deciding where something belongs.
 - [Resume](docs/modules/resume.md) — résumé model, file/storage shapes, save/undo, tabs and settings. See [backup](src/domain/resume.test.ts), [rich text](src/domain/rich.test.ts), [library](src/store/library.test.ts) and [session](src/store/session.test.ts) tests.
 - **Layout** — read [measurement](src/layout/measure.ts) for fonts and metrics, [composition](src/layout/compose.ts) for templates and pagination. See [layout tests](src/layout/compose.test.ts) and [D3–D4](docs/DECISION.md#d3--one-layout-for-the-preview-and-paginated-exports).

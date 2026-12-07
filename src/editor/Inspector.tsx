@@ -4,15 +4,16 @@
 import { Button as BaseButton, Collapsible, Select } from "nsh/base";
 import { Scroll, Text, View, effect, signal } from "nsh";
 import type { Accessor, JSX } from "nsh";
-import { defaultStyle, fonts, styleLimits, templateIds, templateDefaults } from "../domain/resume";
-import type { TemplateId } from "../domain/resume";
+import { PT_PER_MM, defaultStyle, densityIds, densityOf, densityPresets, fonts, hasDensityPreset, styleLimits, templateIds, templateDefaults } from "../domain/resume";
+import type { Density, TemplateId } from "../domain/resume";
 import { tx, templateName } from "../i18n";
 import { sampleIn } from "../domain/sample";
 import { A4 } from "../layout/document";
 import { Sheet } from "../layout/render";
 import { laidOut } from "../layout/use";
-import { ColorSwatches, Icon, TextField } from "../ui";
+import { ColorSwatches, Icon, SegmentedControl, TextField } from "../ui";
 import type { Option } from "../ui/field";
+import type { Choice } from "../ui/tabs";
 import { motion } from "../ui/motion";
 import type editWith from "./edit";
 import type { EditorState } from "./state";
@@ -36,9 +37,6 @@ const accents = [
   { id: "navy", value: "#1E3A8A" },
   { id: "steel", value: "#0369A1" },
 ];
-
-/** Points to millimeters, as the margins are typed on paper: one mm is these points. */
-const PT_PER_MM = 72 / 25.4;
 
 /** The raised card a group's settings sit in. */
 function Card(props: { children?: JSX.Element; testID?: string }) {
@@ -110,16 +108,22 @@ function NumberRow(props: {
 }) {
   const text = signal("");
   const editing = signal(false);
+  let written = props.value();
   const shown = () => (props.scale ? (props.value() / props.scale).toFixed(props.digits ?? 1) : String(props.value()));
-  // The text follows the resume while it is not being written, so another way of changing the value shows at once.
+  // The text follows the resume while it is not being written, and when something outside this row (a density, reset, or undo) moves the number.
   effect(() => {
-    if (!editing()) text.set(shown());
+    const current = props.value();
+    if (!editing() || current !== written) {
+      written = current;
+      text.set(shown());
+    }
   });
   const change = (raw: string) => {
     text.set(raw);
     const parsed = Number.parseFloat(raw.replace(",", "."));
     if (!Number.isFinite(parsed)) return;
     const points = Number((Math.min(props.limits.max, Math.max(props.limits.min, props.scale ? parsed * props.scale : parsed))).toFixed(2));
+    written = points;
     props.onChange(points);
   };
   return (
@@ -150,6 +154,12 @@ function Style(props: { state: EditorState; edit: Edit }) {
   const size = styleLimits.fontSize;
   const gap = styleLimits.sectionGap;
   const margins = styleLimits.margin;
+  // Asked for when drawn: the words are those of the language shown then.
+  const densityItems = (): Choice[] => densityIds.map((density) => ({ id: density, label: tx(`inspector.density.${density}`) }));
+  /** The resume set in a density: its four numbers at once, in one step of the history. Nothing is written when every number already matches it. */
+  const chooseDensity = (density: Density) => {
+    if (!hasDensityPreset(style(), density)) props.edit.style(densityPresets[density]);
+  };
   // The accent as the user may write it.
   const hex = signal(style().accent);
   const hexTouched = signal(false);
@@ -164,6 +174,10 @@ function Style(props: { state: EditorState; edit: Edit }) {
   return (
     <View class="flex-col gap-3" testID="style-settings">
       <Card>
+        <View class="h-11 flex-row items-center gap-3 border-b border-card-border px-3" testID="row-density">
+          <Text class="shrink-0 text-[13px] text-foreground">{tx("inspector.density")}</Text>
+          <SegmentedControl size="sm" items={densityItems()} value={densityOf(style()) ?? ""} onChange={(id) => chooseDensity(id as Density)} accessibilityLabel={tx("inspector.density")} testID="setting-density" />
+        </View>
         <View class="h-11 flex-row items-center border-b border-card-border px-3" testID="row-font">
           <Text class="shrink-0 text-[13px] text-foreground">{tx("inspector.font")}</Text>
           <Select

@@ -79,6 +79,7 @@ Switch templates anytime in the right inspector — your content reflows automat
 **Fine-grained style controls:**
 - **Fonts**: Inter, Helvetica Neue, Avenir Next, Georgia, Times New Roman, or system UI font
 - **Typography & spacing**: Body size (`pt`), line spacing, section spacing (`pt`), and page margins (`mm`)
+- **Density presets**: **Loose / Standard / Compact** set body size, line spacing, section spacing and margins together; the one in use stays highlighted until any value is 15% off its own
 - **Accent color**: Built-in color swatches or any custom `#HEX` value, with one-click reset to defaults
 
 ### Import & Export
@@ -154,7 +155,7 @@ nsh package --target web
 | Document | Scope |
 | :--- | :--- |
 | [AGENTS.md](AGENTS.md) | Project overview, commands, and NSH coding rules |
-| [docs/DECISION.md](docs/DECISION.md) | Architectural decisions (`D1`–`D23`) |
+| [docs/DECISION.md](docs/DECISION.md) | Architectural decisions (`D1`–`D25`) |
 | [docs/modules/conventions.md](docs/modules/conventions.md) | Code style, state management, and testing conventions |
 | [docs/modules/resume.md](docs/modules/resume.md) | Resume data model, storage, undo history, and tab sessions |
 | [docs/modules/platform.md](docs/modules/platform.md) | File import, PDF/PNG/Markdown export, and web host |

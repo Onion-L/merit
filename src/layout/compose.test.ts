@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
-import { listModules, templateIds } from "../domain/resume";
+import { densityPresets, listModules, templateIds, uid } from "../domain/resume";
 import type { OrderedModule } from "../domain/resume";
 import { bulletRich, legacyRich, plainRich } from "../domain/rich";
 import type { Resume, TemplateId } from "../domain/resume";
@@ -553,4 +553,61 @@ test("an accent too light to read on paper is darkened until it can be", () => {
   expect(screenColor("#2563EB").toLowerCase()).not.toBe("#f2f2f2");
   expect(readableAccent("#2563EB")).toBe("#2563EB");
   expect(readableAccent("not a color")).toBe("#1A1A1A");
+});
+
+test("typography density presets match sparse, standard single-page, and compact rescue pagination on A4", () => {
+  const sample = createSampleResume();
+  const sparse: Resume = {
+    ...sample,
+    work: sample.work.slice(0, 1),
+    education: sample.education.slice(0, 1),
+    skills: sample.skills.slice(0, 2),
+    languages: sample.languages.slice(0, 1),
+    projects: [],
+    certificates: [],
+    style: { ...sample.style, ...densityPresets.loose },
+  };
+  expect(layoutResume(sparse, measurer).document.pages.length).toBe(1);
+
+  for (const template of templateIds) {
+    const standard: Resume = {
+      ...sample,
+      template,
+      style: { ...sample.style, ...densityPresets.standard },
+    };
+    expect(layoutResume(standard, measurer).document.pages.length).toBe(1);
+  }
+
+  const denseBase: Resume = {
+    ...sample,
+    projects: [
+      ...sample.projects,
+      {
+        id: uid(),
+        name: "Merit Layout Engine",
+        role: "Author",
+        link: "",
+        start: "2024-01",
+        end: "2024-11",
+        description: bulletRich([
+          "Built deterministic A4 text measurement and pagination shared across preview, PDF, and PNG.",
+          "Eliminated column drift between QuickJS layout and native print exports.",
+        ]),
+      },
+      {
+        id: uid(),
+        name: "Design Token Pipeline",
+        role: "Maintainer",
+        link: "",
+        start: "2023-03",
+        end: "2023-12",
+        description: bulletRich([
+          "Unified typography scale, page margins, and section spacing across six templates.",
+          "Reduced template layout regressions with headless geometry assertions.",
+        ]),
+      },
+    ],
+  };
+  expect(layoutResume({ ...denseBase, style: { ...denseBase.style, ...densityPresets.standard } }, measurer).document.pages.length).toBe(2);
+  expect(layoutResume({ ...denseBase, style: { ...denseBase.style, ...densityPresets.compact } }, measurer).document.pages.length).toBe(1);
 });

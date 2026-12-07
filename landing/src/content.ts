@@ -55,7 +55,7 @@ export const contentByLocale: Record<Locale, PageContent> = {
       },
       {
         title: "样式随简历保存",
-        text: "内置六套专业模板，字体、字号、行距、页边距与强调色均可自由微调。样式与内容一同存盘，导出备份即可完整还原。",
+        text: "内置六套专业模板。宽松、标准、紧凑三档一次设定字号、行距、间距与页边距，也可逐项微调字体与强调色。样式与内容一同存盘，导出备份即可完整还原。",
       },
       {
         title: "纯本地，无账号",
@@ -151,7 +151,7 @@ export const contentByLocale: Record<Locale, PageContent> = {
       },
       {
         title: "Style saved with your resume",
-        text: "Six built-in templates with fine controls for font, size, line spacing, margins, and accent color. Every style choice travels inside your JSON backup.",
+        text: "Six built-in templates. Loose, Standard and Compact set size, line spacing, section spacing and margins together, and font and accent stay tunable. Every style choice travels inside your JSON backup.",
       },
       {
         title: "Local-first, zero accounts",

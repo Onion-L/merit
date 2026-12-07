@@ -63,14 +63,17 @@ describe("the window's animation", () => {
     expect(serif.sig.page).not.toBe(base.sig.page);
     expect(serif.sig.insp).not.toBe(base.sig.insp);
 
-    const custom = engine.seek(engine.duration, { template: "twocolumn", accent: "#C2410C", font: "georgia", zoom: 1.25, lit: { module: "work", entryId: "w1" } });
+    const custom = engine.seek(engine.duration, { template: "twocolumn", density: "loose", accent: "#C2410C", font: "georgia", zoom: 1.25, lit: { module: "work", entryId: "w1" } });
     expect(custom.resume.template).toBe("twocolumn");
     expect(custom.resume.style.accent).toBe("#C2410C");
     expect(custom.resume.style.font).toBe("georgia");
+    expect(custom.resume.style.fontSize).toBe(12);
+    expect(custom.resume.style.lineHeight).toBe(1.5);
+    expect(custom.resume.style.sectionGap).toBe(20);
     expect(custom.zoom).toBe(1.25);
     expect(custom.scale).toBe(1.25);
     expect(custom.lit).toEqual({ module: "work", entryId: "w1" });
     expect(custom.litP).toBe(1);
-    expect(custom.sig.insp).toBe("twocolumn|#C2410C|georgia");
+    expect(custom.sig.insp).toBe("twocolumn|#C2410C|georgia|12|1.5|20|70.87");
   });
 });

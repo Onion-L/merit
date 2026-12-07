@@ -6,7 +6,7 @@ import type { Page, TemplateId } from "./types";
 import { standInForThePage } from "./testing";
 
 standInForThePage();
-const { layoutResume, TEMPLATE_DEFAULTS } = await import("./layout");
+const { DEFAULT_STYLE, DENSITY_PRESETS, densityOf, layoutResume, TEMPLATE_DEFAULTS } = await import("./layout");
 const { SAMPLE, SAMPLE_ZH } = await import("./sample");
 
 const TEMPLATES: TemplateId[] = ["classic", "serif", "twocolumn", "swiss", "minimal", "timeline"];
@@ -54,5 +54,12 @@ describe("the page's layout", () => {
     const hidden = { ...sample, hidden: [...sample.hidden, "work", "education", "skills", "certificates", "languages", "summary"] };
     const { blocks } = layoutResume(hidden);
     expect(blocks.every((block) => block.ref.module === "basics")).toBe(true);
+  });
+
+  test("the default style reads as standard, and each density preset reads as itself", () => {
+    expect(densityOf(DEFAULT_STYLE)).toBe("standard");
+    for (const id of ["loose", "standard", "compact"] as const) {
+      expect(densityOf({ ...DEFAULT_STYLE, ...DENSITY_PRESETS[id] })).toBe(id);
+    }
   });
 });

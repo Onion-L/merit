@@ -167,6 +167,61 @@ export const styleLimits = {
   margin: { min: 28, max: 80, step: 2 },
 } as const;
 
+/** The three densities a resume's type is set in with a press, from the loosest to the tightest. */
+export const densityIds = ["loose", "standard", "compact"] as const;
+export type Density = (typeof densityIds)[number];
+
+/** Points to millimeters, as a margin is written on paper: one mm is these points. */
+export const PT_PER_MM = 72 / 25.4;
+
+/** A margin as the inspector takes it typed in millimeters: in points, to the hundredth. */
+const marginInPoints = (mm: number) => Number((mm * PT_PER_MM).toFixed(2));
+
+/** The numbers a density sets: the style without its font and its accent, which stay the resume's (D5). */
+export type DensityStyle = Pick<ResumeStyle, "fontSize" | "lineHeight" | "sectionGap" | "margin">;
+
+const densityNumbers = ["fontSize", "lineHeight", "sectionGap", "margin"] as const satisfies readonly (keyof DensityStyle)[];
+
+/** What each density sets, aligned with resume readability standards (D25). */
+export const densityPresets: Record<Density, DensityStyle> = {
+  loose: { fontSize: 12, lineHeight: 1.5, sectionGap: 20, margin: marginInPoints(25) },
+  standard: { fontSize: 10.5, lineHeight: 1.4, sectionGap: 14, margin: marginInPoints(18) },
+  compact: { fontSize: 10, lineHeight: 1.3, sectionGap: 10, margin: marginInPoints(15) },
+};
+
+/** How far each of a density's numbers may be from the resume's, as a share of the density's, for the resume to still read as set in that density: a number off by this much is off the density. */
+export const DENSITY_TOLERANCE = 0.15;
+
+/** A number kept to the hundredth of a point, as a margin typed in millimeters is, lands a hair either side of the tolerance when it is exactly at it: this much of a share is that hair. */
+const KEPT_TO_HUNDREDTHS = 0.001;
+
+/** Whether a style already holds the exact numbers of `density`. */
+export function hasDensityPreset(style: ResumeStyle, density: Density): boolean {
+  const preset = densityPresets[density];
+  return densityNumbers.every((key) => style[key] === preset[key]);
+}
+
+/**
+ * The density a style reads as: the one whose every number is closer than `DENSITY_TOLERANCE` to the style's — the nearest where two are — or
+ * none, where a number stands at or beyond every density's reach. It is read off the numbers and kept nowhere (D25).
+ */
+export function densityOf(style: ResumeStyle): Density | null {
+  let match: Density | null = null;
+  let nearest = Infinity;
+  for (const density of densityIds) {
+    const preset = densityPresets[density];
+    const off = densityNumbers.map((key) => Math.abs(style[key] - preset[key]) / preset[key]);
+    // One number off by the tolerance takes the density out of the question.
+    if (Math.max(...off) >= DENSITY_TOLERANCE - KEPT_TO_HUNDREDTHS) continue;
+    const all = off.reduce((sum, share) => sum + share, 0);
+    if (all < nearest) {
+      nearest = all;
+      match = density;
+    }
+  }
+  return match;
+}
+
 /** The levels of a language the app has a word for. Any other is shown as it was written. */
 export const proficiencies = ["native", "fluent", "professional", "conversational", "basic"] as const;
 export type Proficiency = (typeof proficiencies)[number];

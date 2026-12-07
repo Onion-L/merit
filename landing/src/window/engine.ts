@@ -1,7 +1,8 @@
 /* The animation: one person filling the résumé in, as a timeline of keystrokes and clicks that can be played, or sought
    to any moment. It is pure: the same moment always gives the same frame, which is what lets a frame be checked. */
 import { FIT_SCALE } from "./sizes";
-import { DEFAULT_STYLE, layoutResume, ORDERED, TEMPLATE_DEFAULTS } from "./layout";
+import { DEFAULT_STYLE, DENSITY_PRESETS, layoutResume, ORDERED, TEMPLATE_DEFAULTS } from "./layout";
+import type { Density } from "./layout";
 import { PORTRAIT, SAMPLE } from "./sample";
 import { blockKey, entry } from "./types";
 import type { BlockRef, Entry, LaidOut, ListModule, Page, Resume, TemplateId } from "./types";
@@ -662,8 +663,8 @@ export function meritEngine() {
       head: `${S.tabTitle}|${S.dirty}|${S.saving}`,
       left: [S.edits, S.open?.id ?? "", S.open?.p ?? -1, presentSig, revealSig, S.focus?.key ?? "", S.lit ? blockKey(S.lit) : "", S.caret].join(),
       // drawn again as well once the page on its way in is shown larger than its own points: its writing is set down another way then
-      page: [S.edits, S.resume.template, S.resume.style.font, S.resume.style.accent, S.scale > 1, S.litP.toFixed(3), S.litPrev ? blockKey(S.litPrev) : "", S.lit ? blockKey(S.lit) : "", S.open?.p ?? -1, presentSig, revealSig].join(),
-      insp: `${S.resume.template}|${S.resume.style.accent}|${S.resume.style.font}`,
+      page: [S.edits, S.resume.template, S.resume.style.font, S.resume.style.accent, S.resume.style.fontSize, S.resume.style.lineHeight, S.resume.style.sectionGap, S.resume.style.margin, S.scale > 1, S.litP.toFixed(3), S.litPrev ? blockKey(S.litPrev) : "", S.lit ? blockKey(S.lit) : "", S.open?.p ?? -1, presentSig, revealSig].join(),
+      insp: `${S.resume.template}|${S.resume.style.accent}|${S.resume.style.font}|${S.resume.style.fontSize}|${S.resume.style.lineHeight}|${S.resume.style.sectionGap}|${S.resume.style.margin}`,
       scroll: scroll.toFixed(2),
       scale: S.scale.toFixed(4),
       pill: String(S.zoom),
@@ -672,7 +673,7 @@ export function meritEngine() {
     };
   }
   /** The frame at `t`, from the start: every step up to then is run, in order, on a fresh résumé. */
-  function seek(t: number, override?: { template?: TemplateId; accent?: string; font?: string; zoom?: "fit" | number; lit?: BlockRef | null }): Frame {
+  function seek(t: number, override?: { template?: TemplateId; density?: Density; accent?: string; font?: string; zoom?: "fit" | number; lit?: BlockRef | null }): Frame {
     const S = freshState();
     S.t = t;
     // the script's clock reads as the moment of each step, so a step stamps what it does with its own time
@@ -683,6 +684,9 @@ export function meritEngine() {
     if (override?.template) {
       S.resume.template = override.template;
       S.resume.style = { ...S.resume.style, ...TEMPLATE_DEFAULTS[override.template]! };
+    }
+    if (override?.density) {
+      S.resume.style = { ...S.resume.style, ...DENSITY_PRESETS[override.density] };
     }
     if (override?.font) {
       S.resume.style.font = override.font;

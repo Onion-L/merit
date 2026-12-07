@@ -161,6 +161,10 @@ export const en: Record<MessageKey, string> = {
 
   "inspector.template": "Template",
   "inspector.style": "Style",
+  "inspector.density": "Density",
+  "inspector.density.loose": "Loose",
+  "inspector.density.standard": "Standard",
+  "inspector.density.compact": "Compact",
   "inspector.font": "Font",
   "inspector.fontSize": "Body size",
   "inspector.accentColor": "Accent",

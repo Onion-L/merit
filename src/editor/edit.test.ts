@@ -2,6 +2,7 @@
 import { expect, test } from "nsh/test";
 import { Storage } from "nsh";
 import { createSampleResume } from "../domain/sample";
+import { densityPresets } from "../domain/resume";
 import { emptyRich, plainRich, textOf } from "../domain/rich";
 import type { RichRun, RichText } from "../domain/rich";
 import { installTranslations } from "../i18n";
@@ -87,4 +88,24 @@ test("a paragraph is a change of the words, and so undoes with the typing", asyn
   expect(resume().summary).toEqual(plainRich("One\nTwo"));
   undo("lines");
   expect(resume().summary).toEqual(emptyRich());
+});
+
+test("a density sets its four numbers in one step of the history, apart from a number typed before it and one typed after it, and one undo takes the four back", async () => {
+  await device("dense");
+  const edit = editWith("dense");
+  const resume = () => library().find((one) => one.id === "dense")!;
+  const before = resume().style;
+  // A number typed, and the density in the same moment: two steps, as a number and a density are not one run of typing.
+  edit.style({ fontSize: 11.5 }, "fontSize");
+  edit.style(densityPresets.loose);
+  // The font and the accent stay the resume's.
+  expect(resume().style).toEqual({ ...before, ...densityPresets.loose });
+  undo("dense");
+  expect(resume().style).toEqual({ ...before, fontSize: 11.5 });
+  redo("dense");
+  expect(resume().style).toEqual({ ...before, ...densityPresets.loose });
+  // A number typed after it, in the same moment, is a step of its own: one undo takes back the number alone.
+  edit.style({ lineHeight: 1.7 }, "lineHeight");
+  undo("dense");
+  expect(resume().style).toEqual({ ...before, ...densityPresets.loose });
 });

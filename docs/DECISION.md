@@ -30,6 +30,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - D22 · The app is on NSH 0.8.1, and shares through `nsh-extra`
 - D23 · Tests specify observable behavior
 - D24 · The landing page is a web project of its own, under `landing/`, whose window is a picture of the app
+- D25 · A density is read off the style's numbers, not kept beside them
 
 ## When to add
 
@@ -312,3 +313,13 @@ Read the entry for an area before proposing to change how it works. A proposal t
   - Two toolchains in one repository. The app's rules in [AGENTS.md](../AGENTS.md) hold for the app; [landing/AGENTS.md](../landing/AGENTS.md) holds the site's.
   - The ported layout is a copy of `src/layout`. `compose.ts` reads the runtime for its messages, which the landing cannot import, so it is brought over by hand: a change there is not followed here by itself. `landing/AGENTS.md` says how to bring it and how to compare the window with the app again.
   - How the app's host snaps a page's text to the screen is NSH's, not in the app's source. The window follows what was read off the app by measurement, at the zoom it shows (a page in view whole), and at 110% and 125% for a frame that brings the page closer.
+
+### D25 · A density is read off the style's numbers, not kept beside them
+
+- **Status**: active.
+- **When**: 2026-12-07.
+- **Context**: REQ-21 asks for three densities — loose, standard, compact — that set body size, line spacing, section spacing and the page margin together, stay highlighted while every number is within 15% of that density, and undo as one step. A sketch of the requirement stored a `density` on the style beside the four numbers, named the spacing and the margin as fields of their own, and drafted `14 / 1.6 / 24 / 25 mm`, `12 / 1.5 / 20 / 20 mm`, and `11 / 1.4 / 16 / 18 mm`.
+- **Decision**: The four numbers are the style, under the names the résumé already has (`fontSize`, `lineHeight`, `sectionGap`, `margin`). `densityPresets` sets `12 / 1.5 / 20 / 25 mm` (loose), `10.5 / 1.4 / 14 / 18 mm` (standard), and `10 / 1.3 / 10 / 15 mm` (compact), while `defaultStyle` keeps its `48pt` (`16.9mm`) margin for V1 layout continuity. The margin is stored in points, as every margin is. `densityOf` reads which density those numbers are — each within 15% of the preset, and the nearer when two are — or none. Nothing of the density is stored. A press writes the four numbers through `edit.style` with no coalesce key when any differs from the preset, so the history keeps them as one step, apart from a number typed before it or after it. The font and the accent stay the résumé's (D5).
+- **Why**: Reading the highlight off the numbers avoids two sources of truth and keeps old backups migrating cleanly. Anchoring the numbers to established print and résumé typography (10–12pt body text, 1.3–1.5 leading across CJK/Latin, and 15–25mm A4 margins) rather than the PRD draft keeps loose from blowing a sparse one-page résumé to two pages, lets the default `10.5 / 1.4 / 14 / 48pt` style read as `standard` while keeping V1 two-column layout intact, and lets compact pull a mildly overflowing résumé back onto one page without falling below 10pt.
+- **Alternatives**: Store `density` on the style and clear it when a number leaves the tolerance (set aside: two sources for one fact, and a backup field that means nothing once the numbers move). Keep the PRD draft numbers `14 / 1.6 / 24 / 25`, `12 / 1.5 / 20 / 20`, `11 / 1.4 / 16 / 18` (set aside: 14pt is a heading size in résumé practice, 12pt already pushes the built-in sample to a second page, and 11pt leaves the default résumé reading as compact). Change `defaultStyle.margin` to `18mm` (`51.02pt`) (set aside: narrows the two-column sample main flow by 4pt, wrapping a header line in PDF round-trip tests and changing the V1 page baseline). A screen hook that owns the match (set aside: the match is a pure function of the style, and the inspector already edits the style through the one history).
+- **Consequences**: `coerceResume` and the backup format gain no field; a new résumé (`48pt` margin) reads as `standard` within tolerance and snaps to `18.0mm` if `standard` is explicitly pressed. A density's numbers have to sit inside `styleLimits`, or the reader clamps them and the résumé reads back as no density. The site's window draws the control and starts in `standard`.

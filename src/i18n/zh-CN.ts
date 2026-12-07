@@ -159,6 +159,10 @@ export const zh = {
 
   "inspector.template": "模板",
   "inspector.style": "样式",
+  "inspector.density": "排版密度",
+  "inspector.density.loose": "宽松",
+  "inspector.density.standard": "标准",
+  "inspector.density.compact": "紧凑",
   "inspector.font": "字体",
   "inspector.fontSize": "正文字号",
   "inspector.accentColor": "强调色",

@@ -5,6 +5,7 @@ import type { Locale } from "../i18n";
 import { meritEngine } from "./engine";
 import { appFonts } from "./fonts";
 import { layoutResume, TEMPLATE_DEFAULTS } from "./layout";
+import type { Density } from "./layout";
 import { createWindow } from "./render";
 import { FIT_SCALE } from "./sizes";
 import { TEMPLATE_IDS } from "./templates";
@@ -71,7 +72,7 @@ function start(host: HTMLElement, initialLocale: Locale): WindowMount {
   const thumbs = {} as Record<TemplateId, Page>;
   for (const id of TEMPLATE_IDS) thumbs[id] = layoutResume({ ...SAMPLE, template: id, style: { ...SAMPLE.style, ...TEMPLATE_DEFAULTS[id]! } }).pages[0]!;
 
-  const override: { template?: TemplateId; accent?: string; font?: string; zoom?: "fit" | number; lit?: BlockRef | null } = {};
+  const override: { template?: TemplateId; density?: Density; accent?: string; font?: string; zoom?: "fit" | number; lit?: BlockRef | null } = {};
   const ZOOM_STEPS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2] as const;
   const engine = meritEngine();
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -143,9 +144,14 @@ function start(host: HTMLElement, initialLocale: Locale): WindowMount {
       override.font = font;
       applyInteractive();
     },
+    onDensity(density) {
+      override.density = density;
+      applyInteractive();
+    },
     onReset() {
       delete override.font;
       delete override.accent;
+      delete override.density;
       applyInteractive();
     },
     onZoom(action) {
