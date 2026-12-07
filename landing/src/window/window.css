@@ -1,0 +1,176 @@
+/* ============================================================
+   Merit Editor Window: the app's own interface, drawn in a 1440×900 design space and scaled as one piece to the width
+   of its frame (see window/mount.ts). It is meant to be indistinguishable from the app: every size, colour, font,
+   caret and motion here is the app's. Everything is under .mw, so the page's own styles stay out of it.
+   ============================================================ */
+
+/* The window's frame on the page: as tall as the app's window is next to its width. */
+.merit-window{position:relative;width:100%;aspect-ratio:1440/900;overflow:hidden;background:#F7F7F5;color:#1B1B1A;box-shadow:0 0 0 1px rgba(20,22,26,0.08);user-select:none;-webkit-user-select:none;text-align:left}
+/* a phone's frame: the part of the window it shows (window/mount.ts) keeps the window's own shape */
+@media (width < 640px){.merit-window{aspect-ratio:876/640}}
+
+/* A page on its own, outside the window: the site's pictures of the app's templates (window/pages.ts). The paper, the writing and the rules
+   above are the window's own, at the scale its frame gives; what the editor adds over a page is not here. */
+.mp{position:relative;overflow:hidden;background:#FFF;color:#1B1B1A;
+  font-family:MeritInter,-apple-system,"system-ui","Segoe UI",Roboto,"Helvetica Neue",Arial,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  font-size:16px;font-weight:400;line-height:normal;letter-spacing:normal;text-transform:none;text-indent:0;text-decoration:none;font-style:normal;font-variant:normal;font-feature-settings:normal;font-kerning:auto;text-rendering:auto;-webkit-font-smoothing:auto;text-align:left;user-select:none;-webkit-user-select:none}
+.mp *{box-sizing:border-box;margin:0;padding:0;border:0 solid;display:block;float:none;list-style:none}
+
+.mw{--bg:#F7F7F5;--fg:#1B1B1A;--muted:#7B7B78;--faint:#92928F;--sidebar:#EDEDEC;--border:#E3E3E1;--input:#DADAD7;--surface:#FFF;--secondary:#E4E4E2;--accent:#ECECEA;--primary:#1B1B1A;--well:#EFEFEC;--success:#15803D;--info:#1D4ED8;
+  position:absolute;left:0;top:0;width:1440px;height:900px;transform-origin:0 0;transform:scale(var(--k,1));overflow:hidden;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);
+  font-family:MeritInter,-apple-system,"system-ui","Segoe UI",Roboto,"Helvetica Neue",Arial,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  font-size:16px;font-weight:400;line-height:normal;letter-spacing:normal;text-transform:none;text-indent:0;text-decoration:none;font-style:normal;font-variant:normal;font-feature-settings:normal;font-kerning:auto;text-rendering:auto;-webkit-font-smoothing:auto;text-align:left;user-select:none;-webkit-user-select:none;cursor:default;contain:layout style}
+.mw *{box-sizing:border-box;margin:0;padding:0;border:0 solid var(--border);display:block;float:none;list-style:none;outline:0}
+.mw svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* text: a box of its line height, the glyphs set on the pixel grid as the app's host sets them */
+.mw .t{position:relative;flex:none;white-space:pre;overflow:visible}
+.mw .t>span{position:absolute;left:0;line-height:inherit;white-space:pre}
+
+/* header */
+.mw .hdr{position:relative;height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 14px 0 88px;border-bottom:1px solid var(--border)}
+.mw .lights{position:absolute;left:14px;top:18px;display:flex;gap:8px}
+.mw .lights i{width:12px;height:12px;border-radius:9999px;border:.75px solid rgba(0,0,0,.12)}
+.mw .lights .r{background:#FF5F57}.mw .lights .y{background:#FEBC2E}.mw .lights .g{background:#28C840}
+.mw .tabs{display:flex;align-items:center;gap:4px;height:28px}
+.mw .lib{width:28px;height:28px;border-radius:9999px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.mw .doc{height:28px;border-radius:9999px;background:var(--secondary);display:flex;align-items:center;padding:0 6px 0 10px;gap:6px;color:var(--fg)}
+.mw .doc .cls{width:18px;height:18px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted);margin-right:-2px}
+.mw .doc .unsaved{width:6px;height:6px;border-radius:9999px;background:var(--muted)}
+.mw .new{width:28px;height:28px;border-radius:6px;background:var(--secondary);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.mw .acts{display:flex;align-items:center;gap:8px;height:28px}
+.mw .pair{display:flex;gap:4px}
+.mw .ib{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.mw .btn{height:28px;border-radius:6px;background:var(--primary);display:flex;align-items:center;padding:0 12px;gap:6px;color:#FFF}
+
+/* editor */
+.mw .body{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.mw .hdr{flex:none}
+.mw .cols{position:relative;flex:1;min-height:0;display:flex}
+.mw .lcol{position:relative;width:284px;flex:none;background:var(--sidebar)}
+.mw .fscroll{position:absolute;inset:0;overflow:hidden}
+.mw .fbody{padding:8px 12px 24px}
+.mw .handle{position:absolute;right:-4.5px;top:0;width:9px;height:100%}
+.mw .handle::after{content:"";position:absolute;left:4px;top:0;width:1px;height:100%;background:var(--border)}
+.mw .pcol{position:relative;flex:1;min-width:0}
+.mw .pscroll{position:absolute;inset:0;overflow:hidden}
+.mw .pages{display:flex;flex-direction:column;align-items:center;padding:28px 0}
+.mw .sheet{position:relative;flex:none;overflow:hidden;background:#FFF;box-shadow:0 1px 2px #0000000F,0 6px 22px #0000001F}
+.mw .paper,.mp .paper{position:absolute;left:0;top:0;transform-origin:0 0}
+.mw .it,.mp .it{position:absolute;white-space:pre}
+.mw .it>span,.mp .it>span{position:absolute;left:0;white-space:pre;text-decoration-skip-ink:none;text-underline-offset:.2em}
+.mw .block{position:absolute;border-radius:4px;outline:1.5px solid transparent;outline-offset:-1px}
+.mw .block.lit{background:rgba(27,27,26,.1);outline-color:#2563EB}
+.mw .zoom{position:absolute;bottom:12px;left:50%;margin-left:-67px;height:30px;padding:0 3px;display:flex;align-items:center;gap:2px;border-radius:9999px;background:var(--surface);box-shadow:0 0 0 1px #0000000A,0 8px 24px #00000029,0 1px 4px #00000014}
+.mw .zoom .bord{position:absolute;inset:0;border-radius:9999px;border:1px solid var(--border)}
+/* away from a whole page in view, the control has a way back: it grows by a button, and stays centred */
+.mw .zoom.stepped{margin-left:-80px}
+/* the toast over the page: what the app says when it has made a résumé */
+.mw .toast{position:absolute;left:354px;top:773px; /* the window's centre and 40 points up from its foot, counted from the page column */width:164px;height:39px;padding:8px 6px 8px 12px;gap:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);box-shadow:0 0 0 1px #0000000A,0 10px 30px #0000002E,0 2px 6px #0000001A;display:flex;align-items:center}
+.mw .toast .tt{padding:2px 0}
+.mw .toast .tclose{width:21px;height:21px;border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.mw .zoom .zb{position:relative;width:24px;height:24px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.mw .zoom .zl{position:relative;width:76px;height:24px;border-radius:9999px;display:flex;align-items:center;justify-content:center}
+
+/* status bar */
+.mw .status{position:relative;flex:none;height:26px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;border-top:1px solid var(--border);background:var(--sidebar)}
+.mw .save{display:flex;align-items:center;gap:6px;height:14px;color:var(--muted)}
+.mw .save .dot{width:6px;height:6px;border-radius:9999px;background:var(--muted)}
+
+/* left panel: sections */
+.mw .sec{padding-bottom:12px}
+.mw .sectitle{position:relative;height:36px;border-radius:6px;display:flex;align-items:center;padding:0 4px;gap:4px}
+.mw .sectitle .tools{display:flex;align-items:center;gap:2px;height:24px;opacity:0}
+.mw .toggle{flex:1;min-width:0;height:36px;border-radius:6px;display:flex;align-items:center;padding:0 4px;gap:6px}
+.mw .count{position:absolute;right:4px;top:6px;height:24px;display:flex;align-items:center}
+.mw .count span.pill{height:16px;min-width:16px;padding:0 6px;border-radius:9999px;background:var(--well);color:var(--muted);font-size:10.5px;font-weight:500;line-height:16px;text-align:center;position:relative}
+.mw .card{margin-top:4px;border-radius:12px;background:var(--well);overflow:hidden}
+
+.mw .brow{position:relative;height:44px;display:flex;align-items:center;padding:0 12px;gap:12px;border-bottom:1px solid var(--border)}
+.mw .brow.last{border-bottom-color:transparent} /* a line under a row only when another follows it, as the app draws it */
+.mw .brow .val{position:relative;flex:1;min-width:0;height:18px;font-size:13px}
+.mw .brow>.t{position:relative}
+.mw .brow .val .t{position:absolute;left:0;top:0}
+.mw .brow.arow{padding:0 8px 0 12px;gap:10px}
+.mw .avatar{position:relative;width:36px;height:36px;border-radius:8px;background:var(--secondary);display:flex;align-items:center;justify-content:center;color:var(--muted);overflow:hidden}
+.mw .avatar img{position:absolute;left:0;top:0;width:36px;height:36px;object-fit:cover}
+.mw .acts-r{margin-left:auto;display:flex;align-items:center;gap:2px}
+.mw .small{height:24px;padding:4px 6px;border-radius:6px;display:flex;align-items:center;color:var(--muted)}
+.mw .small.ic-only{width:25px;height:21px;padding:4px 6px}
+
+.mw .toolbar{height:30px;padding:6px 8px 0;display:flex;align-items:center;gap:2px}
+.mw .tb{width:24px;height:24px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.mw .tb.on{background:var(--primary);color:#FFF}
+.mw .sp{flex:1;height:0}
+.mw .rich{position:relative;padding:10px 12px;min-height:96px;font-size:12px}
+.mw .rich .ln{height:16px;position:relative}
+.mw .rich .ln .t{position:absolute;left:0;top:0}
+.mw .plist .ln{padding-left:12px}
+.mw .plist .ln>.t{left:12px}
+.mw .pmark{position:absolute;left:-20px;top:0;width:26px}
+/* carets as the browser draws them in the app's fields: a hairline in the text's own colour */
+.mw .rcaret{position:absolute;width:1px;height:13px;background:var(--fg)}
+.mw .icare{position:absolute;width:1px;height:16px;background:var(--muted)}
+
+/* entries */
+.mw .entry{border-bottom:1px solid var(--border)}
+.mw .erow{position:relative;height:54px;display:flex;align-items:center;padding:0 8px 0 12px;gap:10px}
+.mw .erow .dot{width:6px;height:6px;border-radius:9999px;background:var(--muted)}
+.mw .erow .dot.lit{background:var(--info)}
+.mw .etoggle{flex:1;min-width:0;height:34px;display:flex;flex-direction:column;gap:2px}
+.mw .etitle{min-width:0;overflow:hidden}
+.mw .menu{width:28px;height:28px;border-radius:6px;background:var(--secondary);opacity:.6;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.mw .add{position:relative;height:44px;display:flex;align-items:center;padding:0 12px;gap:8px;color:var(--muted)}
+
+/* an entry's form, folded under its row */
+.mw .fold{overflow:hidden}
+.mw .eform{padding:0 12px 12px;display:flex;flex-direction:column;gap:10px}
+.mw .field{display:flex;flex-direction:column;gap:4px}
+.mw .flabel{display:flex;color:var(--muted)}
+.mw .fc{height:30px;border-radius:7px;background:var(--surface);border:1px solid var(--input);display:flex;align-items:center;padding:0 4px 0 8px}
+.mw .fc.focus{border-color:var(--muted)}
+.mw .fc .in{position:relative;flex:1;min-width:0;height:16px;font-size:12px;color:var(--fg)}
+.mw .fc .in .t{position:absolute;left:0;top:0}
+.mw .period{display:flex;align-items:flex-start;gap:8px}
+.mw .period .date{flex:1;min-width:0}
+.mw .present{flex:none;height:22px;padding-bottom:4px;display:flex;align-items:center;gap:6px}
+.mw .sw{position:relative;width:32px;height:18px;border-radius:8px;background:var(--secondary)}
+.mw .sw i{position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:9999px;background:var(--muted);box-shadow:0 1px 3px #0000001A,0 1px 2px -1px #0000001A}
+.mw .sw.on{background:var(--primary)}
+.mw .sw.on i{transform:translateX(16px);background:#FFF}
+
+/* inspector */
+.mw .rcol{position:relative;width:300px;flex:none;border-left:1px solid var(--border);background:var(--sidebar)}
+.mw .ibody{padding:8px 12px 24px}
+.mw .group{display:flex;flex-direction:column;gap:4px;padding-bottom:8px}
+.mw .group+.group{margin-top:12px}
+.mw .gtitle{position:relative;height:36px;border-radius:6px;display:flex;align-items:center;padding:0 4px;gap:6px}
+.mw .tgrid{position:relative;height:235.5px}
+.mw .topt{position:absolute}
+.mw .thumb{position:absolute;left:0;top:0;width:100%;border-radius:8px;background:#FFF;overflow:hidden}
+.mw .thumb .mini{position:absolute;top:2px;width:62px;height:100%;background:#FFF;overflow:hidden}
+.mw .thumb .ring{position:absolute;left:0;top:0;width:100%;height:100%;border:2px solid transparent;border-radius:8px}
+.mw .thumb .ring.on{border-color:var(--info)}
+.mw .scard{border-radius:12px;background:var(--well);overflow:hidden}
+.mw .srow{position:relative;height:44px;display:flex;align-items:center;padding:0 12px;gap:12px;border-bottom:1px solid var(--border)}
+.mw .srow .set{position:relative;flex:1;min-width:0;height:18px;font-size:13px;color:var(--muted)}
+.mw .srow .set .t{position:absolute;left:0;top:1px;text-align:right}
+.mw .srow .unit{color:var(--muted)}
+.mw .reset{height:44px;display:flex;align-items:center;padding:0 12px;gap:8px;border-radius:6px;color:var(--info)}
+.mw .acard{margin-top:12px;border-radius:12px;background:var(--well);overflow:hidden}
+.mw .arow{height:44px;display:flex;align-items:center;padding:0 8px 0 12px;gap:8px;border-bottom:1px solid var(--border)}
+.mw .adot{width:16px;height:16px;border-radius:9999px;border:1px solid var(--input)}
+.mw .ahex{width:88px;height:18px;position:relative;font-size:13px;color:var(--muted)}
+.mw .ahex .t{position:absolute;left:0;top:1px;text-align:right;text-transform:uppercase;letter-spacing:normal}
+/* swatches: a 25px ring overhanging its 22px cell by 1.5px on every side, as the app's grid places it */
+.mw .swatches{padding:12px;display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:22px;gap:8px;justify-items:start;align-items:start}
+.mw .swb{position:relative;width:25px;height:25px;margin:-1.5px;border-radius:9999px;border:1.5px solid transparent;display:flex;align-items:center;justify-content:center}
+.mw .swb .d{width:22px;height:22px;border-radius:9999px}
+.mw .swb.on .d{width:16px;height:16px;box-shadow:0 0 0 2px var(--sidebar)}
+.mw .prow{height:44px;display:flex;align-items:center;padding:0 12px;border-bottom:1px solid var(--border);color:var(--muted)}
+.mw .psample{position:relative;height:26px;padding:12px 12px 0}
+.mw .hint{padding:0 4px;color:var(--muted)}
+
+/* the pointer the animation drives (not part of the app) */
+.mw .ptr{position:absolute;left:0;top:0;width:0;height:0;transition:opacity .18s ease-out;will-change:transform}
+.mw .ptr svg{position:absolute;left:0;top:0;overflow:visible}

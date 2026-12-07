@@ -29,6 +29,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - D21 · A rich text is the résumé's own shape, and its field is `nsh/base`'s `RichEditor` under the résumé's one history
 - D22 · The app is on NSH 0.8.1, and shares through `nsh-extra`
 - D23 · Tests specify observable behavior
+- D24 · The landing page is a web project of its own, under `landing/`, whose window is a picture of the app
 
 ## When to add
 
@@ -293,3 +294,21 @@ Read the entry for an area before proposing to change how it works. A proposal t
   - `implementation.md` holds current status without behavioral detail.
   - 2026-12-06: `implementation.md` is removed. Its figures had fallen behind the code on the day it was last updated, and nothing pointed to it but the line above. The tests are the status.
   - Agents learn from `DECISION.md` and code comments; verify from tests.
+
+### D24 · The landing page is a web project of its own, under `landing/`, whose window is a picture of the app
+
+- **Status**: active.
+- **When**: 2026-12-07.
+- **Context**: The site had been one HTML file holding three design studies, where each change was made three times over in string templates. One of them was chosen to become the site. merit has no npm ([AGENTS.md](../AGENTS.md)); a site with a route, server rendering and link previews is quickest on a web framework. The user chose TanStack Start over Next.js. Where the site is hosted has not been decided.
+- **Decision**:
+  - `landing/` is a project of its own: TanStack Start on Vite, React 19, Tailwind 4 and TypeScript in strict mode, checked with oxlint, tested with `bun test`, managed by bun. Its npm packages are the landing's alone: the root `tsconfig.json` excludes `landing/`, so `nsh check` never reads it. `nsh test` has no exclusion: it takes every `*.test.ts` and `*.test.tsx` under the repository root, so the site's tests are `*.spec.ts`, which `bun test` runs as well.
+  - The editor window of the first screen is neither the app running nor a picture of it. It is the app's layout ported to TypeScript and the app's interface drawn in a 1440×900 space (`landing/src/window/`), kept true to the app by measuring it against captures of the app.
+  - The templates the site shows are laid out by that ported layout while the page is looked at, not taken from stored pictures.
+  - The site's icons are read from the app's `assets/icons` by a script; no icon package is added.
+  - The site is tied to no host: `vite build` leaves what TanStack Start makes by itself (`dist/`). A host's adapter is added when a host is chosen.
+- **Why**: One page to change instead of three. A port draws the app at any size, without an image's weight, and it can play. The app's own modules cannot be imported outside NSH (they import the runtime, D1). Pages laid out live are the app's layout itself, as sharp as the screen at any zoom, and there is no picture to make again at each change: the window already draws that way on every platform.
+- **Alternatives**: Keeping one HTML file (every change times three, and nothing is a component). Showing the app's web build in a frame (the app's whole runtime for one picture, and not a part of the page's markup). Storing each template as a WebP made on macOS (a picture to make again whenever the layout changes, and soft when zoomed). Next.js (the user's choice was TanStack). Hosting on Cloudflare as a Worker, which the first scaffold assumed from the user's other site: nobody had asked for a host.
+- **Consequences**:
+  - Two toolchains in one repository. The app's rules in [AGENTS.md](../AGENTS.md) hold for the app; [landing/AGENTS.md](../landing/AGENTS.md) holds the site's.
+  - The ported layout is a copy of `src/layout`. `compose.ts` reads the runtime for its messages, which the landing cannot import, so it is brought over by hand: a change there is not followed here by itself. `landing/AGENTS.md` says how to bring it and how to compare the window with the app again.
+  - How the app's host snaps a page's text to the screen is NSH's, not in the app's source. The window follows what was read off the app by measurement, at the zoom it shows (a page in view whole), and at 110% and 125% for a frame that brings the page closer.

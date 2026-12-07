@@ -1,0 +1,47 @@
+// The page's layout without a browser: the sample on A4 pages, in each of the app's templates. The text engine here
+// is a stand-in (see `testing.ts`), so what is checked is where things go, not how wide a line truly is.
+import { describe, expect, test } from "bun:test";
+import { A4 } from "./types";
+import type { Page, TemplateId } from "./types";
+import { standInForThePage } from "./testing";
+
+standInForThePage();
+const { layoutResume, TEMPLATE_DEFAULTS } = await import("./layout");
+const { SAMPLE } = await import("./sample");
+
+const TEMPLATES: TemplateId[] = ["classic", "serif", "twocolumn", "swiss", "minimal", "timeline"];
+/** The résumé in a template, with the style the app gives the template. */
+const asTemplate = (id: TemplateId) => ({ ...SAMPLE, template: id, style: { ...SAMPLE.style, ...TEMPLATE_DEFAULTS[id]! } });
+const inside = (page: Page, item: Page["items"][number]): boolean =>
+  item.x >= -0.5 && item.y >= -0.5 && item.x + item.width <= page.width + 2.5 && item.y + item.height <= page.height + 0.5;
+
+describe("the page's layout", () => {
+  test("the sample fits on one A4 page", () => {
+    const { pages } = layoutResume(SAMPLE);
+    expect(pages.length).toBe(1);
+    expect([pages[0]!.width, pages[0]!.height]).toEqual([A4.width, A4.height]);
+  });
+
+  test("in every template the sample stays inside its pages", () => {
+    for (const id of TEMPLATES) {
+      const { pages, blocks } = layoutResume(asTemplate(id));
+      expect(pages.length).toBeGreaterThan(0);
+      expect(pages.length).toBeLessThan(3);
+      expect(blocks.length).toBeGreaterThan(10);
+      for (const page of pages) {
+        expect([page.width, page.height]).toEqual([A4.width, A4.height]);
+        expect(page.items.length).toBeGreaterThan(20);
+        for (const item of page.items) expect(inside(page, item)).toBe(true);
+      }
+    }
+  });
+
+  test("an empty résumé is one blank page, and a hidden section leaves the page", () => {
+    const sample = SAMPLE;
+    const empty = { ...sample, basics: { ...sample.basics, name: "", title: "", email: "", phone: "", location: "", website: "", avatar: null }, summary: [], work: [], education: [], projects: [], skills: [], certificates: [], languages: [] };
+    expect(layoutResume(empty).pages.length).toBe(1);
+    const hidden = { ...sample, hidden: [...sample.hidden, "work", "education", "skills", "certificates", "languages", "summary"] };
+    const { blocks } = layoutResume(hidden);
+    expect(blocks.every((block) => block.ref.module === "basics")).toBe(true);
+  });
+});

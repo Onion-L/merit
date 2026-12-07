@@ -4,11 +4,11 @@
 
 merit is a local-first résumé editor: create or import a résumé, edit its eight fixed modules (the summary and a record's points can be set in bold, in italic, underlined or linked), choose a template and a style, see it laid out on A4 pages, and export a PDF, PNG, Markdown or a JSON backup. The UI is Simplified Chinese and English. Nothing leaves the device: there are no accounts, no backend and no network use.
 
-It is an NSH (Native Shell) 0.8.1 app: TSX and Tailwind classes over signals, in a QuickJS sandbox, rendered natively (AppKit on macOS, HTML on the web) from one code base. There is no `package.json` and no npm dependency. Nothing is imported from outside `src/` except `nsh`, `nsh/base`, `nsh/desktop`, `nsh/i18n`, `nsh/test`, `nsh-extra` and `process`, `fs/promises`, `zlib`. `nsh-extra` is an NSH module the app depends on for one thing, `Share` (D22); `nsh.json`'s `dependencies` and `nsh.lock` say which.
+It is an NSH (Native Shell) 0.8.1 app: TSX and Tailwind classes over signals, in a QuickJS sandbox, rendered natively (AppKit on macOS, HTML on the web) from one code base. The app has no `package.json` and no npm dependency. Nothing is imported from outside `src/` except `nsh`, `nsh/base`, `nsh/desktop`, `nsh/i18n`, `nsh/test`, `nsh-extra` and `process`, `fs/promises`, `zlib`. `nsh-extra` is an NSH module the app depends on for one thing, `Share` (D22); `nsh.json`'s `dependencies` and `nsh.lock` say which.
 
 ## Commands
 
-Everything goes through `nsh` (0.8.1). Use `~/.local/bin/nsh` when it is absent from `PATH`.
+The app's commands go through `nsh` (0.8.1). Use `~/.local/bin/nsh` when it is absent from `PATH`.
 
 | Task | Command |
 |---|---|
@@ -19,8 +19,11 @@ Everything goes through `nsh` (0.8.1). Use `~/.local/bin/nsh` when it is absent 
 | Run the app | `nsh run` (macOS by default) or `nsh run --target web` |
 | Bundle, package | `nsh build`; `nsh package --target macos` or `web` |
 | Add an NSH module | `nsh add <name>[@<version>] --features <…>`. It writes `nsh.json`'s `dependencies` and `nsh.lock`, and its declarations land in `.nsh/types/`. A module is a dependency, so it has a decision first |
+| The site | In `landing/`, with `bun`: `bun run dev` (port 4321), `bun run check`, `bun test`, `bun run build`. Read [landing/AGENTS.md](landing/AGENTS.md) first |
 
 A test path is a file. Run from the repository root to discover all tests.
+
+`nsh test` takes every `*.test.ts` and `*.test.tsx` under the repository root, `landing/` included, and has no exclusion. For that reason the site's tests are `*.spec.ts`, which only `bun test` runs.
 
 Give every development session you start its own `--port`, for example `nsh run --target web --port 8799`. Reusing the user's port can stop their app with unsaved changes. `nsh test` starts its own sessions.
 
@@ -38,16 +41,18 @@ Real targets build `nsh-extra` with the Rust toolchain. The web build needs `rus
 
 Read the relevant guide before changing code (tests specify *what*; docs explain *why* and constraints per D12/D23 — see [conventions](docs/modules/conventions.md) for documentation rules):
 
-- [Decisions](docs/DECISION.md) — architectural decisions (`D1`–`D23`). Read the relevant `D<n>` before changing an architectural choice.
+- [Decisions](docs/DECISION.md) — architectural decisions (`D1`–`D24`). Read the relevant `D<n>` before changing an architectural choice.
 - [Conventions](docs/modules/conventions.md) — cross-module rules: style, imports, state, tests and documentation. Read when adding a file, dependency or doc update, or deciding where something belongs.
 - [Resume](docs/modules/resume.md) — résumé model, file/storage shapes, save/undo, tabs and settings. See [backup](src/domain/resume.test.ts), [rich text](src/domain/rich.test.ts), [library](src/store/library.test.ts) and [session](src/store/session.test.ts) tests.
 - **Layout** — read [measurement](src/layout/measure.ts) for fonts and metrics, [composition](src/layout/compose.ts) for templates and pagination. See [layout tests](src/layout/compose.test.ts) and [D3–D4](docs/DECISION.md#d3--one-layout-for-the-preview-and-paginated-exports).
 - [Platform](docs/modules/platform.md) — import, export, the web host and packaging. See [office](src/platform/office.test.ts), [Markdown](src/platform/markdown.test.ts), [PDF](src/platform/pdf.test.ts), [canvas host & PNG export](src/platform/exports.test.ts) and [files](src/platform/files.test.ts) tests.
 - [UI & i18n](docs/modules/ui.md) — design system tokens, component-kit rules and message/format conventions. See [i18n](src/i18n/index.test.ts) and [app](src/app.test.tsx) tests.
 - [Screens](docs/modules/screens.md) — shell, library and editor. See [app](src/app.test.tsx), [editing](src/editor/edit.test.ts) and [section drag](src/editor/reorder.test.ts) tests.
+- [The site](landing/AGENTS.md) — the project under `landing/`: its commands, what is easy to get wrong there, and how its window is compared with the app. Read before changing anything there, and when a change to the app reaches what the window or the template pages show (D24).
 
 ## Done when
 
 - Behavior changes have a test that fails without them, and `nsh check` and `nsh test` pass.
 - Architectural choices, dependencies, or module boundaries/`Breaks when` changes are recorded in `DECISION.md` or the relevant `docs/modules/*.md`.
+- A change to what the app shows (its interface, or how a résumé's page is laid out) is brought into the site's window and pages, or the report says it is left for later (D24).
 - Observable behavior (*what*) lives in tests and code comments, not duplicated into docs (D23).
