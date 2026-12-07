@@ -109,6 +109,8 @@ function resumeLanguage(resume: Resume): "zh" | "en" {
   const sample = [
     resume.basics.name,
     resume.basics.title,
+    // The head's extras are words of the page as any section's are, as the app's `dateStyleOf` reads them.
+    ...resume.basics.extras.flatMap((extra) => [extra.label, extra.value]),
     ...resume.summary.flatMap((b) => b.runs.map((r) => r.text)),
     ...resume.work.flatMap((e) => [e.company, e.role]),
   ].join(" ");
@@ -480,7 +482,7 @@ function titled(group: Group, kit: Kit, name: string, detail: string, period: st
 }
 
 function contacts(resume: Resume, kit: Kit): KitRun[] {
-  const { email, phone, location, website } = resume.basics;
+  const { email, phone, location, website, extras } = resume.basics;
   const runs: KitRun[] = [];
   const add = (text: string, style: RunStyle = {}) => {
     if (!text.trim()) return;
@@ -491,6 +493,12 @@ function contacts(resume: Resume, kit: Kit): KitRun[] {
   add(phone);
   add(location);
   add(website, { link: kit.address(website), underline: true });
+  // What the user added to the head beside its fields: a pair with both its sides in, said as the résumé's language says a label and its value.
+  const colon = kit.lang === "zh" ? "：" : ": ";
+  for (const extra of extras) {
+    if (!extra.label.trim() || !extra.value.trim()) continue;
+    add(`${extra.label.trim()}${colon}${extra.value.trim()}`);
+  }
   return runs;
 }
 

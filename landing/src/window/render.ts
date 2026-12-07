@@ -88,6 +88,9 @@ const WIN_COPY: Record<Locale, {
   workLocation: string;
   photo: string;
   change: string;
+  extrasAdd: string;
+  extrasLabel: string;
+  extrasValue: string;
   toastCreated: string;
   sections: Record<string, string>;
   entryTitleFallback: Record<string, string>;
@@ -134,6 +137,9 @@ const WIN_COPY: Record<Locale, {
     workLocation: "工作地点",
     photo: "照片",
     change: "更换",
+    extrasAdd: "添加补充信息",
+    extrasLabel: "名称",
+    extrasValue: "内容",
     toastCreated: "已创建“未命名”",
     sections: { basics: "基本信息", summary: "个人简介", work: "工作经历", education: "教育经历", projects: "项目经历", skills: "技能", certificates: "证书", languages: "语言能力" },
     entryTitleFallback: { work: "工作经历", education: "教育经历", projects: "项目经历", skills: "技能", certificates: "证书", languages: "语言" },
@@ -180,6 +186,9 @@ const WIN_COPY: Record<Locale, {
     workLocation: "Location",
     photo: "Photo",
     change: "Change",
+    extrasAdd: "Add extra info",
+    extrasLabel: "Label",
+    extrasValue: "Content",
     toastCreated: "Created “Untitled”",
     sections: { basics: "Basics", summary: "Summary", work: "Experience", education: "Education", projects: "Projects", skills: "Skills", certificates: "Certificates", languages: "Languages" },
     entryTitleFallback: { work: "experience", education: "education", projects: "project", skills: "skill", certificates: "certificate", languages: "language" },
@@ -661,8 +670,13 @@ function leftHTML(S: Frame, locale: Locale): string {
     const shown = value || (key === "name" ? "" : copy.optional), natural = textWidth(shown, 13), over = natural > w + 0.01;
     // A value wider than its box is scrolled to its end while it is written, and shows its start once it is left.
     const end = w - natural;
-    out += `<div class="brow${key === copy.basicsRows[copy.basicsRows.length - 1][0] ? " last" : ""}" data-h="field-basics-${key}" data-testid="field-basics-${key}">${T(label, 13, 16, { style: `top:${off}px;` })}<div class="val" data-testid="input-basics-${key}" style="top:${off}px;">${T(shown, 13, 16, { color: MUTED, align: "r", w, clip: over, at: over && !focused ? 0 : undefined, style: "top:1px;" })}${focused && S.caret ? `<span class="icare" style="left:${n(over ? w - 1 : end)}px;top:1.5px;height:16px;background:var(--muted);"></span>` : ""}</div></div>`;
+    out += `<div class="brow${key === copy.basicsRows[copy.basicsRows.length - 1][0] && b.extras.length === 0 ? " last" : ""}" data-h="field-basics-${key}" data-testid="field-basics-${key}">${T(label, 13, 16, { style: `top:${off}px;` })}<div class="val" data-testid="input-basics-${key}" style="top:${off}px;">${T(shown, 13, 16, { color: MUTED, align: "r", w, clip: over, at: over && !focused ? 0 : undefined, style: "top:1px;" })}${focused && S.caret ? `<span class="icare" style="left:${n(over ? w - 1 : end)}px;top:1.5px;height:16px;background:var(--muted);"></span>` : ""}</div></div>`;
   }
+  // What the user added to the head beside its fields, and the quiet row that adds one — drawn still, where the animation never goes (the window's script adds none).
+  for (const extra of b.extras) {
+    out += `<div class="brow" data-testid="extra-${esc(extra.id)}">${T(extra.label || copy.extrasLabel, 13, 16, { color: MUTED })}<div class="val">${T(extra.value || copy.extrasValue, 13, 16, { color: MUTED, align: "r" })}</div></div>`;
+  }
+  out += `<div class="add" data-testid="add-basics-extra">${ic("plus", 14)}${T(copy.extrasAdd, 13, 16, { color: MUTED })}</div>`;
   out += `</div></div>`;
   out += fieldsPanelHTML(S, locale);
   return out;

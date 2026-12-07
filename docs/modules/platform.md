@@ -16,6 +16,7 @@ The edge of the app: where files come in and go out. It is the only folder that 
 - **An import is always a new résumé** (D8): its own id, its own times, and a name nothing else in the library has (`uniqueName`). The file is never modified, and no résumé already there changes.
 - **Each way of failing uses `DataError` ([resume.md](resume.md#the-backup-file-srcdomainbackup.ts))** (`src/domain/backup.ts`); `importer.tsx` maps each `DataProblem` to a user-facing title and body.
 - **The Markdown's marks are read wherever they stand in a rich text** (`markdownRuns` in `src/platform/inline.ts`): `**…**` is bold, `*…*` italic, `<u>…</u>` underlined, `[words](address)` a link — inside `<` and `>` where the address has brackets of its own — and a backslash at a line's end a break inside the same block, so that no line of it is read as a line of a record. A link is kept as `safeLink` says. The export writes each of these as Markdown reads it, that what comes back is what went in.
+- **A labeled line before the first section is an extra of the head** ([D28](../DECISION.md#d28--the-head-carries-up-to-four-label-value-entries-of-the-user-s)): 「微信：wx_12345」 comes back as the words the user wrote, whatever its value reads as; a bullet line, a line mixed with separators and a bare address on its own read as they always did. See [Markdown round-trip](../../src/platform/markdown.test.ts).
 
 See tests for behavioral verification:
 - [document reader](../../src/platform/office.test.ts)
@@ -31,6 +32,7 @@ See tests for behavioral verification:
 - **Every format is made in one place**, `makeExport(resume, format)`: PDF, PNG, Markdown and JSON.
 - **What goes out is what was on screen.** The PDF and the PNG come from `layoutResume` with the shared `measurer`, the same pages the preview shows (D3). The Markdown and the JSON are made from the résumé alone.
 - **The modules of the user's own go out like the built-ins** ([D27](../DECISION.md#d27--a-module-of-the-user-s-own-is-a-section-of-the-resume-in-one-of-the-two-shapes-its-sections-already-take)): the Markdown writes them in the résumé's order, under the name its user gave, and leaves the hidden and the empty out (see [Markdown round-trip](../../src/platform/markdown.test.ts)); the JSON backup carries the whole résumé (`toBackup`). The way back in for a heading that names no built-in is REQ-27 and is not built yet.
+- **The head's extras go out as lines of their own** ([D28](../DECISION.md#d28--the-head-carries-up-to-four-label-value-entries-of-the-user-s)): one `label：value` line a rendered pair, after the ways to reach the person, the colon the résumé's language chooses; a pair with a side empty is written nowhere. See [Markdown round-trip](../../src/platform/markdown.test.ts).
 - **Desktop delivery goes to the app's `Exports` folder, then the share sheet.** Web delivery calls `files.download` across the sandbox.
 - **Several files go to a browser as one ZIP** because a browser may prompt before allowing multiple downloads.
 

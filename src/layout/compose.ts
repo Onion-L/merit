@@ -302,7 +302,7 @@ function titled(group: Group, kit: Kit, name: string, detail: string, period: st
 
 /** How to reach the person, on one line. */
 function contacts(resume: Resume, kit: Kit): Run[] {
-  const { email, phone, location, website } = resume.basics;
+  const { email, phone, location, website, extras } = resume.basics;
   const runs: Run[] = [];
   const add = (text: string, style: TextStyle = {}) => {
     if (!text.trim()) return;
@@ -313,6 +313,12 @@ function contacts(resume: Resume, kit: Kit): Run[] {
   add(phone);
   add(location);
   add(website, { link: kit.address(website), underline: true });
+  // What the user added to the head beside its fields: a pair with both its sides in, said as the resume's language says a label and its value.
+  const colon = kit.language === "zh" ? "：" : ": ";
+  for (const extra of extras) {
+    if (!extra.label.trim() || !extra.value.trim()) continue;
+    add(`${extra.label.trim()}${colon}${extra.value.trim()}`);
+  }
   return runs;
 }
 

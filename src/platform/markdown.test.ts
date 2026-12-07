@@ -59,6 +59,53 @@ test("a resume written as plain lines, as a text PDF writes it, is read into its
   expect(back?.work[0].description).toEqual(bulletRich(["负责甲项目。"]));
   expect(back?.work[1].company).toBe("乙公司");
   expect(back?.work[1].current).toBe(true);
+  // An age is not a title; said on a line of its own it is an extra of the head, where it used to be only skipped.
+  expect(back?.basics.title).toBe("");
+  expect(back?.basics.extras.map((extra) => [extra.label, extra.value])).toEqual([["年龄", "24 岁"]]);
+});
+
+test("the head's extras are written as lines of their own and come back whole, whatever their value says", () => {
+  const resume: Resume = {
+    ...createSampleResume(),
+    basics: {
+      ...createSampleResume().basics,
+      extras: [
+        { id: "x1", label: "博客", value: "https://blog.example.com" },
+        { id: "x2", label: "备用电话", value: "+86 138 0000 0000" },
+        { id: "x3", label: "WeChat", value: "wx-12345" },
+      ],
+    },
+  };
+  const text = toMarkdown(resume, "zh");
+  // A line a pair, said as the resume's language says a label and its value, after the line of the ways to reach the person.
+  expect(text).toContain("博客：https://blog.example.com");
+  expect(text).toContain("备用电话：+86 138 0000 0000");
+  expect(text).toContain("WeChat：wx-12345");
+  expect(text.indexOf("WeChat：wx-12345")).toBeGreaterThan(text.indexOf("example.com/sam-taylor"));
+  // The same resume asked in English says its pairs with the English colon.
+  expect(toMarkdown(resume, "en")).toContain("WeChat: wx-12345");
+  const back = round(resume, "zh");
+  // The values an address or a phone would read as come back as the words they were, in the order they stood.
+  expect(back.basics.extras.map((extra) => [extra.label, extra.value])).toEqual([["博客", "https://blog.example.com"], ["备用电话", "+86 138 0000 0000"], ["WeChat", "wx-12345"]]);
+  expect(back.basics.title).toBe("Product Engineer");
+  // A pair with a side empty is written nowhere, as it is rendered nowhere.
+  const half = { ...resume, basics: { ...resume.basics, extras: [{ id: "h1", label: "半条", value: "" }] } };
+  expect(toMarkdown(half, "zh")).not.toContain("半条");
+});
+
+test("a labeled line before the first section is an extra of the head; a bullet, a mixed line and a bare address are not", () => {
+  const read = parseMarkdown(["林小雨", "- 微信：wx_12345", "lin@example.com · 年龄：24 岁", "Website: https://example.com/x", "https://plain.example.com", "微信：wx_12345"].join("\n"));
+  // The bullet belongs to no one yet, and the mixed line reads by its pieces, as before; the labeled lines are extras now —
+  // 「Website: …」 among them, where the address used to be taken for the website field — while a bare address on its own
+  // line reaches the website as it did.
+  expect(read.basics?.extras.map((extra) => [extra.label, extra.value])).toEqual([["Website", "https://example.com/x"], ["微信", "wx_12345"]]);
+  expect(read.basics?.email).toBe("lin@example.com");
+  expect(read.basics?.website).toBe("https://plain.example.com");
+  expect(read.basics?.title).toBe("");
+});
+
+test("a file with nothing but extra lines is still no resume", () => {
+  expect(() => assertReadable(parseMarkdown("微信：wx_12345\n求职状态：随时到岗"))).toThrow(DataError);
 });
 
 test("the sample resume survives a trip through Markdown", () => {

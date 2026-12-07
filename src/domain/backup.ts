@@ -1,7 +1,7 @@
 // A resume as a file: the JSON backup a user keeps and restores, and the
 // reading-back of what was saved, which may be older or damaged.
 import { bulletRich, emptyRich, legacyRich, richOfJson } from "./rich";
-import { createResume, fonts, orderedModules, sectionOrderOf, styleLimits, templateIds, uid } from "./resume";
+import { createResume, EXTRAS_LIMIT, fonts, orderedModules, sectionOrderOf, styleLimits, templateIds, uid } from "./resume";
 import type { RichText } from "./rich";
 import type { CustomModule, CustomRecord, Entry, OrderedModule, Resume, SectionKey, TemplateId } from "./resume";
 
@@ -104,6 +104,8 @@ export function coerceResume(value: unknown): Resume | null {
   const basics = isObject(value.basics) ? value.basics : {};
   const style = isObject(value.style) ? value.style : {};
   const avatar = typeof basics.avatar === "string" && /^data:image\//.test(basics.avatar) ? basics.avatar : null;
+  // The head's extras: each with its id, as every record's — two that share an id would be edited as one — and no more than the head may carry.
+  const extras = records(basics.extras, (f) => ({ label: text(f.label), value: text(f.value) })).slice(0, EXTRAS_LIMIT);
   // A font the app does not have gives way to the template's own, as an unknown template gives way to `classic`.
   const font = fonts.find((candidate) => candidate.id === style.font);
   // The modules of the user's own: each with its id, as the records of one are — two that share an id would be edited as one — and
@@ -143,6 +145,7 @@ export function coerceResume(value: unknown): Resume | null {
       location: text(basics.location),
       website: text(basics.website),
       avatar,
+      extras,
     },
     summary: rich(value.summary, value.summaryBold),
     work: records(value.work, (f) => ({

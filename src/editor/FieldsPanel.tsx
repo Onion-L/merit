@@ -8,8 +8,8 @@
 import { Button as BaseButton, Collapsible, Select } from "nsh/base";
 import { Image, LayoutAnimation, Picker, Scroll, Text, View, effect, signal, untracked } from "nsh";
 import type { Accessor, JSX, ScrollRef } from "nsh";
-import { customModuleOf, dateStyleOf, formatMonth, isHidden, isProficiency, proficiencies, sectionOrderOf } from "../domain/resume";
-import type { CustomKind, CustomModule, Entry, ListModule, OrderedModule, SectionKey } from "../domain/resume";
+import { customModuleOf, dateStyleOf, EXTRAS_LIMIT, formatMonth, isHidden, isProficiency, proficiencies, sectionOrderOf } from "../domain/resume";
+import type { CustomKind, CustomModule, Entry, Extra, ListModule, OrderedModule, SectionKey } from "../domain/resume";
 import { moduleTitle, moduleTitleIn, tx } from "../i18n";
 import type { MessageKey, UiLanguage } from "../i18n";
 import { historyOf } from "../store/library";
@@ -530,6 +530,50 @@ function SmallAction(props: { icon: IconName; label: string; onPress: () => void
   );
 }
 
+/** One extra of the head: its label and its value in a row, and the menu that moves it or takes it away. */
+function ExtraRow(props: { extra: Accessor<Entry<Extra>>; position: Accessor<number>; total: Accessor<number>; edit: Edit; onFocus: () => void }) {
+  const extra = props.extra;
+  const menu = (): MenuEntry[] => [
+    { id: "up", label: tx("common.moveUp"), icon: "arrow-up", disabled: props.position() === 0 },
+    { id: "down", label: tx("common.moveDown"), icon: "arrow-down", disabled: props.position() === props.total() - 1 },
+    { id: "remove", label: tx("common.remove"), icon: "trash-2", destructive: true, separated: true },
+  ];
+  const onMenu = (action: string) => {
+    if (action === "up") props.edit.moveExtra(extra().id, -1);
+    else if (action === "down") props.edit.moveExtra(extra().id, 1);
+    else if (action === "remove") props.edit.removeExtra(extra().id);
+  };
+  return (
+    <View class="h-11 flex-row items-center gap-2 border-b border-card-border px-3" testID={`extra-${extra().id}`}>
+      <LineInput
+        value={extra().label}
+        onChange={(next) => props.edit.setExtra(extra().id, "label", next)}
+        placeholder={tx("field.extras.label")}
+        onFocus={props.onFocus}
+        accessibilityLabel={tx("field.extras.label")}
+        testID={`input-extra-${extra().id}-label`}
+      />
+      <LineInput
+        value={extra().value}
+        onChange={(next) => props.edit.setExtra(extra().id, "value", next)}
+        placeholder={tx("field.extras.value")}
+        onFocus={props.onFocus}
+        accessibilityLabel={tx("field.extras.value")}
+        testID={`input-extra-${extra().id}-value`}
+      />
+      <DropdownMenu
+        testID={`extra-${extra().id}-menu`}
+        label={tx("editor.entryActions", { module: tx("field.extras") })}
+        icon="grip-vertical"
+        iconOnly
+        class="opacity-60 hover:opacity-100"
+        items={menu()}
+        onSelect={onMenu}
+      />
+    </View>
+  );
+}
+
 /** Who the person is: the photo, and how to reach them, a row each. The head is always first and always shown, so its title offers nothing but folding. */
 function Basics(props: { state: EditorState; edit: Edit }) {
   const { state, edit } = props;
@@ -570,7 +614,7 @@ function Basics(props: { state: EditorState; edit: Edit }) {
         </View>
         <Each of={basicFields}>
           {(field: Accessor<FieldDef>, index) => (
-            <View class={`h-11 flex-row items-center gap-3 px-3 ${index() < basicFields.length - 1 ? "border-b border-card-border" : ""}`} testID={`field-basics-${field().key}`}>
+            <View class={`h-11 flex-row items-center gap-3 px-3 ${index() < basicFields.length - 1 || basics().extras.length > 0 ? "border-b border-card-border" : ""}`} testID={`field-basics-${field().key}`}>
               <Text class="shrink-0 text-[13px] text-foreground">{tx(field().label)}</Text>
               <TextField
                 value={basics()[field().key as "name"]}
@@ -584,6 +628,18 @@ function Basics(props: { state: EditorState; edit: Edit }) {
             </View>
           )}
         </Each>
+        {/* What the user adds to the head beside its fields: at most EXTRAS_LIMIT pairs, the quiet add row giving way to the full head's word. */}
+        <Each of={basics().extras} key={(extra) => extra.id}>
+          {(extra: Accessor<Entry<Extra>>, index) => <ExtraRow extra={extra} position={index} total={() => basics().extras.length} edit={edit} onFocus={focus} />}
+        </Each>
+        <If when={basics().extras.length < EXTRAS_LIMIT}>
+          <AddRow label={tx("field.extras.add")} onPress={() => edit.addExtra()} testID="add-basics-extra" />
+        </If>
+        <If when={basics().extras.length >= EXTRAS_LIMIT}>
+          <View class="h-11 flex-row items-center px-3" testID="extras-limit">
+            <Text class="text-[12px] text-muted-foreground">{tx("field.extras.limit")}</Text>
+          </View>
+        </If>
       </Card>
     </Section>
   );

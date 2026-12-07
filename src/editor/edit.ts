@@ -2,7 +2,7 @@
 // the library's one way (which saves it, and keeps what it was for undo);
 // what names an edit — the field being typed in — decides which edits undo
 // together.
-import { customModuleOf, emptyCustomRecord, emptyEntry, listModules, sectionOrderOf, uid } from "../domain/resume";
+import { customModuleOf, emptyCustomRecord, emptyEntry, EXTRAS_LIMIT, listModules, sectionOrderOf, uid } from "../domain/resume";
 import type { Basics, CustomKind, CustomModule, CustomRecord, Entry, ListModule, OrderedModule, Resume, ResumeStyle, SectionKey, TemplateId } from "../domain/resume";
 import { emptyRich } from "../domain/rich";
 import type { RichText } from "../domain/rich";
@@ -57,6 +57,34 @@ const edit = (resumeId: string) => {
         const follows = UNTITLED.test(resume.name) || resume.name === resume.basics.name.trim();
         return { ...resume, basics, name: person && follows ? person : resume.name };
       }, `basics.${field}`),
+    /** A new, empty extra of the head: its id, for the panel to write it by. `null` where the head carries its fill already — nothing is made, and no step of the history is taken. */
+    addExtra: (): string | null => {
+      const extra = { id: uid(), label: "", value: "" };
+      let made = false;
+      change((resume) => {
+        if (resume.basics.extras.length >= EXTRAS_LIMIT) return resume;
+        made = true;
+        return { ...resume, basics: { ...resume.basics, extras: [...resume.basics.extras, extra] } };
+      }, undefined);
+      return made ? extra.id : null;
+    },
+    /** One side of an extra of the head: its label, or its value. Typing in a side undoes together, as typing in a field does. */
+    setExtra: (id: string, field: "label" | "value", value: string) =>
+      change((resume) => ({ ...resume, basics: { ...resume.basics, extras: resume.basics.extras.map((extra) => (extra.id === id ? { ...extra, [field]: value } : extra)) } }), `extras.${id}.${field}`),
+    /** An extra of the head moved one place up (`-1`) or down (`1`). */
+    moveExtra: (id: string, direction: -1 | 1) =>
+      change((resume) => {
+        const extras = resume.basics.extras;
+        const at = extras.findIndex((extra) => extra.id === id);
+        const to = at + direction;
+        if (at === -1 || to < 0 || to >= extras.length) return resume;
+        const next = [...extras];
+        [next[at], next[to]] = [next[to], next[at]];
+        return { ...resume, basics: { ...resume.basics, extras: next } };
+      }, undefined),
+    /** An extra of the head taken out. */
+    removeExtra: (id: string) =>
+      change((resume) => ({ ...resume, basics: { ...resume.basics, extras: resume.basics.extras.filter((extra) => extra.id !== id) } }), undefined),
     /**
      * What the person says of themselves, as its field holds it now. `apart` says the words are the same and only what is made of them
      * changed — a switch of format, a list made or unmade — which is a step of its own in the history, so that one undo takes back one switch.

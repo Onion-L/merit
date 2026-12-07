@@ -14,7 +14,7 @@ export const SAMPLE: Resume = {
   name: "Sam Taylor — Resume",
   template: "classic",
   style: { ...DEFAULT_STYLE },
-  basics: { name: "Sam Taylor", title: "Product Engineer", email: "sam.taylor@example.com", phone: "+1 212 555 0147", location: "New York, USA", website: "example.com/sam-taylor", avatar: PORTRAIT },
+  basics: { name: "Sam Taylor", title: "Product Engineer", email: "sam.taylor@example.com", phone: "+1 212 555 0147", location: "New York, USA", website: "example.com/sam-taylor", avatar: PORTRAIT, extras: [] },
   summary: plain("Product engineer with five years of experience building web tools that people enjoy using. I care about small details, fast interfaces and clear code."),
   work: [
     entry({ id: "w1", company: "Northwind Studio", role: "Product Engineer", location: "New York, USA", start: "2023-03", end: "", current: true, description: bullets(["Lead the frontend of a design tool used by 40,000 people every month.", "Cut first-load time from 3.2s to 1.1s with code splitting and edge caching.", "Mentor three engineers and keep the team's design system in good shape."]) }),
@@ -56,6 +56,7 @@ export const SAMPLE_ZH: Resume = {
     location: "上海",
     website: "example.com/mingyuan",
     avatar: PORTRAIT,
+    extras: [],
   },
   summary: plain("五年 Web 产品与前端工程经验，擅长设计工具与复杂工作台交互。关注界面细节、渲染性能与可维护的代码结构。"),
   work: [

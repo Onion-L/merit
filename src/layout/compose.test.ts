@@ -569,6 +569,60 @@ test("the page uses the resume's language for dates and default headings, and ke
   expect(chinese).toContain("Selected work");
 });
 
+test("the head's extras are said after the ways to reach the person, in every template, and nothing of them leaves the page", () => {
+  for (const template of templates) {
+    const resume: Resume = {
+      ...createSampleResume(),
+      template,
+      basics: {
+        ...createSampleResume().basics,
+        extras: [
+          { id: "x1", label: "WeChat", value: "wx-12345" },
+          { id: "x2", label: "Job status", value: "Open to work" },
+        ],
+      },
+    };
+    const { document } = layoutResume(resume, measurer);
+    const said = document.pages.map((page) => words(page.items)).join(" ");
+    // Both are said, in order, after the website: the head's own line carries them as it carries the email and the phone.
+    expect(said).toContain("WeChat: wx-12345");
+    expect(said).toContain("Job status: Open to work");
+    expect(said.indexOf("WeChat: wx-12345")).toBeGreaterThan(said.indexOf("example.com/sam-taylor"));
+    expect(said.indexOf("Job status: Open to work")).toBeGreaterThan(said.indexOf("WeChat: wx-12345"));
+    // Nothing of the fuller head leaves its page.
+    for (const item of document.pages.flatMap((page) => page.items)) {
+      if (item.kind === "fill") continue;
+      const name = `${item.kind} ${item.kind === "text" ? item.text.slice(0, 30) : ""}`;
+      expect(itemOverflows(item, document, resume.style.margin) ? `${name} overflows the page` : "inside").toBe("inside");
+    }
+  }
+});
+
+test("a half-written or blank extra is nothing on the page: the head lays out as if it were not there", () => {
+  const sample = createSampleResume();
+  const none = layoutResume(sample, measurer).document;
+  const blank = layoutResume(
+    {
+      ...sample,
+      basics: {
+        ...sample.basics,
+        extras: [
+          { id: "b1", label: "", value: "" },
+          { id: "b2", label: "Half written", value: "  " },
+          { id: "b3", label: "", value: "value only" },
+        ],
+      },
+    },
+    measurer,
+  ).document;
+  expect(blank.pages.map((page) => page.items)).toEqual(none.pages.map((page) => page.items));
+});
+
+test("an extra is said the way the resume's own language says a label and its value", () => {
+  const chinese = layoutResume({ ...createSampleResume(), basics: { ...createSampleResume().basics, name: "林澄", extras: [{ id: "x1", label: "微信", value: "wx_12345" }] } }, measurer).document;
+  expect(chinese.pages.map((page) => words(page.items)).join(" ")).toContain("微信：wx_12345");
+});
+
 test("lines break where a reader expects", () => {
   const column = { family: "Inter, sans-serif", size: 12, lineHeight: 16, color: "#111", width: 120 };
   const ref = { module: "test" };

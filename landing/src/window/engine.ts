@@ -203,7 +203,7 @@ export function meritEngine() {
     name: UNTITLED,
     template: "classic",
     style: { ...DEFAULT_STYLE },
-    basics: { name: "", title: "", email: "", phone: "", location: "", website: "", avatar: null },
+    basics: { name: "", title: "", email: "", phone: "", location: "", website: "", avatar: null, extras: [] },
     summary: [],
     work: [],
     education: [],

@@ -19,6 +19,7 @@ See tests for behavioral verification:
 ## The model (`src/domain/resume.ts`, `rich.ts`)
 
 - **Fixed module set**: `basics` is always first; the other seven (`orderedModules`) follow the résumé's `sectionOrder`, filled in by `sectionOrderOf` when missing ([D19](../DECISION.md#d19--a-r-sum-s-sections-are-its-user-s-to-order-to-hide-and-to-name)).
+- **The head's extras**: `basics.extras` holds up to four entries of the user's own, a label and a value ([D28](../DECISION.md#d28--the-head-carries-up-to-four-label-value-entries-of-the-user-s)). A pair with a side empty renders nowhere and is nothing to emptiness; both sides in, the head says it on its contacts line in every template, and its words say the résumé's language. See [backup and migration](../../src/domain/resume.test.ts).
 - **Modules of the user's own** ([D27](../DECISION.md#d27--a-module-of-the-user-s-own-is-a-section-of-the-resume-in-one-of-the-two-shapes-its-sections-already-take)): `custom` holds them — a text in paragraphs or records like a project's — and their ids stand in `sectionOrder` and `hidden` beside the built-ins' names (`SectionKey`). A custom section names itself its own `title`; `sectionTitles` names built-ins only. Emptiness and the résumé's language read them as they read the built-ins (`isModuleEmpty`, `isResumeEmpty`, `dateStyleOf`).
 - **User section titles**: `sectionTitles` overrides a module's title in the language written; blank/absent titles fall back via `sectionTitleIn` to the résumé's own language.
 - **Record identity**: every list record is `Entry<T>` with an `id` from `uid()`, used across undo, reordering and preview block matching.
@@ -45,7 +46,7 @@ See tests for behavioral verification:
 
 ## Breaks when
 
-- A field is added to `Resume`, `Basics` or a record type without updating `emptyEntry` (or `emptyCustomRecord`), `coerceResume` in `src/domain/` and `src/editor/schema.ts`.
+- A field is added to `Resume`, `Basics` or a record type without updating `emptyEntry` (or `emptyCustomRecord`), `coerceResume` in `src/domain/` and `src/editor/schema.ts`. A basics change owes the coercion the extras' four-cap too; the extras are not a `FieldDef` — the panel draws them by hand, as it draws the photo row ([D28](../DECISION.md#d28--the-head-carries-up-to-four-label-value-entries-of-the-user-s)).
 - A density's number stands outside `styleLimits`: the reader clamps it, and a résumé set in that density reads back as none.
 - `readabilityLimits` drops outside `styleLimits`: backup coercion would clamp an auto-fitted style back to inspector limits.
 - The stored shape changes without incrementing the storage key version or teaching `coerceResume` the prior shape.

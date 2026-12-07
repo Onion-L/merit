@@ -43,6 +43,15 @@ export interface ResumeStyle {
   margin: number;
 }
 
+/** One extra line of the head that the user named: a label and what it says, as 「微信 / wx_12345」 is. */
+export interface Extra {
+  label: string;
+  value: string;
+}
+
+/** The most extras a head may carry: more would outweigh the page it heads. */
+export const EXTRAS_LIMIT = 4;
+
 export interface Basics {
   name: string;
   title: string;
@@ -52,6 +61,8 @@ export interface Basics {
   website: string;
   /** A photo as a data URL, or none. */
   avatar: string | null;
+  /** What the user adds to the head beside its fields. One with both its label and its value in is something to show; a half-written one renders nowhere. */
+  extras: Entry<Extra>[];
 }
 
 export interface Work {
@@ -280,7 +291,7 @@ export function uid(): string {
   return Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 8);
 }
 
-export const emptyBasics = (): Basics => ({ name: "", title: "", email: "", phone: "", location: "", website: "", avatar: null });
+export const emptyBasics = (): Basics => ({ name: "", title: "", email: "", phone: "", location: "", website: "", avatar: null, extras: [] });
 
 /** A new, empty record of a list module. */
 export function emptyEntry(module: "work"): Entry<Work>;
@@ -363,8 +374,12 @@ export function isModuleEmpty(resume: Resume, module: SectionKey): boolean {
   // A key that names no section — a module thrown away, an id a damaged file carried — has nothing to show.
   if (!(modules as readonly string[]).includes(module)) return true;
   switch (module as ModuleKey) {
-    case "basics":
-      return Object.values(resume.basics).every((value) => value === null || blank(value));
+    case "basics": {
+      const { name, title, email, phone, location, website, avatar, extras } = resume.basics;
+      // An extra is something to show only with both its label and its value in: a half-written one renders nowhere, so it is nothing.
+      const said = extras.some((extra) => !blank(extra.label) && !blank(extra.value));
+      return !said && [name, title, email, phone, location, website].every(blank) && (avatar === null || blank(avatar));
+    }
     case "summary":
       return richEmpty(resume.summary);
     default:
@@ -444,6 +459,8 @@ export function dateStyleOf(resume: Resume): "zh" | "en" {
   const text = [
     resume.basics.name,
     resume.basics.title,
+    // The head's extras are words of the page as any section's are: 「微信」 written in Chinese makes the dates Chinese.
+    ...resume.basics.extras.flatMap((extra) => [extra.label, extra.value]),
     textOf(resume.summary),
     ...resume.work.flatMap((entry) => [entry.company, entry.role, textOf(entry.description)]),
     // The words of the modules of the user's own say the language as a built-in section's do: they may be all the words a resume has.

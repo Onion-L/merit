@@ -966,6 +966,37 @@ test("a section's count stands at the right end of its title row, and gives way 
   await app.waitUntil(() => !app.texts().includes("已隐藏"), { timeout: 3000 });
 });
 
+test("the head's extras are added, written, moved and taken out in the panel, and four of them leave no way to add another", async () => {
+  const app = await start();
+  await openSample(app);
+  const extras = () => saved(app)[0].basics.extras;
+  expect(extras()).toEqual([]);
+  // 添加补充信息 makes an empty pair; its two sides write as any field's do.
+  await app.press("id:add-basics-extra");
+  await settled(app, () => extras().length === 1);
+  const first = extras()[0].id;
+  await write(app, `id:input-extra-${first}-label`, "微信");
+  await write(app, `id:input-extra-${first}-value`, "wx_12345");
+  await settled(app, () => extras()[0].label === "微信" && extras()[0].value === "wx_12345");
+  // A second pair; the first moved down by its menu, then taken out; one undo puts it back where it was.
+  await app.press("id:add-basics-extra");
+  await settled(app, () => extras().length === 2);
+  const second = extras()[1].id;
+  await choose(app, `extra-${first}-menu`, "down");
+  await settled(app, () => extras().map((extra) => extra.id).join(",") === `${second},${first}`);
+  await choose(app, `extra-${first}-menu`, "remove");
+  await settled(app, () => extras().map((extra) => extra.id).join(",") === `${second}`);
+  await leaveField(app);
+  await app.press("id:undo");
+  await settled(app, () => extras().map((extra) => extra.id).join(",") === `${second},${first}`);
+  // The fourth pair takes the add row away: its place says the head is full, and the head keeps its four.
+  await app.press("id:add-basics-extra");
+  await app.press("id:add-basics-extra");
+  await settled(app, () => extras().length === 4);
+  await app.waitUntil(() => !app.shows("id:add-basics-extra"), { timeout: 3000 });
+  expect(app.texts()).toContain("已达到最大条数");
+});
+
 test("a section is named again on its title: the panel and the page print the new name, and an empty name gives the section its own back", async () => {
   const app = await start();
   await openSample(app);

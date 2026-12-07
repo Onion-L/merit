@@ -63,6 +63,13 @@ export function toMarkdown(resume: Resume, language: "zh" | "en" = dateStyleOf(r
   if (basics.title.trim()) out.push("", clean(basics.title));
   const ways = [basics.email, basics.phone, basics.location, basics.website].map(clean).filter(Boolean);
   if (ways.length > 0) out.push("", ways.join(" · "));
+  // What the user added to the head beside its fields: a line a pair, said as the resume's language says a label and its
+  // value. A pair with a side empty is written nowhere, as it is rendered nowhere.
+  const colon = language === "zh" ? "：" : ": ";
+  for (const extra of basics.extras) {
+    if (!clean(extra.label) || !clean(extra.value)) continue;
+    out.push(`${clean(extra.label)}${colon}${clean(extra.value)}`);
+  }
   /**
    * A record's points as Markdown: a bullet a block, in the marks of its words, a deeper one two spaces in (the width of `- `). A break in a point
    * is a backslash at the line's end, and the line under it as far in as the point's words. A block that is no point is a bullet too: on the way
@@ -431,6 +438,14 @@ export function parseMarkdown(source: string): Partial<Resume> {
     if (module === null) {
       // Before the first section: what a person can be reached by, each in its own part. A point belongs to no one yet.
       if (/^[-*•]\s+/.test(line)) continue;
+      // A line that names something and says what it is — 「微信：wx_12345」 — is an extra of the head, whatever its value
+      // reads as: an address or a phone there is kept as the words the user wrote. The label is no scheme and the value no
+      // "//…", so that a bare address on its own line still reaches the website field as it did.
+      const labeled = /^([^:：|·•\s\d][^:：|·•]{0,23})[:：]\s*(.+)$/.exec(line);
+      if (labeled && !/^(?:https?|ftp|mailto|www)$/i.test(labeled[1]) && !labeled[2].startsWith("//")) {
+        basics.extras.push({ id: uid(), label: labeled[1].trim(), value: labeled[2].trim() });
+        continue;
+      }
       for (const part of line.split(/\s*[|·•]\s*/)) {
         const piece = part.replace(/^[*_\s]+|[*_\s]+$/g, "").trim();
         if (!piece) continue;

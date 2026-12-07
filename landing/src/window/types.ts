@@ -63,6 +63,13 @@ export interface ResumeStyle {
   margin: number;
 }
 
+/** One extra line of the head that the user named: a label and what it says, as the app's `Extra` is. */
+export interface Extra {
+  id: string;
+  label: string;
+  value: string;
+}
+
 export interface Basics {
   name: string;
   title: string;
@@ -72,6 +79,8 @@ export interface Basics {
   website: string;
   /** A photo, as the page can show it: an address or a data URL; or none. */
   avatar: string | null;
+  /** What the user adds to the head beside its fields; a pair with both its sides in is said on the page. */
+  extras: Extra[];
 }
 
 export interface Resume {

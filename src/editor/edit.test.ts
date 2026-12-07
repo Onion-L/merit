@@ -2,7 +2,7 @@
 import { expect, test } from "nsh/test";
 import { Storage } from "nsh";
 import { createSampleResume } from "../domain/sample";
-import { densityPresets } from "../domain/resume";
+import { densityPresets, EXTRAS_LIMIT } from "../domain/resume";
 import { bulletRich, emptyRich, plainRich, textOf } from "../domain/rich";
 import type { RichRun, RichText } from "../domain/rich";
 import { installTranslations } from "../i18n";
@@ -198,4 +198,51 @@ test("the records of a module of the user's own are added, written, moved and ta
   const job = edit.add("work");
   expect(resume().work.at(-1)?.id).toBe(job);
   expect(records().map((record) => record.id)).toEqual([second, first]);
+});
+
+test("the head's extras are added, written, moved and taken out like a record's, each a step of its own, and the head carries no more than four", async () => {
+  await device("extras");
+  const edit = editWith("extras");
+  const resume = () => library().find((one) => one.id === "extras")!;
+  const extras = () => resume().basics.extras;
+  // Made whole: an empty pair with its id, one step of the history.
+  const first = edit.addExtra();
+  expect(first !== null).toBe(true);
+  if (first === null) return;
+  expect(extras()).toEqual([{ id: first, label: "", value: "" }]);
+  expect(historyOf("extras")).toEqual({ canUndo: true, canRedo: false });
+  // Both sides of a label written a breath apart are one step; the value is a step apart from the label.
+  edit.setExtra(first, "label", "微信");
+  edit.setExtra(first, "label", "微信号");
+  edit.setExtra(first, "value", "wx_12345");
+  expect(extras()).toEqual([{ id: first, label: "微信号", value: "wx_12345" }]);
+  undo("extras");
+  expect(extras()[0].value).toBe("");
+  undo("extras");
+  expect(extras()[0]).toEqual({ id: first, label: "", value: "" });
+  redo("extras");
+  redo("extras");
+  expect(extras()).toEqual([{ id: first, label: "微信号", value: "wx_12345" }]);
+  // Moved up, then taken out: steps of their own, one undo each.
+  const second = edit.addExtra();
+  expect(second !== null).toBe(true);
+  if (second === null) return;
+  edit.moveExtra(second, -1);
+  expect(extras().map((extra) => extra.id)).toEqual([second, first]);
+  edit.removeExtra(second);
+  expect(extras().map((extra) => extra.id)).toEqual([first]);
+  undo("extras");
+  expect(extras().map((extra) => extra.id)).toEqual([second, first]);
+  undo("extras");
+  expect(extras().map((extra) => extra.id)).toEqual([first, second]);
+  redo("extras");
+  redo("extras");
+  expect(extras().map((extra) => extra.id)).toEqual([first]);
+  // The head carries no more than four: the fifth add changes nothing at all — no step, no save, the same resume still in the library.
+  while (extras().length < EXTRAS_LIMIT) edit.addExtra();
+  expect(extras().length).toBe(EXTRAS_LIMIT);
+  const before = resume();
+  expect(edit.addExtra()).toBeNull();
+  expect(resume()).toBe(before);
+  expect(historyOf("extras")).toEqual({ canUndo: true, canRedo: false });
 });

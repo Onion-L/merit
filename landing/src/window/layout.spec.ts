@@ -73,4 +73,17 @@ describe("the page's layout", () => {
     expect(res.fit).toBe(true);
     expect(layoutResume({ ...looseSample, style: res.style }).pages.length).toBe(1);
   });
+
+  test("the head's extras are said after the ways to reach the person", () => {
+    const said = (resume: typeof SAMPLE) => layoutResume(resume).pages.flatMap((page) => page.items).filter((i) => i.kind === "text").map((i) => i.text).join(" ");
+    const withExtras = { ...SAMPLE, basics: { ...SAMPLE.basics, extras: [{ id: "x1", label: "WeChat", value: "wx-12345" }, { id: "x2", label: "Job status", value: "Open to work" }] } };
+    const text = said(withExtras);
+    expect(text).toContain("WeChat: wx-12345");
+    expect(text.indexOf("WeChat: wx-12345")).toBeGreaterThan(text.indexOf("example.com/sam-taylor"));
+  });
+
+  test("blank extras leave the layout as it was", () => {
+    const blank = { ...SAMPLE, basics: { ...SAMPLE.basics, extras: [{ id: "b1", label: "", value: "" }, { id: "b2", label: "Half written", value: "  " }] } };
+    expect(layoutResume(blank).pages).toEqual(layoutResume(SAMPLE).pages);
+  });
 });

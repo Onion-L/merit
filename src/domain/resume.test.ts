@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { DataError, coerceResume, parseBackup, toBackup } from "./backup";
-import { createResume, customModuleOf, dateStyleOf, defaultStyle, densityIds, densityOf, densityPresets, emptyCustomRecord, fileStem, formatMonth, hasDensityPreset, isEmail, isEntryEmpty, isHidden, isModuleEmpty, isProficiency, isResumeEmpty, isUrl, orderedModules, PT_PER_MM, readabilityLimits, sectionOrderOf, showsSection, styleLimits, toUrl, uid } from "./resume";
+import { createResume, customModuleOf, dateStyleOf, defaultStyle, densityIds, densityOf, densityPresets, emptyBasics, emptyCustomRecord, EXTRAS_LIMIT, fileStem, formatMonth, hasDensityPreset, isEmail, isEntryEmpty, isHidden, isModuleEmpty, isProficiency, isResumeEmpty, isUrl, orderedModules, PT_PER_MM, readabilityLimits, sectionOrderOf, showsSection, styleLimits, toUrl, uid } from "./resume";
 import type { CustomModule, DensityStyle, OrderedModule, Resume, SectionKey } from "./resume";
 import { bulletRich, emptyRich, plainRich } from "./rich";
 import { createSampleResume } from "./sample";
@@ -47,6 +47,49 @@ test("a module counts as empty until it has something to show", () => {
   expect(isResumeEmpty(hired)).toBe(false);
 });
 
+test("the head carries up to four extras of the user's, and emptiness and the language read them", () => {
+  const resume = createResume({ name: "", template: "classic" });
+  expect(resume.basics.extras).toEqual([]);
+  expect(emptyBasics().extras).toEqual([]);
+  /** A pair as a test writes it. */
+  const pair = (id: string, label: string, value: string) => ({ id, label, value });
+  // Only a pair with something in its label and its value is something to show; a half-written one is nothing on the page.
+  const said = { ...resume, basics: { ...resume.basics, extras: [pair("x1", "微信", "wx_12345")] } };
+  expect(isModuleEmpty(said, "basics")).toBe(false);
+  expect(isResumeEmpty(said)).toBe(false);
+  const half = { ...resume, basics: { ...resume.basics, extras: [pair("x1", "微信", "")] } };
+  expect(isModuleEmpty(half, "basics")).toBe(true);
+  expect(isResumeEmpty(half)).toBe(true);
+  const blank = { ...resume, basics: { ...resume.basics, extras: [pair("x1", "", ""), pair("x2", " ", " ")] } };
+  expect(isModuleEmpty(blank, "basics")).toBe(true);
+  // The extras' words say the language as a section's words do: a Chinese label makes the dates Chinese.
+  expect(dateStyleOf({ ...resume, basics: { ...resume.basics, extras: [pair("x1", "微信", "wx_12345")] } })).toBe("zh");
+  expect(dateStyleOf(resume)).toBe("en");
+});
+
+test("a backup keeps the extras of the head, and a damaged one or an older one reads as it can", () => {
+  const sample = createSampleResume();
+  const kept = { ...sample, basics: { ...sample.basics, extras: [{ id: "x1", label: "微信", value: "wx_12345" }, { id: "x2", label: "求职状态", value: "随时到岗" }] } };
+  expect(parseBackup(toBackup(kept))).toEqual(kept);
+  // A damaged file keeps what it says: junk that is no object is left out, a broken object is an empty pair, ids are made
+  // whole where it lost them or says them twice, what is no string is nothing, and more than the head may carry is cut.
+  const rough = coerceResume({
+    basics: {
+      extras: ["junk", { label: "微信", value: "wx_12345" }, { id: "dup", label: "一" }, { id: "dup", label: "二" }, { id: "kept", value: 7 }, { label: "三", value: "3" }, { label: "四", value: "4" }],
+    },
+  });
+  expect(rough !== null).toBe(true);
+  if (!rough) return;
+  expect(rough.basics.extras.map((extra) => [extra.label, extra.value])).toEqual([["微信", "wx_12345"], ["一", ""], ["二", ""], ["", ""]]);
+  expect(new Set(rough.basics.extras.map((extra) => extra.id)).size).toBe(4);
+  // A file from before the head had extras has none.
+  expect(coerceResume({ basics: { name: "Ann" } })?.basics.extras).toEqual([]);
+  // Five pairs are four.
+  const five = coerceResume({ basics: { extras: Array.from({ length: 5 }, (_, at) => ({ id: `x${at}`, label: `${at}`, value: `${at}` })) } });
+  expect(five?.basics.extras.map((extra) => extra.id)).toEqual(["x0", "x1", "x2", "x3"]);
+  expect(EXTRAS_LIMIT).toBe(4);
+});
+
 test("a backup reads back as the resume it was written from", () => {
   const sample = createSampleResume();
   const back = parseBackup(toBackup(sample));
@@ -76,7 +119,7 @@ test("a resume with missing or bad fields keeps what can be read", () => {
   if (resume === null) return;
   expect(resume.id).toBe("r1");
   expect(resume.template).toBe("classic");
-  expect(resume.basics).toEqual({ name: "Ann", title: "", email: "", phone: "", location: "", website: "", avatar: null });
+  expect(resume.basics).toEqual({ name: "Ann", title: "", email: "", phone: "", location: "", website: "", avatar: null, extras: [] });
   expect(resume.work.length).toBe(1);
   // A description from before, a list of strings, is read as points: a string a point, as the page set each, a break in the string and all.
   expect(resume.work[0].description).toEqual(bulletRich(["Built things", "Shipped them\nlate"]));
