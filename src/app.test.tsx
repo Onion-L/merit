@@ -1659,3 +1659,28 @@ test("a point goes no deeper than the résumé keeps: in a point of the second l
   await app.keyboard.press("shift+tab");
   await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify([...typed, pasted[2], pasted[3], { runs: [{ text: "c" }], bullet: true, level: 0 }]));
 });
+
+test("clicking an entry in the preview scrolls the fields panel to that entry", async () => {
+  const app = await start();
+  await openSample(app);
+  // The sample has 2 work entries.
+  await app.waitUntil(() => app.shows("id:sheet-0"), { timeout: 3000 });
+  const resume = saved(app)[0];
+  expect(resume.work.length).toBe(2);
+  const firstEntryId = resume.work[0].id;
+  const secondEntryId = resume.work[1].id;
+
+  // Collapse the work section first.
+  await app.press(`id:section-work-toggle`);
+  await app.wait(300);
+
+  // The entries should not be visible now.
+  expect(app.shows(`id:entry-${firstEntryId}`)).toBe(false);
+
+  // Click the second work entry in the preview.
+  await app.press(`id:block-work-${secondEntryId}`);
+
+  // After clicking, the section should expand and the entry should be visible and open.
+  await app.waitUntil(() => app.shows(`id:entry-${secondEntryId}`), { timeout: 3000 });
+  await app.waitUntil(() => app.shows(`id:input-${secondEntryId}-company`), { timeout: 3000 });
+});

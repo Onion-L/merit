@@ -606,6 +606,7 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
 
   // Follow the reveal request only. Tracking the folding or expansion state
   // here would rerun the effect on its own writes.
+  const targetKey = signal<string | null>(null);
   effect(() => {
     const ask = state.toFields();
     if (!ask || !scroll) return;
@@ -615,11 +616,8 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
       untracked(() => state.expanded.set({ ...state.expanded(), [ask.ref.module]: entryId }));
       state.bulletFocus.set({ entryId, nonce: ask.nonce });
     }
-    // The row is in its place once the section and the row have opened.
-    setTimeout(() => {
-      const y = places.get(ask.ref.entryId ?? ask.ref.module) ?? 0;
-      scroll?.scrollTo({ y: Math.max(0, y - 110), animated: true });
-    }, 80);
+    // Set the target key; it will be scrolled to once the position is recorded via onLayout.
+    targetKey.set(ask.ref.entryId ?? ask.ref.module);
   });
 
   return (
@@ -636,7 +634,14 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
       >
         <Basics state={state} edit={edit} />
         <Each of={order()} key={(section) => section}>
-          {(section) => <OrderedSection module={section} tools={tools} landing={landingOf(section())} onLayout={(id, y) => places.set(id, y)} />}
+          {(section) => <OrderedSection module={section} tools={tools} landing={landingOf(section())} onLayout={(id, y) => {
+            places.set(id, y);
+            // If this is the target item being revealed, scroll to it now.
+            if (id === targetKey() && scroll) {
+              scroll.scrollTo({ y: Math.max(0, y - 200), animated: true });
+              targetKey.set(null);
+            }
+          }} />}
         </Each>
       </Scroll>
       <FloatingTitle tools={tools} />
