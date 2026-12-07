@@ -30,9 +30,9 @@ Real targets build `nsh-extra` with the Rust toolchain. The web build needs `rus
 
 - A component body runs once. Read state through signals inside JSX expressions or `computed`.
 - `class=`, `testID=` and `onPress=`. `<If>` and `<Each>` are globals. Key a list on `Each` itself and put text inside `<Text>`.
-- `JSX`, `Accessor`, `Signal` and `CanvasRenderingContext2D` are imported from `nsh`. `structuredClone` is not declared, so a deep copy goes through JSON.
-- `.nsh/types/nsh/*.d.ts` are the declarations of the installed version. They are checked before an API is guessed.
-- `capabilities` in `nsh.json` is default-deny. Desktop window and menu APIs need `application`.
+- QuickJS has no `structuredClone`, so a deep copy goes through JSON.
+- Check `.nsh/types/` (such as `nsh/*.d.ts` and `nsh-extra.d.ts`) for the installed declarations before guessing an API.
+- `capabilities` in `nsh.json` is default-deny; declare required host permissions (such as `application`, `fs`, `share`, `openUrl`) before calling platform APIs.
 
 ## Documents
 
@@ -42,6 +42,12 @@ Read the relevant guide before changing code (tests specify *what*; docs explain
 - [Conventions](docs/modules/conventions.md) — cross-module rules: style, imports, state, tests and documentation. Read when adding a file, dependency or doc update, or deciding where something belongs.
 - [Resume](docs/modules/resume.md) — résumé model, file/storage shapes, save/undo, tabs and settings. See [backup](src/domain/resume.test.ts), [rich text](src/domain/rich.test.ts), [library](src/store/library.test.ts) and [session](src/store/session.test.ts) tests.
 - **Layout** — read [measurement](src/layout/measure.ts) for fonts and metrics, [composition](src/layout/compose.ts) for templates and pagination. See [layout tests](src/layout/compose.test.ts) and [D3–D4](docs/DECISION.md#d3--one-layout-for-the-preview-and-paginated-exports).
-- [Platform](docs/modules/platform.md) — import, export, the web host and packaging. See [office](src/platform/office.test.ts), [Markdown](src/platform/markdown.test.ts), [PDF](src/platform/pdf.test.ts), [PNG export](src/platform/exports.test.ts) and [files](src/platform/files.test.ts) tests.
+- [Platform](docs/modules/platform.md) — import, export, the web host and packaging. See [office](src/platform/office.test.ts), [Markdown](src/platform/markdown.test.ts), [PDF](src/platform/pdf.test.ts), [canvas host & PNG export](src/platform/exports.test.ts) and [files](src/platform/files.test.ts) tests.
 - [UI & i18n](docs/modules/ui.md) — design system tokens, component-kit rules and message/format conventions. See [i18n](src/i18n/index.test.ts) and [app](src/app.test.tsx) tests.
 - [Screens](docs/modules/screens.md) — shell, library and editor. See [app](src/app.test.tsx), [editing](src/editor/edit.test.ts) and [section drag](src/editor/reorder.test.ts) tests.
+
+## Done when
+
+- Behavior changes have a test that fails without them, and `nsh check` and `nsh test` pass.
+- Architectural choices, dependencies, or module boundaries/`Breaks when` changes are recorded in `DECISION.md` or the relevant `docs/modules/*.md`.
+- Observable behavior (*what*) lives in tests and code comments, not duplicated into docs (D23).

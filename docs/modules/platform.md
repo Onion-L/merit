@@ -4,7 +4,7 @@ The edge of the app: where files come in and go out. It is the only folder that 
 
 ## Rules of the module
 
-- **Nothing leaves the device** (REQ-18). A file reaches the user by being written to the app's own folder or handed to the page for a download, and goes nowhere else.
+- **Nothing leaves the device.** A file reaches the user by being written to the app's own folder or handed to the page for a download, and goes nowhere else.
 - **What comes in is untrusted.** Every parser here reads bytes a stranger wrote. It checks its bounds, and it fails with a `DataError`, never with a hang or a crash.
 - **A file the app makes is a `MadeFile`** (`files.ts`): a name, a type, bytes. Every format produces these from one place, `makeExport`.
 
@@ -33,7 +33,7 @@ See tests for behavioral verification:
 - **Several files go to a browser as one ZIP** because a browser may prompt before allowing multiple downloads.
 
 See tests for behavioral verification:
-- [PNG export](../../src/platform/exports.test.ts)
+- [canvas host (PNG export, portrait resize, font loading, web list indent)](../../src/platform/exports.test.ts)
 - [delivery and archive](../../src/platform/files.test.ts)
 
 ## Breaks when
