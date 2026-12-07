@@ -45,8 +45,8 @@ const rich = (value: unknown, bold?: unknown): RichText => (Array.isArray(value)
 /**
  * A text of points as a file or the saved library holds it: a description or
  * a note. A list of strings, as files from before kept a description, and a
- * string, as they kept a note, are read as points, a line each: the page set
- * each as a point then, and goes on doing so.
+ * string, as they kept a note, are read as points, a string each, a break in
+ * a string and all: the page set each as one point then, and goes on doing so.
  */
 const points = (value: unknown): RichText => {
   if (!Array.isArray(value)) return bulletRich([text(value)]);

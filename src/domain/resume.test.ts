@@ -55,7 +55,7 @@ test("a resume with missing or bad fields keeps what can be read", () => {
     name: "Kept",
     template: "nope",
     basics: { name: "Ann", email: 5, avatar: "javascript:alert(1)" },
-    work: [{ company: "Acme", description: ["Built things", 7] }, "junk"],
+    work: [{ company: "Acme", description: ["Built things", "Shipped them\nlate", 7] }, "junk"],
     education: [{ school: "Somewhere", notes: "Honours\nClass of 2020" }, { school: "Elsewhere", notes: [7, null] }],
     skills: "not a list",
     style: { fontSize: 99, lineHeight: "x", accent: "red", font: "georgia" },
@@ -66,10 +66,10 @@ test("a resume with missing or bad fields keeps what can be read", () => {
   expect(resume.template).toBe("classic");
   expect(resume.basics).toEqual({ name: "Ann", title: "", email: "", phone: "", location: "", website: "", avatar: null });
   expect(resume.work.length).toBe(1);
-  // A description from before, a list of strings, is read as points: a block a line, as the page set each.
-  expect(resume.work[0].description).toEqual(bulletRich(["Built things"]));
-  // A note from before, one string, is a point a line; one that is nothing but what is not a string is nothing.
-  expect(resume.education[0].notes).toEqual(bulletRich(["Honours", "Class of 2020"]));
+  // A description from before, a list of strings, is read as points: a string a point, as the page set each, a break in the string and all.
+  expect(resume.work[0].description).toEqual(bulletRich(["Built things", "Shipped them\nlate"]));
+  // A note from before is one string, and one point, as the page set it: its lines were breaks in the point. One that is nothing but what is not a string is nothing.
+  expect(resume.education[0].notes).toEqual([{ runs: [{ text: "Honours\nClass of 2020" }], bullet: true, level: 0 }]);
   expect(resume.education[1].notes).toEqual(emptyRich());
   expect(resume.work[0].id.length > 0).toBe(true);
   expect(resume.skills).toEqual([]);

@@ -228,11 +228,10 @@ test("a text of points with nothing in it is one empty item of a list, so that w
   // A text with words keeps its shape whether it is asked of points or not.
   expect(docOf(bulletRich(["One"]), true)).toEqual(docOf(bulletRich(["One"])));
   expect(docOf(plainRich("One"), true)).toEqual(docOf(plainRich("One")));
-  // Lines as bullets: a line that holds a break of its own is a bullet a part of it, and an empty line is a bullet with nothing in it yet.
+  // Lines as bullets: a line that holds a break of its own is one bullet with the break in its words, and an empty line is a bullet with nothing in it yet.
   expect(bulletRich(["One", "Two\nThree", ""])).toEqual([
     { runs: [{ text: "One" }], bullet: true, level: 0 },
-    { runs: [{ text: "Two" }], bullet: true, level: 0 },
-    { runs: [{ text: "Three" }], bullet: true, level: 0 },
+    { runs: [{ text: "Two\nThree" }], bullet: true, level: 0 },
     { runs: [], bullet: true, level: 0 },
   ]);
 });

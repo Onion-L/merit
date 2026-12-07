@@ -39,9 +39,9 @@ export function plainRich(text: string): RichText {
   return text.split("\n").map((line) => ({ runs: line === "" ? [] : [{ text: line }] }));
 }
 
-/** Lines as bullets: a block a line, each the item of a list. A line that holds a break of its own is a bullet a part of it. */
+/** Lines as bullets: a block a line, each the item of a list. A break a line holds is a break in its point, where the page set it before there was a list. */
 export function bulletRich(lines: readonly string[]): RichText {
-  return lines.flatMap((line) => line.split("\n").map((part) => ({ runs: part === "" ? [] : [{ text: part }], bullet: true, level: 0 })));
+  return lines.map((line) => ({ runs: line === "" ? [] : [{ text: line }], bullet: true, level: 0 }));
 }
 
 /** The words of a rich text: a line a block. */
