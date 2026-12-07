@@ -4,12 +4,12 @@ import type { Locale } from "../i18n";
 import type { TemplateId } from "./types";
 
 /** The templates, in the order the inspector's picker shows them. */
-export const TEMPLATE_IDS: TemplateId[] = ["classic", "serif", "twocolumn", "swiss", "minimal", "timeline"];
+export const TEMPLATE_IDS: TemplateId[] = ["classic", "serif", "twocolumn", "swiss", "minimal", "timeline", "compact-career", "modern-header", "asymmetric-sidebar"];
 
 /** What each is called, in the app's own words (Chinese & English). */
 export const TEMPLATE_NAMES: Record<Locale, Record<TemplateId, string>> = {
-  zh: { classic: "经典专业", serif: "简约衬线", twocolumn: "双栏现代", swiss: "瑞士网格", minimal: "极简留白", timeline: "时间线" },
-  en: { classic: "Classic", serif: "Minimal Serif", twocolumn: "Two-Column", swiss: "Swiss", minimal: "Minimal", timeline: "Timeline" },
+  zh: { classic: "经典专业", serif: "简约衬线", twocolumn: "双栏现代", swiss: "瑞士网格", minimal: "极简留白", timeline: "时间线", "compact-career": "紧凑校招", "modern-header": "现代页眉", "asymmetric-sidebar": "非对称侧栏" },
+  en: { classic: "Classic", serif: "Minimal Serif", twocolumn: "Two-Column", swiss: "Swiss", minimal: "Minimal", timeline: "Timeline", "compact-career": "Compact Career", "modern-header": "Modern Header", "asymmetric-sidebar": "Asymmetric" },
 };
 
 export const TEMPLATE_NAME: Record<TemplateId, string> = TEMPLATE_NAMES.zh;

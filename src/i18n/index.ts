@@ -72,6 +72,9 @@ const templateMessages: Record<TemplateId, { name: MessageKey; description: Mess
   swiss: { name: "template.swiss.name", description: "template.swiss.description" },
   minimal: { name: "template.minimal.name", description: "template.minimal.description" },
   timeline: { name: "template.timeline.name", description: "template.timeline.description" },
+  "compact-career": { name: "template.compact-career.name", description: "template.compact-career.description" },
+  "modern-header": { name: "template.modern-header.name", description: "template.modern-header.description" },
+  "asymmetric-sidebar": { name: "template.asymmetric-sidebar.name", description: "template.asymmetric-sidebar.description" },
 };
 
 /** A template's name in the language the app shows. */

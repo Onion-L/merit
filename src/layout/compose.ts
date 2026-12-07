@@ -73,6 +73,8 @@ interface Look {
   entryGap: number;
   /** A hairline under the head, before the first section. */
   headRule: boolean;
+  /** A tinted band behind the head, the width of the column: the head the template sets apart. */
+  headBand: boolean;
   /** A hairline between the records of a section. */
   entryRule: boolean;
   /** A rail down the records of a section, with a dot at each record's head. */
@@ -99,6 +101,7 @@ const classic: Look = {
   mark: "•",
   entryGap: 6,
   headRule: true,
+  headBand: false,
   entryRule: false,
   rail: false,
 };
@@ -123,6 +126,7 @@ const serif: Look = {
   mark: "–",
   entryGap: 7,
   headRule: false,
+  headBand: false,
   entryRule: false,
   rail: false,
 };
@@ -147,6 +151,7 @@ const swiss: Look = {
   mark: "–",
   entryGap: 7,
   headRule: false,
+  headBand: false,
   entryRule: false,
   rail: false,
 };
@@ -171,6 +176,7 @@ const minimal: Look = {
   mark: "–",
   entryGap: 12,
   headRule: false,
+  headBand: false,
   entryRule: true,
   rail: false,
 };
@@ -195,16 +201,78 @@ const timeline: Look = {
   mark: "–",
   entryGap: 8,
   headRule: false,
+  headBand: false,
   entryRule: false,
   rail: true,
 };
 
+/** The campus-recruiting look: a smaller name and tighter records fit a first résumé on the page, under a rule that states where the head ends. */
+const compactCareer: Look = {
+  nameScale: 1.9,
+  nameWeight: 700,
+  nameTracking: -0.2,
+  centered: false,
+  photo: { width: 64, height: 64, radius: 4 },
+  titleScale: 1.05,
+  titleWeight: 500,
+  titleTracking: 0,
+  titleItalic: false,
+  heading: "rule",
+  headingColor: "ink",
+  headingScale: 1.05,
+  headingWeight: 600,
+  headingTracking: 0.2,
+  orgWeight: 700,
+  roleItalic: false,
+  mark: "•",
+  entryGap: 4,
+  headRule: true,
+  headBand: false,
+  entryRule: false,
+  rail: false,
+};
+
+/** The modern-header look: a quiet, even flow under a head the accent tints — its one distinguishing mark, the words left text for the systems that read them. */
+const modernHeader: Look = {
+  nameScale: 2,
+  nameWeight: 700,
+  nameTracking: -0.2,
+  centered: false,
+  photo: { width: 64, height: 64, radius: 4 },
+  titleScale: 1.08,
+  titleWeight: 500,
+  titleTracking: 0,
+  titleItalic: false,
+  heading: "rule",
+  headingColor: "accent",
+  headingScale: 1.05,
+  headingWeight: 600,
+  headingTracking: 0.2,
+  orgWeight: 700,
+  roleItalic: false,
+  mark: "–",
+  entryGap: 6,
+  headRule: true,
+  headBand: true,
+  entryRule: false,
+  rail: false,
+};
+
 /**
- * The one-column looks. Register a new template in the résumé's template list
- * and defaults, both message dictionaries, and the gallery. The layout and
- * PDF tests exercise the template list.
+ * The one-column looks. Register a new template in the résumé's template list and defaults, both dictionaries and the
+ * table of name/description pairs in `src/i18n/index.ts`, here or as a column arrangement of its own, and the gallery;
+ * the landing's ported layout is brought over by hand. The layout tests walk the template list, so a template
+ * registered without working pages fails there.
  */
-const looks: Record<Exclude<Resume["template"], "twocolumn">, Look> = { classic, serif, swiss, minimal, timeline };
+const looks: Record<Exclude<Resume["template"], "twocolumn" | "asymmetric-sidebar">, Look> = {
+  classic,
+  serif,
+  swiss,
+  minimal,
+  timeline,
+  "compact-career": compactCareer,
+  "modern-header": modernHeader,
+};
 
 /** What a template lays the resume out with: its measures, colors and words. */
 class Kit {
@@ -346,6 +414,12 @@ function head(flow: Flow, kit: Kit, look: Look): void {
     }
     if (photo) group.add([{ kind: "image", x: above ? (flow.width - photo.width) / 2 : 0, y: 0, width: photo.width, height: photo.height, radius: photo.radius, src: photo.src, ref }], 0, 0);
     group.atLeast(photo ? (above ? photo.height + 8 : photo.height) : 0);
+    // A look that bands its head sets the tint down first, so every word of the head stands on it; the words keep the
+    // place the photo's box gives them, the band breathing six points above and below and no further.
+    if (look.headBand) {
+      const content = Math.max(y, photo ? photo.height : 0);
+      group.items.unshift({ kind: "fill", x: 0, y: -6, width: flow.width, height: content + 12, radius: 6, color: tint(resume.style.accent, 0.08), ref });
+    }
   });
 }
 
@@ -608,7 +682,7 @@ function section(flow: Flow, kit: Kit, look: Look, open: Open, module: SectionKe
 /** The resume in one column. */
 function oneColumn(kit: Kit, width: number): Cluster[] {
   const resume = kit.resume;
-  const look = looks[resume.template as Exclude<Resume["template"], "twocolumn">] ?? classic;
+  const look = looks[resume.template as Exclude<Resume["template"], "twocolumn" | "asymmetric-sidebar">];
   const flow = kit.flow(width);
   head(flow, kit, look);
   // Each section's heading, the same for them all.
@@ -694,12 +768,93 @@ function twoColumns(kit: Kit, margin: number, width: number): Item[][] {
   return pages;
 }
 
+/** The sections the asymmetric template sets in its narrow column: what the person knows. Its certificates and everything else it says — a module of the user's own among them — go in the main column. */
+const narrow = ["skills", "languages"] as const satisfies readonly OrderedModule[];
+const isNarrow = (module: SectionKey): module is (typeof narrow)[number] => (narrow as readonly SectionKey[]).includes(module);
+
+/**
+ * The asymmetric template: a narrow column of about a third — who the person is and what they know — beside a main
+ * column of about two thirds of what they did, so a résumé with little in it still fills its page (D30).
+ */
+function sidebar(kit: Kit, margin: number, width: number): Item[][] {
+  const resume = kit.resume;
+  const sideWidth = Math.round(width * 0.3);
+  const gutter = 18;
+  const side = kit.flow(sideWidth);
+  const main = kit.flow(width - sideWidth - gutter);
+  const gap = resume.style.sectionGap;
+  const basics: BlockRef = { module: "basics" };
+  // The resume's order holds in each column on its own: a section never changes columns.
+  const order = sectionOrderOf(resume);
+
+  // The narrow column: a card over the photo and the ways to reach the person, then a card for each thing they know.
+  // Each card is a cluster of its own, so a small one moves whole between pages; one taller than a page is cut between
+  // its lines instead, its tint going with them, as nothing of the resume runs past a page's edge.
+  const room = A4.height - margin * 2;
+  const card = (top: number, ref: BlockRef, build: (inner: Group) => void): void => {
+    const inner = new Group(kit.measurer, side.width - 12, side.style);
+    build(inner);
+    side.group({ ref, top, breakable: inner.y + 10 > room }, (group) => {
+      // The tint goes down first, so the card's words stand on it.
+      group.items.push({ kind: "fill", x: 0, y: 0, width: side.width, height: inner.y + 10, radius: 5, color: tint(resume.style.accent, 0.06), ref });
+      group.add(inner.items, 6, 5);
+      group.y = inner.y + 10;
+    });
+  };
+  const ways = contacts(resume, kit).filter((run) => run.text !== "  ·  ");
+  // The photo is drawn only while its resume shows it, centered in the card as it is in the column (D29).
+  const photoSrc = resume.basics.avatar && resume.basics.showAvatar ? resume.basics.avatar : null;
+  if (photoSrc || ways.length > 0) {
+    card(0, basics, (inner) => {
+      if (photoSrc) inner.image({ ref: basics, width: 64, height: 64, radius: 32, src: photoSrc, align: "center" });
+      ways.forEach((run) => inner.para([run], { ref: basics, top: 5, align: "center" }));
+    });
+  }
+  // A thing they know is named over its entries, on a card of its own (D30).
+  const carded = <M extends (typeof narrow)[number]>(module: M, detail: (entry: Resume[M][number]) => string) => {
+    const entries = kit.resume[module].filter((entry) => !isEntryEmpty(module, entry));
+    if (entries.length === 0) return;
+    card(gap, { module }, (inner) => {
+      inner.para([kit.run(kit.sectionName(module), { scale: 1.05, weight: 700, color: kit.accent })], { ref: { module } });
+      inner.rule({ ref: { module }, thickness: 1.2, color: kit.accent, width: 22 });
+      entries.forEach((entry, index) => {
+        const own: BlockRef = { module, entryId: entry.id };
+        inner.para([kit.run(entry.name, { weight: 600 })], { ref: own, top: index === 0 ? 4 : 5 });
+        const text = detail(entry);
+        if (text.trim()) inner.para([kit.run(text, { scale: 0.9, color: paper.muted })], { ref: own, top: 0.5 });
+      });
+    });
+  };
+  const known: Record<(typeof narrow)[number], () => void> = {
+    skills: () => carded("skills", (entry) => entry.level),
+    languages: () => carded("languages", (entry) => kit.level(entry.proficiency)),
+  };
+  // The main column opens with the name and the title, before any section: the head is always first, however the sections are ordered.
+  main.para([kit.run(resume.basics.name, { scale: 1.9, weight: 700, tracking: -0.2 })], { ref: basics, lineHeight: kit.lineHeight * 1.9 }, { keepWithNext: true });
+  if (resume.basics.title.trim()) main.para([kit.run(resume.basics.title, { scale: 1.1, weight: 500, color: kit.accent })], { ref: basics, top: 2 }, { keepWithNext: true });
+  for (const module of order) {
+    // The main column's sections are drawn through `section`, which draws nothing the page is not to show; the narrow column's are asked that here.
+    if (!isNarrow(module)) section(main, kit, { ...classic, photo: null, entryGap: 6 }, (named) => barHeading(main, kit, named, gap), module);
+    else if (showsSection(resume, module)) known[module]();
+  }
+
+  const height = A4.height - margin * 2;
+  const sidePages = paginate(side.clusters, height);
+  const mainPages = paginate(main.clusters, height);
+  const count = Math.max(sidePages.length, mainPages.length);
+  const pages: Item[][] = [];
+  for (let index = 0; index < count; index++) {
+    pages.push([...(sidePages[index] ?? []), ...(mainPages[index] ?? []).map((item) => ({ ...item, x: item.x + sideWidth + gutter }))]);
+  }
+  return pages;
+}
+
 /** Lays a resume out on A4 pages in its template and style. */
 export function layoutResume(resume: Resume, measurer: Measurer): LaidOut {
   const kit = new Kit(measurer, resume);
   const margin = resume.style.margin;
   const width = A4.width - margin * 2;
-  const laid = resume.template === "twocolumn" ? twoColumns(kit, margin, width) : paginate(oneColumn(kit, width), A4.height - margin * 2);
+  const laid = resume.template === "twocolumn" ? twoColumns(kit, margin, width) : resume.template === "asymmetric-sidebar" ? sidebar(kit, margin, width) : paginate(oneColumn(kit, width), A4.height - margin * 2);
   const pages: Page[] = laid.map((items, index) => ({
     index,
     width: A4.width,

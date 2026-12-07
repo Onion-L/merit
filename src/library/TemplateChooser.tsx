@@ -1,6 +1,6 @@
 // The templates, each with what a resume in it looks like: the choice to
 // make before starting a resume from one.
-import { Text, View, signal } from "nsh";
+import { Scroll, Text, View, signal } from "nsh";
 import { tx, templateDescription, templateName } from "../i18n";
 import { sampleIn } from "../domain/sample";
 import { templateIds } from "../domain/resume";
@@ -44,7 +44,8 @@ export function TemplateChooser() {
       width={720}
       testID="template-chooser"
     >
-      <View class="grid w-full grid-cols-3 gap-3">
+      {/* Nine cards are more than a window holds: the grid scrolls, so the last of them is as reachable as the first. */}
+      <Scroll class="h-[640px]" contentClass="grid w-full grid-cols-3 gap-3" testID="template-chooser-scroll">
         <Each of={templateIds} key={(template) => template}>
           {(template) => (
             <Choice
@@ -56,7 +57,7 @@ export function TemplateChooser() {
             />
           )}
         </Each>
-      </View>
+      </Scroll>
     </Dialog>
   );
 }

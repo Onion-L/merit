@@ -1,4 +1,4 @@
-// The app's six templates, laid out by the app's own layout: a template chosen from the small pages, an accent to see it
+// The app's nine templates, laid out by the app's own layout: a template chosen from the small pages, an accent to see it
 // by. Nothing is drawn until the app's font is there to measure with; the frames keep their shape until then.
 import { useEffect, useRef, useState } from "react";
 import { getContent } from "../content";

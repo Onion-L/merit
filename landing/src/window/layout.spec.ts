@@ -9,7 +9,7 @@ standInForThePage();
 const { analyzePages, DEFAULT_STYLE, DENSITY_PRESETS, densityOf, layoutResume, optimizeToOnePage, TEMPLATE_DEFAULTS } = await import("./layout");
 const { SAMPLE, SAMPLE_ZH } = await import("./sample");
 
-const TEMPLATES: TemplateId[] = ["classic", "serif", "twocolumn", "swiss", "minimal", "timeline"];
+const TEMPLATES: TemplateId[] = ["classic", "serif", "twocolumn", "swiss", "minimal", "timeline", "compact-career", "modern-header", "asymmetric-sidebar"];
 /** The résumé in a template, with the style the app gives the template. */
 const asTemplate = (id: TemplateId, resume = SAMPLE) => ({ ...resume, template: id, style: { ...resume.style, ...TEMPLATE_DEFAULTS[id]! } });
 const inside = (page: Page, item: Page["items"][number]): boolean =>
@@ -62,8 +62,10 @@ describe("the page's layout", () => {
       if (id === "serif") {
         expect(Math.abs(shown[0]!.x - (margin + (width - 64) / 2))).toBeLessThan(0.01);
         expect(shown[0]!.y).toBeLessThan(name.y);
-      } else if (id === "twocolumn") {
-        expect(Math.abs(shown[0]!.x - (margin + (Math.round(width * 0.34) - 64) / 2))).toBeLessThan(0.01);
+      } else if (id === "twocolumn" || id === "asymmetric-sidebar") {
+        // A side column centers the photo in its own width: the two-column template's third, the asymmetric one's 30%.
+        const share = id === "twocolumn" ? 0.34 : 0.3;
+        expect(Math.abs(shown[0]!.x - (margin + (Math.round(width * share) - 64) / 2))).toBeLessThan(0.01);
       } else {
         expect(shown[0]!.x).toBe(margin);
         expect(first.x).toBe(margin + 76);
@@ -77,6 +79,28 @@ describe("the page's layout", () => {
       expect(said(hidden)).toEqual(said(withoutPhoto));
     });
   }
+
+  test("modern-header lays the head on a band of the accent's own tint, as wide as the column", () => {
+    const margin = SAMPLE.style.margin;
+    const width = A4.width - margin * 2;
+    const page = layoutResume(asTemplate("modern-header")).pages[0]!;
+    // The sample draws no other fill on this template, so one behind the head is the band and the band alone.
+    const fills = page.items.filter((i) => i.kind === "fill");
+    expect(fills.length).toBe(1);
+    const band = fills[0]!;
+    // The accent #0F766E reads on white as it is: the band is the accent at 8% (0x14).
+    expect(band.color).toBe("#0F766E14");
+    expect(band.x).toBe(margin);
+    expect(band.width).toBe(width);
+    expect(band.y).toBe(margin - 6);
+    // Every line of the head stands on the band, and no word of a section does.
+    const head = page.items.filter((i): i is Extract<Item, { kind: "text" }> => i.kind === "text" && i.ref?.module === "basics");
+    for (const item of head) {
+      expect(item.x >= band.x && item.x + item.width <= band.x + band.width && item.y >= band.y && item.y + item.height <= band.y + band.height ? "on the band" : `"${item.text}" off the band`).toBe("on the band");
+    }
+    const firstOfBody = page.items.find((i): i is Extract<Item, { kind: "text" }> => i.kind === "text" && i.ref?.module !== "basics");
+    expect(firstOfBody === undefined || firstOfBody.y >= band.y + band.height ? "below the band" : `${firstOfBody?.text} stands on the band`).toBe("below the band");
+  });
 
   test("an empty résumé is one blank page, and a hidden section leaves the page", () => {
     const sample = SAMPLE;

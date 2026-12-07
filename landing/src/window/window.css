@@ -163,7 +163,7 @@
 .mw .group{display:flex;flex-direction:column;gap:4px;padding-bottom:8px}
 .mw .group+.group{margin-top:12px}
 .mw .gtitle{position:relative;height:36px;border-radius:6px;display:flex;align-items:center;padding:0 4px;gap:6px}
-.mw .tgrid{position:relative;height:235.5px}
+.mw .tgrid{position:relative;height:359px}
 .mw .topt{position:absolute;cursor:pointer}
 .mw .topt:hover .ring:not(.on){border-color:var(--input)}
 .mw .topt:focus-visible .ring{outline:2px solid #2554b8;outline-offset:2px}

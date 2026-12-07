@@ -2,7 +2,7 @@
    where the app asks the platform's own text engine. It gives the pages the window shows: the same items the app's
    preview draws, in page points. It runs in a page only: it measures as it loads. */
 import { A4, blockKey } from "./types";
-import type { BlockRef, Entry, Face, Item, LaidOut, ListModule, Page, PlacedBlock, Resume, ResumeStyle, RichBlock } from "./types";
+import type { BlockRef, Entry, Face, Item, LaidOut, ListModule, Page, PlacedBlock, Resume, ResumeStyle, RichBlock, TemplateId } from "./types";
 
 export const PAPER = { white: "#FFFFFF", ink: "#1A1A1A", muted: "#5E5E5E", faint: "#8A8A8A" };
 export const FONT_OPTIONS = [
@@ -13,13 +13,16 @@ export const FONT_OPTIONS = [
   { id: "georgia", family: "Georgia, 'Songti SC', serif" },
   { id: "times", family: "'Times New Roman', 'Songti SC', serif" },
 ];
-export const TEMPLATE_DEFAULTS: Record<string, { font: string; accent: string }> = {
+export const TEMPLATE_DEFAULTS: Record<TemplateId, { font: string; accent: string }> = {
   classic: { font: "inter", accent: "#1F1F1F" },
   serif: { font: "georgia", accent: "#2F5D50" },
   twocolumn: { font: "inter", accent: "#2563EB" },
   swiss: { font: "helvetica", accent: "#1F1F1F" },
   minimal: { font: "inter", accent: "#4B5563" },
   timeline: { font: "inter", accent: "#2563EB" },
+  "compact-career": { font: "inter", accent: "#334155" },
+  "modern-header": { font: "inter", accent: "#0F766E" },
+  "asymmetric-sidebar": { font: "avenir", accent: "#4F46E5" },
 };
 export const DEFAULT_STYLE = { ...TEMPLATE_DEFAULTS.classic!, fontSize: 10.5, lineHeight: 1.4, sectionGap: 14, margin: 48 };
 export const PT_PER_MM = 72 / 25.4;
@@ -415,16 +418,20 @@ interface Look {
   mark: string;
   entryGap: number;
   headRule: boolean;
+  /** A tinted band behind the head, the width of the column: the head the template sets apart. */
+  headBand: boolean;
   entryRule: boolean;
   rail: boolean;
 }
 
-const LOOKS: Record<string, Look> = {
-  classic: { nameScale: 2.1, nameWeight: 700, nameTracking: -0.3, centered: false, photo: { width: 64, height: 64, radius: 4 }, titleScale: 1.12, titleWeight: 500, titleTracking: 0, titleItalic: false, heading: "rule", headingColor: "ink", headingScale: 1.12, headingWeight: 500, headingTracking: 0, orgWeight: 700, roleItalic: false, mark: "•", entryGap: 6, headRule: true, entryRule: false, rail: false },
-  serif: { nameScale: 2.2, nameWeight: 700, nameTracking: 0.4, centered: true, photo: { width: 64, height: 64, radius: 4 }, titleScale: 1.05, titleWeight: 400, titleTracking: 0.2, titleItalic: true, heading: "sides", headingColor: "accent", headingScale: 1.05, headingWeight: 400, headingTracking: 0.2, orgWeight: 600, roleItalic: true, mark: "–", entryGap: 7, headRule: false, entryRule: false, rail: false },
-  swiss: { nameScale: 2.35, nameWeight: 800, nameTracking: -0.5, centered: false, photo: { width: 64, height: 64, radius: 3 }, titleScale: 1.12, titleWeight: 500, titleTracking: 0, titleItalic: false, heading: "above", headingColor: "ink", headingScale: 1.05, headingWeight: 800, headingTracking: 0.5, orgWeight: 700, roleItalic: false, mark: "–", entryGap: 7, headRule: false, entryRule: false, rail: false },
-  minimal: { nameScale: 1.95, nameWeight: 300, nameTracking: 0.6, centered: false, photo: { width: 64, height: 64, radius: 32 }, titleScale: 1, titleWeight: 400, titleTracking: 0.4, titleItalic: false, heading: "none", headingColor: "faint", headingScale: 0.82, headingWeight: 600, headingTracking: 1.6, orgWeight: 600, roleItalic: false, mark: "–", entryGap: 12, headRule: false, entryRule: true, rail: false },
-  timeline: { nameScale: 2, nameWeight: 700, nameTracking: -0.2, centered: false, photo: { width: 64, height: 64, radius: 32 }, titleScale: 1.1, titleWeight: 600, titleTracking: 0, titleItalic: false, heading: "rule", headingColor: "ink", headingScale: 1.05, headingWeight: 700, headingTracking: 0.3, orgWeight: 700, roleItalic: false, mark: "–", entryGap: 8, headRule: false, entryRule: false, rail: true },
+const LOOKS: Record<Exclude<TemplateId, "twocolumn" | "asymmetric-sidebar">, Look> = {
+  classic: { nameScale: 2.1, nameWeight: 700, nameTracking: -0.3, centered: false, photo: { width: 64, height: 64, radius: 4 }, titleScale: 1.12, titleWeight: 500, titleTracking: 0, titleItalic: false, heading: "rule", headingColor: "ink", headingScale: 1.12, headingWeight: 500, headingTracking: 0, orgWeight: 700, roleItalic: false, mark: "•", entryGap: 6, headRule: true, headBand: false, entryRule: false, rail: false },
+  serif: { nameScale: 2.2, nameWeight: 700, nameTracking: 0.4, centered: true, photo: { width: 64, height: 64, radius: 4 }, titleScale: 1.05, titleWeight: 400, titleTracking: 0.2, titleItalic: true, heading: "sides", headingColor: "accent", headingScale: 1.05, headingWeight: 400, headingTracking: 0.2, orgWeight: 600, roleItalic: true, mark: "–", entryGap: 7, headRule: false, headBand: false, entryRule: false, rail: false },
+  swiss: { nameScale: 2.35, nameWeight: 800, nameTracking: -0.5, centered: false, photo: { width: 64, height: 64, radius: 3 }, titleScale: 1.12, titleWeight: 500, titleTracking: 0, titleItalic: false, heading: "above", headingColor: "ink", headingScale: 1.05, headingWeight: 800, headingTracking: 0.5, orgWeight: 700, roleItalic: false, mark: "–", entryGap: 7, headRule: false, headBand: false, entryRule: false, rail: false },
+  minimal: { nameScale: 1.95, nameWeight: 300, nameTracking: 0.6, centered: false, photo: { width: 64, height: 64, radius: 32 }, titleScale: 1, titleWeight: 400, titleTracking: 0.4, titleItalic: false, heading: "none", headingColor: "faint", headingScale: 0.82, headingWeight: 600, headingTracking: 1.6, orgWeight: 600, roleItalic: false, mark: "–", entryGap: 12, headRule: false, headBand: false, entryRule: true, rail: false },
+  timeline: { nameScale: 2, nameWeight: 700, nameTracking: -0.2, centered: false, photo: { width: 64, height: 64, radius: 32 }, titleScale: 1.1, titleWeight: 600, titleTracking: 0, titleItalic: false, heading: "rule", headingColor: "ink", headingScale: 1.05, headingWeight: 700, headingTracking: 0.3, orgWeight: 700, roleItalic: false, mark: "–", entryGap: 8, headRule: false, headBand: false, entryRule: false, rail: true },
+  "compact-career": { nameScale: 1.9, nameWeight: 700, nameTracking: -0.2, centered: false, photo: { width: 64, height: 64, radius: 4 }, titleScale: 1.05, titleWeight: 500, titleTracking: 0, titleItalic: false, heading: "rule", headingColor: "ink", headingScale: 1.05, headingWeight: 600, headingTracking: 0.2, orgWeight: 700, roleItalic: false, mark: "•", entryGap: 4, headRule: true, headBand: false, entryRule: false, rail: false },
+  "modern-header": { nameScale: 2, nameWeight: 700, nameTracking: -0.2, centered: false, photo: { width: 64, height: 64, radius: 4 }, titleScale: 1.08, titleWeight: 500, titleTracking: 0, titleItalic: false, heading: "rule", headingColor: "accent", headingScale: 1.05, headingWeight: 600, headingTracking: 0.2, orgWeight: 700, roleItalic: false, mark: "–", entryGap: 6, headRule: true, headBand: true, entryRule: false, rail: false },
 };
 const BOLD = 700;
 
@@ -525,6 +532,12 @@ function head(flow: Flow, kit: Kit, look: Look) {
     }
     if (photo) group.add([{ kind: "image", x: above ? (flow.width - photo.width) / 2 : 0, y: 0, width: photo.width, height: photo.height, radius: photo.radius, src: photo.src, ref }], 0, 0);
     group.atLeast(photo ? (above ? photo.height + 8 : photo.height) : 0);
+    // A look that bands its head sets the tint down first, so every word of the head stands on it; the words keep the
+    // place the photo's box gives them, the band breathing six points above and below and no further.
+    if (look.headBand) {
+      const content = Math.max(y, photo ? photo.height : 0);
+      group.items.unshift({ kind: "fill", x: 0, y: -6, width: flow.width, height: content + 12, radius: 6, color: tint(resume.style.accent, 0.08), ref });
+    }
   });
 }
 
@@ -754,7 +767,7 @@ function section(flow: Flow, kit: Kit, look: Look, open: Open, module: string) {
 
 function oneColumn(kit: Kit, width: number): Cluster[] {
   const resume = kit.resume;
-  const look = LOOKS[resume.template] ?? LOOKS.classic!;
+  const look = LOOKS[resume.template as Exclude<TemplateId, "twocolumn" | "asymmetric-sidebar">];
   const flow = kit.flow(width);
   head(flow, kit, look);
   const open: Open = (module, ref) => heading(flow, kit, kit.sectionName(module), ref, look, resume.style.sectionGap);
@@ -764,6 +777,10 @@ function oneColumn(kit: Kit, width: number): Cluster[] {
 
 const BESIDE = ["skills", "languages", "certificates"];
 const isBeside = (module: string) => BESIDE.includes(module);
+
+/** The sections the asymmetric template sets in its narrow column: what the person knows. Its certificates and everything else it says go in the main column. */
+const NARROW = ["skills", "languages"];
+const isNarrow = (module: string) => NARROW.includes(module);
 
 function barHeading(flow: Flow, kit: Kit, module: string, top: number) {
   const ref: BlockRef = { module };
@@ -828,6 +845,82 @@ function twoColumns(kit: Kit, margin: number, width: number): Item[][] {
   for (let index = 0; index < count; index++) {
     const band: Item = { kind: "fill", x: -margin, y: -margin, width: margin + sideWidth + 14, height: A4.height, radius: 0, color: tint(resume.style.accent, 0.07), ref: basics };
     pages.push([band, ...(sidePages[index] ?? []), ...(mainPages[index] ?? []).map((item) => ({ ...item, x: item.x + sideWidth + gutter }))]);
+  }
+  return pages;
+}
+
+/**
+ * The asymmetric template: a narrow column of about a third — who the person is and what they know — beside a main
+ * column of about two thirds of what they did, so a résumé with little in it still fills its page (D30).
+ */
+function sidebar(kit: Kit, margin: number, width: number): Item[][] {
+  const resume = kit.resume;
+  const sideWidth = Math.round(width * 0.3);
+  const gutter = 18;
+  const side = kit.flow(sideWidth);
+  const main = kit.flow(width - sideWidth - gutter);
+  const gap = resume.style.sectionGap;
+  const basics: BlockRef = { module: "basics" };
+  const order = sectionOrderOf(resume);
+
+  // The narrow column: a card over the photo and the ways to reach the person, then a card for each thing they know.
+  // Each card is a cluster of its own, so it moves whole between pages and never straddles a page's edge.
+  const card = (top: number, ref: BlockRef, build: (inner: Group) => void): void => {
+    side.group({ ref, top }, (group) => {
+      const inner = new Group(side.width - 12, side.style);
+      build(inner);
+      // The tint goes down first, so the card's words stand on it.
+      group.items.push({ kind: "fill", x: 0, y: 0, width: side.width, height: inner.y + 10, radius: 5, color: tint(resume.style.accent, 0.06), ref });
+      group.add(inner.items, 6, 5);
+      group.y = inner.y + 10;
+    });
+  };
+  const ways = contacts(resume, kit).filter((run) => run.text !== "  ·  ");
+  // The photo is drawn only while its résumé shows it, centered in the card as it is in the column.
+  const photoSrc = resume.basics.avatar && resume.basics.showAvatar ? resume.basics.avatar : null;
+  if (photoSrc || ways.length > 0) {
+    card(0, basics, (inner) => {
+      if (photoSrc) {
+        inner.add([{ kind: "image", x: (inner.width - 64) / 2, y: inner.y, width: 64, height: 64, radius: 32, src: photoSrc, ref: basics }], 0, 0);
+        inner.y += 64;
+      }
+      ways.forEach((run) => inner.para([run], { ref: basics, top: 5, align: "center" }));
+    });
+  }
+  // A thing they know is named over its entries, on a card of its own (D30).
+  const carded = (module: ListModule, detail: (entry: Entry) => string) => {
+    const entries = kit.resume[module].filter((entry) => !entryEmpty(entry));
+    if (entries.length === 0) return;
+    card(gap, { module }, (inner) => {
+      inner.para([kit.run(kit.sectionName(module), { scale: 1.05, weight: 700, color: kit.accent })], { ref: { module } });
+      inner.rule({ ref: { module }, thickness: 1.2, color: kit.accent, width: 22 });
+      entries.forEach((entry, index) => {
+        const own: BlockRef = { module, entryId: entry.id };
+        inner.para([kit.run(entry.name, { weight: 600 })], { ref: own, top: index === 0 ? 4 : 5 });
+        const text = detail(entry);
+        if (text.trim()) inner.para([kit.run(text, { scale: 0.9, color: PAPER.muted })], { ref: own, top: 0.5 });
+      });
+    });
+  };
+  const known: Record<string, () => void> = {
+    skills: () => carded("skills", (entry) => entry.level),
+    languages: () => carded("languages", (entry) => kit.level(entry.proficiency)),
+  };
+  // The main column opens with the name and the title, before any section: the head is always first, however the sections are ordered.
+  main.para([kit.run(resume.basics.name, { scale: 1.9, weight: 700, tracking: -0.2 })], { ref: basics, lineHeight: kit.lineHeight * 1.9 }, { keepWithNext: true });
+  if (resume.basics.title.trim()) main.para([kit.run(resume.basics.title, { scale: 1.1, weight: 500, color: kit.accent })], { ref: basics, top: 2 }, { keepWithNext: true });
+  for (const module of order) {
+    if (!isNarrow(module)) section(main, kit, { ...LOOKS.classic!, photo: null, entryGap: 6 }, (namedModule) => barHeading(main, kit, namedModule, gap), module);
+    else if (showsSection(resume, module)) known[module]!();
+  }
+
+  const height = A4.height - margin * 2;
+  const sidePages = paginate(side.clusters, height);
+  const mainPages = paginate(main.clusters, height);
+  const count = Math.max(sidePages.length, mainPages.length);
+  const pages: Item[][] = [];
+  for (let index = 0; index < count; index++) {
+    pages.push([...(sidePages[index] ?? []), ...(mainPages[index] ?? []).map((item) => ({ ...item, x: item.x + sideWidth + gutter }))]);
   }
   return pages;
 }
@@ -968,7 +1061,7 @@ export function layoutResume(resume: Resume): LaidOut {
   const kit = new Kit(resume);
   const margin = resume.style.margin;
   const width = A4.width - margin * 2;
-  const laid = resume.template === "twocolumn" ? twoColumns(kit, margin, width) : paginate(oneColumn(kit, width), A4.height - margin * 2);
+  const laid = resume.template === "twocolumn" ? twoColumns(kit, margin, width) : resume.template === "asymmetric-sidebar" ? sidebar(kit, margin, width) : paginate(oneColumn(kit, width), A4.height - margin * 2);
   const pages: Page[] = laid.map((items, index) => ({
     index,
     width: A4.width,

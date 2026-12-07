@@ -55,7 +55,7 @@ export const contentByLocale: Record<Locale, PageContent> = {
       },
       {
         title: "样式随简历保存",
-        text: "内置六套专业模板。宽松、标准、紧凑三档一次设定字号、行距、间距与页边距，也可逐项微调字体与强调色。样式与内容一同存盘，导出备份即可完整还原。",
+        text: "内置九套专业模板。宽松、标准、紧凑三档一次设定字号、行距、间距与页边距，也可逐项微调字体与强调色。样式与内容一同存盘，导出备份即可完整还原。",
       },
       {
         title: "纯本地，无账号",
@@ -64,7 +64,7 @@ export const contentByLocale: Record<Locale, PageContent> = {
     ],
 
     templates: {
-      title: "一套内容，六种版式。",
+      title: "一套内容，九种版式。",
       tag: "模板与样式",
       lead: "每套模板都预设了协调的字体与强调色。点击任意模板缩略图，实时查看同一份简历在不同版式下的 A4 排版效果。",
       /** What each template is, in a line, keyed as the app names its templates (`window/templates.ts`). */
@@ -75,6 +75,9 @@ export const contentByLocale: Record<Locale, PageContent> = {
         swiss: "粗体标题配醒目的强调色横线，结构一目了然，利落而有秩序。",
         minimal: "去掉多余分隔线，以更轻盈的字重与充足留白拉开层次，让视线聚焦内容本身。",
         timeline: "用一条纵向时间轴串联起每段履历，职业发展脉络清晰直观。",
+        "compact-career": "单栏高密度、页眉分明，一页装下更多内容，适合应届生与常规岗位。",
+        "modern-header": "页眉强调清晰，正文单栏流畅，兼顾辨识度与投递系统解析。",
+        "asymmetric-sidebar": "左窄栏放联系与技能，右主栏聚焦经历，内容不多也显得饱满。",
       },
       pick: "选择模板",
       accent: "强调色",
@@ -151,7 +154,7 @@ export const contentByLocale: Record<Locale, PageContent> = {
       },
       {
         title: "Style saved with your resume",
-        text: "Six built-in templates. Loose, Standard and Compact set size, line spacing, section spacing and margins together, and font and accent stay tunable. Every style choice travels inside your JSON backup.",
+        text: "Nine built-in templates. Loose, Standard and Compact set size, line spacing, section spacing and margins together, and font and accent stay tunable. Every style choice travels inside your JSON backup.",
       },
       {
         title: "Local-first, zero accounts",
@@ -160,7 +163,7 @@ export const contentByLocale: Record<Locale, PageContent> = {
     ],
 
     templates: {
-      title: "One resume, six distinct layouts.",
+      title: "One resume, nine distinct layouts.",
       tag: "Templates & Style",
       lead: "Each template comes with a paired typeface and accent color. Pick any thumbnail to see the same content reflow on A4.",
       lines: {
@@ -170,6 +173,9 @@ export const contentByLocale: Record<Locale, PageContent> = {
         swiss: "Bold section headings anchored by accent rules — direct, structured, and crisp.",
         minimal: "No divider rules; lighter weights and generous whitespace let the words carry the page.",
         timeline: "A vertical rail linking each milestone with a clear chronological flow.",
+        "compact-career": "A dense single column under a clear head — fits more of a first résumé on one page.",
+        "modern-header": "A clear head over an even, single flow — distinct, and steady for systems that parse.",
+        "asymmetric-sidebar": "Contacts and skills in a narrow column beside your experience — a full page, however little is in it.",
       },
       pick: "Choose a template",
       accent: "Accent",

@@ -216,6 +216,12 @@ export const en: Record<MessageKey, string> = {
   "template.minimal.description": "Light type and white space, without rules.",
   "template.timeline.name": "Timeline",
   "template.timeline.description": "A rail with a dot for each entry.",
+  "template.compact-career.name": "Compact Career",
+  "template.compact-career.description": "A dense single column that fits more on one page.",
+  "template.modern-header.name": "Modern Header",
+  "template.modern-header.description": "A clear head over an even, single flow.",
+  "template.asymmetric-sidebar.name": "Asymmetric",
+  "template.asymmetric-sidebar.description": "A narrow column of contacts and skills beside your experience.",
 
   "preview.page": "Page %{page} of %{total}",
   "preview.sparseLastPage": "Page 2 is mostly empty — try fitting on 1 page",

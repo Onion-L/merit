@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { DataError, coerceResume, parseBackup, toBackup } from "./backup";
-import { createResume, customModuleOf, dateStyleOf, defaultStyle, densityIds, densityOf, densityPresets, emptyBasics, emptyCustomRecord, EXTRAS_LIMIT, fileStem, formatMonth, hasDensityPreset, isEmail, isEntryEmpty, isHidden, isModuleEmpty, isProficiency, isResumeEmpty, isUrl, orderedModules, PT_PER_MM, readabilityLimits, sectionOrderOf, showsSection, styleLimits, toUrl, uid } from "./resume";
+import { createResume, customModuleOf, dateStyleOf, defaultStyle, densityIds, densityOf, densityPresets, emptyBasics, emptyCustomRecord, EXTRAS_LIMIT, fileStem, formatMonth, hasDensityPreset, isEmail, isEntryEmpty, isHidden, isModuleEmpty, isProficiency, isResumeEmpty, isUrl, orderedModules, PT_PER_MM, readabilityLimits, sectionOrderOf, showsSection, styleLimits, templateDefaults, toUrl, uid } from "./resume";
 import type { CustomModule, DensityStyle, OrderedModule, Resume, SectionKey } from "./resume";
 import { bulletRich, emptyRich, plainRich } from "./rich";
 import { createSampleResume } from "./sample";
@@ -151,6 +151,16 @@ test("a resume with missing or bad fields keeps what can be read", () => {
   expect(resume.style.font).toBe("georgia");
   expect(coerceResume(null)).toBeNull();
   expect(coerceResume("text")).toBeNull();
+});
+
+test("a resume set in one of the general-purpose templates reads back as it is", () => {
+  for (const template of ["compact-career", "modern-header", "asymmetric-sidebar"] as const) {
+    const resume = coerceResume({ template, name: "Mine" });
+    expect(resume?.template).toBe(template);
+    // The template's own style is the resume's starting style, as any resume's is (D5).
+    expect(resume?.style.font).toBe(templateDefaults[template].font);
+    expect(resume?.style.accent).toBe(templateDefaults[template].accent);
+  }
 });
 
 test("two records that share an id are two, and a font the app does not have gives way to the template's own", () => {

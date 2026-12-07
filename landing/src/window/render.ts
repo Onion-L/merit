@@ -435,14 +435,16 @@ const THUMB_COLS = [{ left: 0, width: 86.5, inset: 12 }, { left: 94.5, width: 86
 const floor64 = (v: number): number => Math.floor(v * 64) / 64;
 function thumbHTML(page: Page, id: TemplateId, S: { resume: Pick<Resume, "template"> }, locale: Locale): string {
   const on = S.resume.template === id;
-  const index = TEMPLATE_IDS.indexOf(id), col = THUMB_COLS[index % 3], second = index >= 3;
+  const index = TEMPLATE_IDS.indexOf(id), col = THUMB_COLS[index % 3];
+  // Three rows of three since the asymmetric template arrived: the first row keeps the half pixel the app's host set it, the rows under it are whole.
+  const row = Math.floor(index / 3), top = row === 0 ? 0 : 123.5 * row, tall = row === 0 ? 111.5 : 112;
   let inner = "";
   for (const item of page.items) if (!linked(item)) inner += pageItemHTML(item, true);
   for (const item of page.items) if (linked(item)) inner += pageItemHTML(item, true);
   const name = TEMPLATE_NAMES[locale][id], weight = on ? 500 : 400;
-  return `<div class="topt" role="button" tabindex="0" aria-pressed="${on}" aria-label="${esc(name)}" data-template="${id}" data-h="template-option-${id}" data-testid="template-option-${id}" style="left:${n(col.left)}px;top:${second ? 123.5 : 0}px;width:${n(col.width)}px;height:${second ? 112 : 111.5}px;">
-  <div class="thumb" style="height:${second ? 88 : 87.5}px;"><div class="mini" style="left:${n(col.inset)}px;"><div class="paper" style="width:595px;height:842px;transform:scale(${THUMB_SCALE});">${inner}</div></div><div class="ring${on ? " on" : ""}"${on ? "" : ` data-h="template-option-${id}" data-f="thumb"`}></div></div>
-  ${T(name, 13, 16, { weight, color: on ? FG : MUTED, w: col.width, at: floor64((THUMB_COL_WIDTH - textWidth(name, 13, weight)) / 2), style: `position:absolute;left:0;top:${second ? 96 : 95.5}px;` })}
+  return `<div class="topt" role="button" tabindex="0" aria-pressed="${on}" aria-label="${esc(name)}" data-template="${id}" data-h="template-option-${id}" data-testid="template-option-${id}" style="left:${n(col.left)}px;top:${n(top)}px;width:${n(col.width)}px;height:${n(tall)}px;">
+  <div class="thumb" style="height:${row === 0 ? 87.5 : 88}px;"><div class="mini" style="left:${n(col.inset)}px;"><div class="paper" style="width:595px;height:842px;transform:scale(${THUMB_SCALE});">${inner}</div></div><div class="ring${on ? " on" : ""}"${on ? "" : ` data-h="template-option-${id}" data-f="thumb"`}></div></div>
+  ${T(name, 13, 16, { weight, color: on ? FG : MUTED, w: col.width, at: floor64((THUMB_COL_WIDTH - textWidth(name, 13, weight)) / 2), style: `position:absolute;left:0;top:${row === 0 ? 95.5 : 96}px;` })}
 </div>`;
 }
 

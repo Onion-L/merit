@@ -52,7 +52,7 @@ export interface Entry {
   _presentP?: number;
 }
 
-export type TemplateId = "classic" | "serif" | "twocolumn" | "swiss" | "minimal" | "timeline";
+export type TemplateId = "classic" | "serif" | "twocolumn" | "swiss" | "minimal" | "timeline" | "compact-career" | "modern-header" | "asymmetric-sidebar";
 
 export interface ResumeStyle {
   font: string;

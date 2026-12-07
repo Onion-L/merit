@@ -358,6 +358,17 @@ test("a template is switched to without losing a word, and so is each style sett
   expect(saved(app)[0].work.length).toBe(2);
   await app.press("id:template-option-twocolumn");
   await settled(app, () => saved(app)[0].template === "twocolumn");
+  // The three general-purpose templates take the switch the same way, nothing lost with each (REQ-26).
+  const written = saved(app)[0];
+  for (const template of ["compact-career", "modern-header", "asymmetric-sidebar"] as const) {
+    await app.press(`id:template-option-${template}`);
+    await settled(app, () => saved(app)[0].template === template);
+    expect(saved(app)[0].basics.name).toBe("Sam Taylor");
+    expect(saved(app)[0].work.length).toBe(2);
+    expect(saved(app)[0].summary).toEqual(written.summary);
+    expect(saved(app)[0].sectionOrder).toEqual(written.sectionOrder);
+    expect(saved(app)[0].custom).toEqual(written.custom);
+  }
   await app.clear("id:setting-accent-hex");
   await app.type("id:setting-accent-hex", "#2563EB");
   await app.waitUntil(() => app.shows("id:apply-accent"), { timeout: 3000 });
@@ -444,6 +455,13 @@ test("both new-resume menus offer every template, and choosing one opens a blank
   await choose(app, "id:new-tab", "template");
   await app.waitUntil(() => app.shows("id:template-chooser"), { timeout: 5000 });
   for (const template of templateIds) expect(app.shows(`id:choose-${template}`)).toBe(true);
+  // The three general-purpose templates carry their names and their lines in the language shown (REQ-26).
+  for (const said of ["紧凑校招", "单栏高密度、页眉分明，一页装下更多内容。", "现代页眉", "页眉强调清晰，正文单栏流畅，投递系统易解析。", "非对称侧栏", "左窄栏放联系与技能，右主栏聚焦经历，内容不多也显得饱满。"]) {
+    expect(app.texts()).toContain(said);
+  }
+  // Nine cards are more than a window holds: the grid scrolls, and the scroll itself carries the last of them (REQ-26).
+  expect(app.shows("id:template-chooser-scroll")).toBe(true);
+  await app.scroll("id:template-chooser-scroll", 600);
   await escapeCloses(app, "id:template-chooser");
 
   await choose(app, "id:library-new", "template");
@@ -457,6 +475,26 @@ test("both new-resume menus offer every template, and choosing one opens a blank
   expect(textOf(created.summary)).toBe("");
   expect(created.style.font).toBe("georgia");
   expect(created.style.accent).toBe("#2F5D50");
+  // Back at the library, the chooser once more: its last card chooses from where the dialog reaches it.
+  await app.press("id:tab-library");
+  await app.waitUntil(() => app.shows("id:library-search"), { timeout: 4000 });
+  await choose(app, "id:library-new", "template");
+  await app.waitUntil(() => app.shows("id:choose-asymmetric-sidebar"), { timeout: 5000 });
+  await app.press("id:choose-asymmetric-sidebar");
+  await settled(app, () => saved(app).some((resume) => resume.template === "asymmetric-sidebar"));
+  const asymmetric = saved(app).find((resume) => resume.template === "asymmetric-sidebar")!;
+  expect(asymmetric.style.font).toBe("avenir");
+  expect(asymmetric.style.accent).toBe("#4F46E5");
+});
+
+test("the chooser names the general templates in English too", async () => {
+  const app = await start({ "merit.settings.v1": JSON.stringify({ language: "en", appearance: "system", autoSave: true }) });
+  await choose(app, "id:library-new", "template");
+  await app.waitUntil(() => app.shows("id:template-chooser"), { timeout: 5000 });
+  for (const said of ["Compact Career", "A dense single column that fits more on one page.", "Modern Header", "A clear head over an even, single flow.", "Asymmetric", "A narrow column of contacts and skills beside your experience."]) {
+    expect(app.texts()).toContain(said);
+  }
+  await escapeCloses(app, "id:template-chooser");
 });
 
 test("a resume is started, named again, copied and deleted, and a deletion can be taken back", async () => {

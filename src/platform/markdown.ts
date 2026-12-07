@@ -387,7 +387,21 @@ export function parseMarkdown(source: string): Partial<Resume> {
     else lists.certificates.push({ id: uid(), name: head.trim(), ...givenBy(tail) });
   };
 
-  for (const raw of lines) {
+  // Whether a time is said within the next few lines of the section: what a school's name under a finished record is
+  // owed — its own dates — and what the words a column wrapped out of a field are never followed by, the field's time
+  // being the record line's own. A heading ends the block and says nothing of either.
+  const timedAhead = (at: number): boolean => {
+    for (let next = at + 1; next < lines.length && next <= at + 4; next++) {
+      const ahead = lines[next].trim();
+      if (!ahead) continue;
+      if (/^#{1,6}\s/.test(ahead)) return false;
+      if (timeIn(ahead.replace(/\*\*|__/g, "")) !== null) return true;
+    }
+    return false;
+  };
+
+  for (let index = 0; index < lines.length; index++) {
+    const raw = lines[index];
     const line = raw.trim();
     if (!line) continue;
     const afterHeading = under;
@@ -487,7 +501,15 @@ export function parseMarkdown(source: string): Partial<Resume> {
     // A school takes its degree and its field; a job what the person was there and — once it has its time — where it was: "New York, NY", "上海", "Remote".
     const takes =
       open !== null && (module === "education" ? !open.degree || !open.field : module === "work" && (!open.role || (timed && !open.location && (open.points as unknown[]).length === 0)));
-    if (named && (!open || (timed && !takes))) {
+    // A school line the page wrapped: its degree, its field and its time said whole, a tail of one word under it is the
+    // word the column left out of the field ("…, Bachelor, Software · Sep 2015 – Jun 2019" with "Engineering" under it),
+    // not a school of its own — unless a time is said under it again, for a school's name is owed its own dates and a
+    // wrapped field is not: 南山学院 over "2021/09 - 2023/06" is the next school, in any language, of one word or two.
+    // A longer line keeps starting one: a school's name is seldom a word, and a field that lost two of its words reads
+    // apart, as it did before.
+    const fieldContinues =
+      module === "education" && open !== null && Boolean(open.degree) && Boolean(open.field) && timed && !/\s/.test(body.trim()) && !timedAhead(index);
+    if (named && (!open || (timed && !takes && !fieldContinues))) {
       start(body);
       continue;
     }
@@ -497,7 +519,7 @@ export function parseMarkdown(source: string): Partial<Resume> {
           const study = body.split(/\s*[,，]\s*|\s+·\s+/);
           open.degree = study[0] ?? "";
           open.field = study.slice(1).join(", ");
-        } else open.field = body;
+        } else open.field = open.field ? `${open.field} ${body}` : body;
       } else if (!open.role) open.role = body;
       else open.location = body;
       continue;

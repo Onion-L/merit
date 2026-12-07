@@ -64,6 +64,45 @@ test("a resume written as plain lines, as a text PDF writes it, is read into its
   expect(back?.basics.extras.map((extra) => [extra.label, extra.value])).toEqual([["年龄", "24 岁"]]);
 });
 
+test("a school line the page wrapped reads whole: the word the column left out goes on the field, not a school of its own", () => {
+  // A narrow page wraps a record's line between its field's words: the one word under it belongs to the field, where its
+  // degree and its field are said and its time is kept.
+  const plain = ["# Ann Lee", "## Education", "### Eastfield College, Bachelor, Software · Sep 2015 – Jun 2019", "Engineering"].join("\n");
+  const back = coerceResume(parseMarkdown(plain));
+  expect(back).not.toBeNull();
+  expect(back?.education.length).toBe(1);
+  expect(back?.education[0].school).toBe("Eastfield College");
+  expect(back?.education[0].degree).toBe("Bachelor");
+  expect(back?.education[0].field).toBe("Software Engineering");
+  expect(back?.education[0].start).toBe("2015-09");
+  expect(back?.education[0].end).toBe("2019-06");
+});
+
+test("a school's own name under a finished school starts the next school, whatever the record before it holds", () => {
+  // A name of its own is not the words of the field: the next school's name stands under the record before it with its
+  // own time under it again, which the words a column wrapped out of a field are never followed by.
+  const plain = ["# Ann Lee", "## Education", "### Eastfield College, Bachelor, Software · Sep 2015 – Jun 2019", "Westfield Academy", "2019/09 - 2023/06"].join("\n");
+  const back = coerceResume(parseMarkdown(plain));
+  expect(back).not.toBeNull();
+  expect(back?.education.length).toBe(2);
+  expect(back?.education[0].field).toBe("Software");
+  expect(back?.education[1].school).toBe("Westfield Academy");
+  expect(back?.education[1].degree).toBe("");
+  expect(back?.education[1].start).toBe("2019-09");
+});
+
+test("a school's name of its own in the resume's own language starts the next school too", () => {
+  // A school's name in Chinese carries no space for the reader to tell it by: what it is owed is its time, and the line
+  // under it says it — the name starts the school, and the record before it keeps its field whole.
+  const plain = ["# 林小雨", "## 教育经历", "### 某某大学, Bachelor, 软件 · 2020/09 - 2024/06", "南山学院", "软件工程 · 硕士 · 2021/09 - 2023/06"].join("\n");
+  const back = coerceResume(parseMarkdown(plain));
+  expect(back).not.toBeNull();
+  expect(back?.education.length).toBeGreaterThanOrEqual(2);
+  expect(back?.education[0].school).toBe("某某大学");
+  expect(back?.education[0].field).toBe("软件");
+  expect(back?.education[1].school).toBe("南山学院");
+});
+
 test("the head's extras are written as lines of their own and come back whole, whatever their value says", () => {
   const resume: Resume = {
     ...createSampleResume(),

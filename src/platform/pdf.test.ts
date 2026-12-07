@@ -5,6 +5,7 @@ import notoLicense from "../../assets/fonts/pdf/NotoSansSC-OFL.txt?url";
 import tinosLicense from "../../assets/fonts/pdf/Tinos-OFL.txt?url";
 import { installTranslations } from "../i18n";
 import { createSampleResume } from "../domain/sample";
+import { templateDefaults } from "../domain/resume";
 import type { Resume, TemplateId } from "../domain/resume";
 import { legacyRich, plainRich } from "../domain/rich";
 import { layoutResume } from "../layout/compose";
@@ -214,6 +215,15 @@ test("each template is written with its own font", async () => {
   expect(page.dict).toMatch(/\/Resources \d+ 0 R/);
   const resources = objects.get(Number(/\/Resources (\d+) 0 R/.exec(page.dict)![1]))!.dict;
   expect(resources).toContain(`/ExtGState << /GS1 ${[...objects.entries()].find(([number, object]) => /\/Type \/ExtGState/.test(object.dict))![0]} 0 R >>`);
+  // The general-purpose templates start in faces the app embeds already (Avenir stands in as Inter does): each writes its pages, and the text reads back.
+  for (const template of ["compact-career", "modern-header", "asymmetric-sidebar"] as const) {
+    const general = await fileOf(template, (resume) => {
+      resume.style.font = templateDefaults[template].font;
+      resume.style.accent = templateDefaults[template].accent;
+    });
+    expect(names(general.file)).toContain("Inter-Regular");
+    expect(pdfToMarkdown(general.file)).toContain("Sam Taylor");
+  }
 });
 
 test("what the summary sets in bold is set in the bold face's own glyphs, and reads back as the same words", async () => {

@@ -214,6 +214,12 @@ export const zh = {
   "template.minimal.description": "轻字重、无分隔线，以留白为主。",
   "template.timeline.name": "时间线",
   "template.timeline.description": "一条竖线与圆点串起每段经历。",
+  "template.compact-career.name": "紧凑校招",
+  "template.compact-career.description": "单栏高密度、页眉分明，一页装下更多内容。",
+  "template.modern-header.name": "现代页眉",
+  "template.modern-header.description": "页眉强调清晰，正文单栏流畅，投递系统易解析。",
+  "template.asymmetric-sidebar.name": "非对称侧栏",
+  "template.asymmetric-sidebar.description": "左窄栏放联系与技能，右主栏聚焦经历，内容不多也显得饱满。",
 
   "preview.page": "第 %{page} 页，共 %{total} 页",
   "preview.sparseLastPage": "第 2 页内容较少，可尝试收进一页",

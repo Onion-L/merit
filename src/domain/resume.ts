@@ -4,8 +4,8 @@
 import { emptyRich, richEmpty, textOf } from "./rich";
 import type { RichText } from "./rich";
 
-export type TemplateId = "classic" | "serif" | "twocolumn" | "swiss" | "minimal" | "timeline";
-export const templateIds: readonly TemplateId[] = ["classic", "serif", "twocolumn", "swiss", "minimal", "timeline"];
+export type TemplateId = "classic" | "serif" | "twocolumn" | "swiss" | "minimal" | "timeline" | "compact-career" | "modern-header" | "asymmetric-sidebar";
+export const templateIds: readonly TemplateId[] = ["classic", "serif", "twocolumn", "swiss", "minimal", "timeline", "compact-career", "modern-header", "asymmetric-sidebar"];
 
 /** A font the user can set the resume in: its id, and the family list the text engine resolves. */
 export interface FontOption {
@@ -194,6 +194,9 @@ export const templateDefaults: Record<TemplateId, { font: string; accent: string
   swiss: { font: "helvetica", accent: "#1F1F1F" },
   minimal: { font: "inter", accent: "#4B5563" },
   timeline: { font: "inter", accent: "#2563EB" },
+  "compact-career": { font: "inter", accent: "#334155" },
+  "modern-header": { font: "inter", accent: "#0F766E" },
+  "asymmetric-sidebar": { font: "avenir", accent: "#4F46E5" },
 };
 
 export const defaultStyle: ResumeStyle = {

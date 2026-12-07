@@ -581,10 +581,12 @@ function paragraphs(lines: Line[]): Line[] {
   for (const line of lines) {
     const previous = out[out.length - 1];
     const edge = previous ? edgeAt(previous) : null;
-    // A column wide enough to wrap a sentence in; a line run to within a word's width — and a fifth of the column — of its edge.
+    // A column wide enough to wrap a sentence in; a line run to within a word's width — and a fifth of the column — of its
+    // edge. The word's width is the body's eight: a long word ("regressions.") leaves more room than six would hold, as the
+    // narrow main column of the asymmetric template wraps them.
     // In a narrow column, where a line of regular text is more often a list's own line, only a bold line is taken for a wrapped one.
     const wide = edge !== null && edge - previous.from >= previous.size * 24;
-    const full = edge !== null && (wide || previous.bold) && edge - previous.to <= previous.size * 6 && edge - previous.to <= (edge - previous.from) * 0.2;
+    const full = edge !== null && (wide || previous.bold) && edge - previous.to <= previous.size * 8 && edge - previous.to <= (edge - previous.from) * 0.2;
     // The line before: text in this one's size and weight, its time not written at its end, and either run to its column's edge
     // with its sentence not ended, or ended after a comma or an opening bracket, as no sentence or name ends. This one: no
     // point's first line, and begun where the other began or further in — a point's second line, or a hanging indent — never

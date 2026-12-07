@@ -4,7 +4,7 @@ import { densityPresets, emptyCustomRecord, listModules, templateIds, uid } from
 import type { CustomModule, OrderedModule, Resume, SectionKey, TemplateId } from "../domain/resume";
 import { bulletRich, emptyRich, legacyRich, plainRich } from "../domain/rich";
 import { itemOverflows } from "./document";
-import type { Document, Face, ImageItem, Item, TextItem } from "./document";
+import type { Document, Face, FillItem, ImageItem, Item, TextItem } from "./document";
 import { A4, paper, screenColor } from "./document";
 import { layoutResume, readableAccent } from "./compose";
 import { wrap } from "./flow";
@@ -171,8 +171,9 @@ for (const template of templates) {
     if (template === "serif") {
       expect(Math.abs(photos[0].x - (margin + (width - 64) / 2))).toBeLessThan(0.01);
       expect(photos[0].y).toBeLessThan(name.y);
-    } else if (template === "twocolumn") {
-      expect(Math.abs(photos[0].x - (margin + (Math.round(width * 0.34) - 64) / 2))).toBeLessThan(0.01);
+    } else if (template === "twocolumn" || template === "asymmetric-sidebar") {
+      const share = template === "twocolumn" ? 0.34 : 0.3;
+      expect(Math.abs(photos[0].x - (margin + (Math.round(width * share) - 64) / 2))).toBeLessThan(0.01);
     } else {
       expect(photos[0].x).toBe(margin);
       expect(headWords(shown).reduce((top, item) => (item.y < top.y ? item : top)).x).toBe(margin + 76);
@@ -206,9 +207,13 @@ for (const template of templates) {
     // Nothing is empty or lost: every other section's records are still placed.
     const placed = new Set(document.blocks.map((block) => block.ref.entryId));
     for (const module of listModules) for (const entry of module === "languages" ? [] : resume[module]) expect(placed.has(entry.id)).toBe(true);
-    // The order is the resume's, in each column of a page on its own; the name printed is the user's.
+    // The order is the resume's, in each column of a page on its own; the name printed is the user's. The asymmetric
+    // template keeps its certificates in the main column and only what the person knows in the narrow one (D30).
     const names = ["Education", "Skills", "Summary", "Building things", "Certificates", "Projects"];
-    expect(sectionNames(document, names, template === "twocolumn")).toEqual(template === "twocolumn" ? ["Education", "Summary", "Building things", "Projects", "Skills", "Certificates"] : names);
+    const columns = template === "twocolumn" || template === "asymmetric-sidebar";
+    const downEachColumn =
+      template === "twocolumn" ? ["Education", "Summary", "Building things", "Projects", "Skills", "Certificates"] : ["Education", "Summary", "Building things", "Certificates", "Projects", "Skills"];
+    expect(sectionNames(document, names, columns)).toEqual(columns ? downEachColumn : names);
     expect(items.some((item) => item.kind === "text" && item.text === "Experience")).toBe(false);
     // A block is called what the page prints, for a press on it.
     expect(document.blocks.find((block) => block.ref.module === "work" && block.ref.entryId === undefined)?.title).toBe("Building things");
@@ -446,9 +451,103 @@ for (const template of templates) {
   });
 }
 
+test("compact-career: the head closes with a rule, its name is set smaller, and its records sit closer than classic's", () => {
+  const sample = createSampleResume();
+  const laid = (template: TemplateId) => layoutResume({ ...sample, template }, measurer).document;
+  const nameOf = (template: TemplateId) => {
+    const name = laid(template)
+      .pages.flatMap((page) => page.items)
+      .find((item): item is TextItem => item.kind === "text" && item.ref.module === "basics" && item.text === sample.basics.name)!;
+    return name.face.size;
+  };
+  const recordTops = (template: TemplateId) =>
+    laid(template)
+      .pages.flatMap((page) => page.items)
+      .filter((item): item is TextItem => item.kind === "text" && item.ref.module === "work" && item.ref.entryId !== undefined && (item.text === "Northwind Studio" || item.text === "Fabrikam Labs"))
+      .map((item) => item.y)
+      .sort((a, b) => a - b);
+  // The head ends in its own rule, and nothing else of the head draws one: the sections' rules carry their sections' refs.
+  expect(laid("compact-career").pages[0].items.filter((item) => item.kind === "rule" && item.ref.module === "basics").length).toBe(1);
+  // A name set smaller than classic's: 1.9 of the body's size against classic's 2.1.
+  expect(nameOf("compact-career")).toBe(sample.style.fontSize * 1.9);
+  expect(nameOf("compact-career")).toBeLessThan(nameOf("classic"));
+  // The two records of a section a step closer than classic's: the template's own room between them.
+  const [compactFirst, compactSecond] = recordTops("compact-career");
+  const [classicFirst, classicSecond] = recordTops("classic");
+  expect(compactSecond - compactFirst).toBeLessThan(classicSecond - classicFirst);
+});
+
+test("modern-header: the head sits on a band of the accent's own tint, as wide as the column, and its words keep their place on it", () => {
+  const sample = createSampleResume();
+  const margin = sample.style.margin;
+  const width = A4.width - margin * 2;
+  const page = layoutResume({ ...sample, template: "modern-header" }, measurer).document.pages[0];
+  // The sample draws no other fill on this template, so one behind the head is the band and the band alone.
+  const fills = page.items.filter((item): item is FillItem => item.kind === "fill");
+  expect(fills.length).toBe(1);
+  const band = fills[0];
+  const alpha = Math.round(0.08 * 255).toString(16).padStart(2, "0");
+  expect(band.color).toBe(`${readableAccent(sample.style.accent)}${alpha}`);
+  // As wide as the column, flush with both margins, six points of air above and below the head's words.
+  expect(band.x).toBe(margin);
+  expect(band.width).toBe(width);
+  expect(band.y).toBe(margin - 6);
+  // Every line of the head stands on the band, and no word of a section does.
+  const head = page.items.filter((item): item is TextItem => item.kind === "text" && item.ref.module === "basics");
+  for (const item of head) {
+    expect(item.x >= band.x && item.x + item.width <= band.x + band.width && item.y >= band.y && item.y + item.height <= band.y + band.height ? "on the band" : `"${item.text}" off the band`).toBe("on the band");
+  }
+  const firstOfBody = page.items.find((item): item is TextItem => item.kind === "text" && item.ref.module !== "basics");
+  expect(firstOfBody === undefined || firstOfBody.y >= band.y + band.height ? "below the band" : `${firstOfBody?.text} stands on the band`).toBe("below the band");
+  // The words keep the place the photo's box gives them, with no inset of their own (D29).
+  const photo = page.items.find((item): item is ImageItem => item.kind === "image")!;
+  expect([photo.width, photo.height]).toEqual([64, 64]);
+  expect(photo.x).toBe(margin);
+  expect(head.reduce((top, item) => (item.y < top.y ? item : top)).x).toBe(margin + 76);
+});
+
+test("asymmetric-sidebar: the narrow column carries the photo and the ways to reach the person and what they know on cards, the main column everything else", () => {
+  const sample = createSampleResume();
+  const margin = sample.style.margin;
+  const sideWidth = Math.round((A4.width - margin * 2) * 0.3);
+  const mainLeft = margin + sideWidth + 18;
+  const page = layoutResume({ ...sample, template: "asymmetric-sidebar" }, measurer).document.pages.flatMap((page) => page.items);
+  const inSide = (item: Item) => item.x + item.width / 2 < mainLeft;
+  // The photo is centered in the narrow column, the ways to reach the person one to a line under it.
+  const photo = page.find((item): item is ImageItem => item.kind === "image")!;
+  expect(Math.abs(photo.x - (margin + (sideWidth - 64) / 2))).toBeLessThan(0.01);
+  expect([photo.width, photo.height]).toEqual([64, 64]);
+  const basicsWords = page.filter((item): item is TextItem => item.kind === "text" && item.ref.module === "basics");
+  // The name and the title head the main column; the ways to reach the person are the narrow column's, one to a line.
+  const name = basicsWords.find((item) => item.text === sample.basics.name)!;
+  expect(name.x).toBe(mainLeft);
+  const ways = basicsWords.filter((item) => inSide(item));
+  for (const way of ways) expect(inSide(way) ? "in the narrow column" : `"${way.text}" outside it`).toBe("in the narrow column");
+  expect(new Set(ways.map((way) => Math.round(way.y * 10))).size).toBe(4);
+  // What the person knows is named in the narrow column, each section on a rounded card of the accent's tint, its words on it.
+  const alpha = Math.round(0.06 * 255).toString(16).padStart(2, "0");
+  const cards = page.filter((item): item is FillItem => item.kind === "fill" && item.radius > 0);
+  const cardOf = (module: string) => {
+    const words = page.filter((item): item is TextItem => item.kind === "text" && item.ref.module === module);
+    expect(words.length).toBeGreaterThan(0);
+    const card = cards.find((card) => words.every((item) => item.x >= card.x - 0.01 && item.x + item.width <= card.x + card.width + 0.01 && item.y >= card.y - 0.01 && item.y + item.height <= card.y + card.height + 0.01));
+    expect(card !== undefined ? "carded" : `no one card holds ${module}'s words`).toBe("carded");
+    return card!;
+  };
+  const skills = cardOf("skills");
+  const languages = cardOf("languages");
+  expect(skills).not.toBe(languages);
+  expect(skills.color).toBe(`${readableAccent(sample.style.accent)}${alpha}`);
+  // Everything else the resume says — summary, records, certificates, the modules of the user's own — stands in the main column.
+  for (const item of page) {
+    if (item.kind !== "text" || item.ref.module === "basics" || item.ref.module === "skills" || item.ref.module === "languages") continue;
+    expect(item.x >= mainLeft - 0.01 ? "in the main column" : `"${item.text}" left of it`).toBe("in the main column");
+  }
+});
+
 test("a resume longer than a page is cut between its lines, never through a record's head", () => {
   const resume = longResume();
-  for (const template of ["classic", "serif", "swiss", "minimal", "timeline"] as const) {
+  for (const template of ["classic", "serif", "swiss", "minimal", "timeline", "compact-career", "modern-header", "asymmetric-sidebar"] as const) {
     const { document } = layoutResume({ ...resume, template }, measurer);
     expect(document.pages.length >= 3).toBe(true);
     for (const [index, page] of document.pages.entries()) {
@@ -528,9 +627,29 @@ test("a list longer than a page continues from the top of each page, and none of
   for (let skill = 1; skill <= 90; skill++) expect(said).toContain(`Skill number ${skill}`);
 });
 
+test("a card of the narrow column that is longer than a page is cut with its lines, and none of it falls off the page", () => {
+  const sample = createSampleResume();
+  const resume: Resume = { ...sample, template: "asymmetric-sidebar", skills: Array.from({ length: 60 }, (_, index) => ({ id: `skill-${index}`, name: `Skill number ${index + 1}`, level: "Frontend" })) };
+  const { document } = layoutResume(resume, measurer);
+  expect(document.pages.length).toBeGreaterThanOrEqual(2);
+  // Nothing of the card is lost, and nothing of it — its tint with its words — runs past a page's margins.
+  const said = document.pages.map((page) => words(page.items)).join(" ");
+  for (let skill = 1; skill <= 60; skill++) expect(said).toContain(`Skill number ${skill}`);
+  const margin = resume.style.margin;
+  for (const page of document.pages) {
+    for (const item of page.items) {
+      const name = `${item.kind} ${item.kind === "text" ? item.text.slice(0, 24) : ""} at ${JSON.stringify([item.x, item.y, item.width, item.height])}`;
+      expect(itemOverflows(item, document, margin) ? `${name} overflows the page` : "inside").toBe("inside");
+    }
+  }
+  // A page whose narrow column carries the card carries a piece of it: the tint is cut where its lines are.
+  const sideFills = document.pages.filter((page) => page.items.some((item) => item.kind === "fill" && item.x === margin)).length;
+  expect(sideFills).toBeGreaterThanOrEqual(2);
+});
+
 test("a section's name never ends a page over a single line, wherever the page falls", () => {
   const headings = ["Experience", "Education", "Skills", "Languages", "Certificates", "Projects", "Summary"];
-  for (const template of ["classic", "serif", "swiss", "minimal", "timeline"] as const) {
+  for (const template of ["classic", "serif", "swiss", "minimal", "timeline", "compact-career", "modern-header", "asymmetric-sidebar"] as const) {
     // A resume whose sections start with one-line records, brought to every length a page can cut at.
     for (let length = 0; length <= 40; length++) {
       const resume: Resume = { ...createSampleResume(), template, work: [], summary: plainRich(Array.from({ length }, (_, line) => `Line ${line + 1} of what the person says of themselves.`).join("\n")) };
