@@ -3,8 +3,9 @@
 // resume can step back to.
 import { expect, test } from "nsh/test";
 import { Storage } from "nsh";
+import { orderedModules } from "../domain/resume";
 import { createSampleResume } from "../domain/sample";
-import { plainRich } from "../domain/rich";
+import { bulletRich, plainRich } from "../domain/rich";
 import type { RichText } from "../domain/rich";
 import { installTranslations } from "../i18n";
 import { chooseAutoSave } from "./settings";
@@ -181,4 +182,39 @@ test("a resume changed before its first write reaches the device as it was added
   expect(librarySaveState()).toBe("dirty");
   await saveNow();
   expect((await onDevice()).find((resume) => resume.id === added.id)?.summary).toEqual(plainRich("Changed at once"));
+});
+
+test("a library kept by the first version reads back with the fields of today", async () => {
+  // As a resume of the first version was written: no extras, no photo's switch, no sections of the user's own, no
+  // order, the bold kept beside the summary's words, a description a list of strings, a note one string.
+  const v1 = {
+    id: "r1",
+    name: "旧简历",
+    createdAt: 1700000000000,
+    updatedAt: 1700000000000,
+    template: "twocolumn",
+    style: { font: "inter", fontSize: 10.5, accent: "#2563EB", lineHeight: 1.4, sectionGap: 14, margin: 48 },
+    basics: { name: "张小三", title: "前端工程师", email: "zhang.san@example.com", phone: "+1 212 555 0147", location: "北京", website: "example.com/zhang-san", avatar: "data:image/png;base64,x" },
+    summary: "认真做事。\n团队协作。",
+    summaryBold: [[0, 2]],
+    work: [{ id: "w1", company: "示例公司", role: "实习生", location: "北京", start: "2023-07", end: "2024-06", current: false, description: ["做过一些事", "学过一些东西"] }],
+    education: [{ id: "e1", school: "南山学院", degree: "学士", field: "软件工程", start: "2019-09", end: "2023-06", notes: "光荣榜\n2023届" }],
+    projects: [{ id: "p1", name: "示例项目", role: "", link: "", start: "2024-01", end: "2024-05", description: ["一个人做的"] }],
+    skills: [{ id: "s1", name: "TypeScript", level: "熟练" }],
+    certificates: [{ id: "c1", name: "示例证书", issuer: "示例机构", date: "2024-06" }],
+    languages: [{ id: "l1", name: "中文", proficiency: "native" }],
+  };
+  await device([v1]);
+  const back = library()[0];
+  // What the head of that day held is kept; what it could not have had is read as a resume of today starts with.
+  expect(back.basics).toEqual({ ...v1.basics, showAvatar: true, extras: [] });
+  // The bold it kept beside the words is in the words now; a list of strings is a point a line; a note one point with its breaks in it.
+  expect(back.summary).toEqual([{ runs: [{ text: "认真", bold: true }, { text: "做事。" }] }, { runs: [{ text: "团队协作。" }] }]);
+  expect(back.work[0].description).toEqual(bulletRich(["做过一些事", "学过一些东西"]));
+  expect(back.education[0].notes).toEqual([{ runs: [{ text: "光荣榜\n2023届" }], bullet: true, level: 0 }]);
+  // The sections start as one starts them: nothing of the user's own to order or to hide.
+  expect(back.custom).toEqual([]);
+  expect(back.sectionOrder).toEqual([...orderedModules]);
+  expect(back.hidden).toEqual([]);
+  expect(back.sectionTitles).toEqual({});
 });

@@ -42,6 +42,7 @@ See tests for behavioral verification:
   - Writes are serialized so older writes cannot overwrite newer ones; failed writes retain the last good state and surface `"error"`.
   - Unsaved edits stay in memory when auto-save is off (`unsavedResumes()`), must not be flushed by unrelated library mutations, and are rolled back from the `written` snapshot if discarded ([D18](../DECISION.md#d18--a-tab-with-changes-not-written-asks-before-it-closes)).
   - Undo history is per résumé (`historyOf(id)` tracks active history without cross-résumé churn) and is cleared via `forgetHistory` when permanently dropped. Deep copies use `structuredCloneSafe` (JSON round-trip).
+  - What the device holds is read defensively through the same `coerceResume` as a backup file: a library kept by the first version opens with today's fields and defaults. See [library tests](../../src/store/library.test.ts), and [the V1.1 flows](../../src/flow.test.tsx) for the whole feature set taken through the app and its files.
 - **Session (`session.ts`)**: `openResume`, `closeResume` and `goToLibrary` are the only mutators of tab/front state and debounce persistence. Dirty-tab confirmation happens in `closeTab` ([screens.md](screens.md)), not `closeResume`.
 - **Settings (`settings.ts`)**: `"system"` appearance and `null` language follow device state; mutations (`chooseLanguage`, `chooseAppearance`) keep set + apply + persist atomic. Consumers read `inDark()` / `uiLanguage()` rather than raw choices.
 

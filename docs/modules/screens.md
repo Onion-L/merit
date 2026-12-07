@@ -12,6 +12,7 @@ The screens and what holds them: the shell (header, tabs, overlays), the library
 
 See tests for behavioral verification:
 - [app tests](../../src/app.test.tsx)
+- [the V1.1 flows, end to end](../../src/flow.test.tsx)
 - [page analysis and one-page fitting](../../src/layout/pageAnalysis.test.ts)
 - [editing and undo grouping](../../src/editor/edit.test.ts)
 - [section drag calculation](../../src/editor/reorder.test.ts)
