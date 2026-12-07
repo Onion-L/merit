@@ -3,7 +3,7 @@
 import { bulletRich, emptyRich, legacyRich, richOfJson } from "./rich";
 import { createResume, fonts, orderedModules, sectionOrderOf, styleLimits, templateIds, uid } from "./resume";
 import type { RichText } from "./rich";
-import type { Entry, OrderedModule, Resume, TemplateId } from "./resume";
+import type { CustomModule, CustomRecord, Entry, OrderedModule, Resume, SectionKey, TemplateId } from "./resume";
 
 export const BACKUP_FORMAT = "merit-resume";
 export const BACKUP_VERSION = 1;
@@ -73,10 +73,10 @@ function number(value: unknown, fallback: number, min: number, max: number): num
   return typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 }
 
-/** The sections a file names among a list of them, each once, in its order: what it names that is no section is dropped. */
-function sections(value: unknown): OrderedModule[] {
+/** The sections a file names among the resume's own — the built-ins and the modules of the user's it carries — each once, in its order: what it names that is no section is dropped. */
+function sections(value: unknown, own: readonly string[]): SectionKey[] {
   const named = lines(value);
-  return named.filter((module, at) => (orderedModules as readonly string[]).includes(module) && named.indexOf(module) === at) as OrderedModule[];
+  return named.filter((module, at) => ((orderedModules as readonly string[]).includes(module) || own.includes(module)) && named.indexOf(module) === at) as SectionKey[];
 }
 
 /** What the file calls its sections in place of their own names. A name that is nothing but space is none. */
@@ -106,6 +106,21 @@ export function coerceResume(value: unknown): Resume | null {
   const avatar = typeof basics.avatar === "string" && /^data:image\//.test(basics.avatar) ? basics.avatar : null;
   // A font the app does not have gives way to the template's own, as an unknown template gives way to `classic`.
   const font = fonts.find((candidate) => candidate.id === style.font);
+  // The modules of the user's own: each with its id, as the records of one are — two that share an id would be edited as one — and
+  // a kind that is no kind read as a text, its words and its records read as the file holds them.
+  const custom = records(value.custom, (f): Omit<CustomModule, "id"> => ({
+    kind: f.kind === "list" ? "list" : "text",
+    title: text(f.title),
+    content: rich(f.content),
+    records: records(f.records, (r): Omit<CustomRecord, "id"> => ({
+      name: text(r.name),
+      role: text(r.role),
+      start: text(r.start),
+      end: text(r.end),
+      current: flag(r.current),
+      description: points(r.description),
+    })),
+  }));
   return {
     id: text(value.id) || resume.id,
     name: text(value.name) || "Untitled",
@@ -158,9 +173,11 @@ export function coerceResume(value: unknown): Resume | null {
     skills: records(value.skills, (f) => ({ name: text(f.name), level: text(f.level) })),
     certificates: records(value.certificates, (f) => ({ name: text(f.name), issuer: text(f.issuer), date: text(f.date) })),
     languages: records(value.languages, (f) => ({ name: text(f.name), proficiency: text(f.proficiency) })),
-    // A file from before the sections had an order, a hiding or names of their own has none of them: its resume shows them as one starts.
-    sectionOrder: sectionOrderOf({ sectionOrder: sections(value.sectionOrder) }),
-    hidden: sections(value.hidden),
+    custom,
+    // A file from before the sections had an order, a hiding or names of their own has none of them: its resume shows them as one
+    // starts. A file of this one keeps the order and the hiding of its own modules too; an id that names no section is dropped.
+    sectionOrder: sectionOrderOf({ sectionOrder: sections(value.sectionOrder, custom.map((module) => module.id)), custom }),
+    hidden: sections(value.hidden, custom.map((module) => module.id)),
     sectionTitles: titles(value.sectionTitles),
   };
 }

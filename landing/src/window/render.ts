@@ -77,6 +77,7 @@ const WIN_COPY: Record<Locale, {
   present: string;
   summaryPlaceholder: string;
   addEntry: (module: string) => string;
+  addModule: string;
   optionalSuffix: string;
   optional: string;
   start: string;
@@ -122,6 +123,7 @@ const WIN_COPY: Record<Locale, {
     present: "至今",
     summaryPlaceholder: "几句话介绍你的背景和优势",
     addEntry: (m) => `添加${({ work: "工作经历", education: "教育经历", projects: "项目经历", skills: "技能", certificates: "证书", languages: "语言" } as Record<string, string>)[m] ?? m}`,
+    addModule: "添加模块",
     optionalSuffix: " · 可选",
     optional: "可选",
     start: "开始时间",
@@ -167,6 +169,7 @@ const WIN_COPY: Record<Locale, {
     present: "Present",
     summaryPlaceholder: "A few lines about your background and strengths",
     addEntry: (m) => `Add ${({ work: "experience", education: "education", projects: "project", skills: "skill", certificates: "certificate", languages: "language" } as Record<string, string>)[m] ?? m}`,
+    addModule: "Add module",
     optionalSuffix: " · Optional",
     optional: "Optional",
     start: "Start",
@@ -661,11 +664,19 @@ function leftHTML(S: Frame, locale: Locale): string {
     out += `<div class="brow${key === copy.basicsRows[copy.basicsRows.length - 1][0] ? " last" : ""}" data-h="field-basics-${key}" data-testid="field-basics-${key}">${T(label, 13, 16, { style: `top:${off}px;` })}<div class="val" data-testid="input-basics-${key}" style="top:${off}px;">${T(shown, 13, 16, { color: MUTED, align: "r", w, clip: over, at: over && !focused ? 0 : undefined, style: "top:1px;" })}${focused && S.caret ? `<span class="icare" style="left:${n(over ? w - 1 : end)}px;top:1.5px;height:16px;background:var(--muted);"></span>` : ""}</div></div>`;
   }
   out += `</div></div>`;
-  out += summaryHTML(S, locale);
+  out += fieldsPanelHTML(S, locale);
+  return out;
+}
+
+/** The sections after the head, and at their foot the quiet row that makes a module of the user's own — a picture of the app's panel, in the window's own words. */
+export function fieldsPanelHTML(S: Frame, locale: Locale): string {
+  const R = S.resume;
+  let out = summaryHTML(S, locale);
   for (const m of R.sectionOrder) {
     if (m === "summary") continue;
     out += `<div class="sec" data-testid="section-wrap-${m}">${sectionTitleHTML(S, m, true, R[m as ListModule].length, locale)}<div class="card">${R[m as ListModule].map((e) => entryHTML(S, m, e, locale)).join("")}${addRow(S, m, locale)}</div></div>`;
   }
+  out += `<div class="add" data-testid="add-module">${ic("plus", 14)}${T(WIN_COPY[locale].addModule, 13, 16, { color: MUTED })}</div>`;
   return out;
 }
 

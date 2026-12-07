@@ -1,11 +1,12 @@
 import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
-import type { OrderedModule, Resume } from "../domain/resume";
+import type { CustomModule, OrderedModule, Resume, SectionKey } from "../domain/resume";
 import { bulletRich, emptyRich, legacyRich, plainRich } from "../domain/rich";
 import type { RichText } from "../domain/rich";
 import { coerceResume, parseBackup, toBackup } from "../domain/backup";
 import { DataError } from "../domain/backup";
 import { parseMarkdown, periodIn, sectionOfHeading, toMarkdown, assertReadable } from "./markdown";
+import { markdownRuns } from "./inline";
 import { installTranslations } from "../i18n";
 
 installTranslations();
@@ -519,4 +520,66 @@ test("a damaged file's point asked to lie below the first level is read as one o
   const resume = parseBackup(JSON.stringify(file));
   expect(resume.education[0].notes).toEqual(bulletRich(["Honours", "Class of 2021"]));
   expect(toMarkdown(resume, "en")).toContain("- Honours\n- Class of 2021");
+});
+
+/** A text module of the user's own, one of its words set in bold. */
+const campus: CustomModule = {
+  id: "own-campus",
+  kind: "text",
+  title: "校园经历",
+  content: [{ runs: [{ text: "Led the " }, { text: "photography club", bold: true }, { text: " for two years." }] }],
+  records: [],
+};
+
+/** A list module of the user's own, its record dated and said of itself in a point. */
+const awards: CustomModule = {
+  id: "own-awards",
+  kind: "list",
+  title: "获奖荣誉",
+  content: emptyRich(),
+  records: [{ id: "award-1", name: "国奖", role: "一等奖", start: "2023-09", end: "", current: false, description: bulletRich(["全国大学生数学建模一等奖"]) }],
+};
+
+test("a module of the user's own is written where its resume puts it, named as its user named it, and read back as it was", () => {
+  const sample = createSampleResume();
+  const resume: Resume = {
+    ...sample,
+    custom: [campus, awards],
+    sectionOrder: ["own-campus" as SectionKey, ...sample.sectionOrder, "own-awards" as SectionKey],
+  };
+  const text = toMarkdown(resume, "en");
+  // In the order the resume shows its sections, each under the name its user gave it — never the id it is kept under.
+  // (The sample has no project: an empty section is written no more than an empty module of the user's own is.)
+  expect(
+    text
+      .split("\n")
+      .filter((line) => line.startsWith("## "))
+      .map((line) => line.slice(3)),
+  ).toEqual(["校园经历", "Summary", "Experience", "Education", "Skills", "Certificates", "Languages", "获奖荣誉"]);
+  expect(text).not.toContain("own-campus");
+  expect(text).not.toContain("own-awards");
+  // The text module's paragraphs are lines of their own, the bold words in Markdown's marks.
+  expect(text).toContain("## 校园经历\n\nLed the **photography club** for two years.");
+  // The list's record is a record: its name and its role under one heading, its time said beside it, its point a bullet.
+  expect(text).toContain("### 国奖 — 一等奖");
+  expect(text).toContain("*Sep 2023*");
+  expect(text).toContain("- 全国大学生数学建模一等奖");
+  // The marks it writes are the marks Markdown reads: what comes back of the text module's line is the rich text it was.
+  // (The way back into a résumé is REQ-27, task 08: until then a file's own module is kept by its marks alone.)
+  expect(markdownRuns("Led the **photography club** for two years.")).toEqual(campus.content[0].runs);
+});
+
+test("an empty or hidden module of the user's own is left out of the Markdown, as it is off the page", () => {
+  const sample = createSampleResume();
+  const blankText: CustomModule = { id: "own-blank", kind: "text", title: "自我评价", content: emptyRich(), records: [] };
+  const blankList: CustomModule = { id: "own-blank-list", kind: "list", title: "获奖荣誉", content: emptyRich(), records: [{ id: "award-blank", name: " ", role: "", start: "", end: "", current: false, description: emptyRich() }] };
+  const hiddenModule: CustomModule = { id: "own-hidden", kind: "text", title: "获奖经历", content: [{ runs: [{ text: "A whole line of words, kept off the page." }] }], records: [] };
+  const resume: Resume = {
+    ...sample,
+    custom: [blankText, blankList, hiddenModule],
+    sectionOrder: [...sample.sectionOrder, blankText.id, blankList.id, hiddenModule.id],
+    hidden: [hiddenModule.id],
+  };
+  const text = toMarkdown(resume, "en");
+  for (const words of ["自我评价", "获奖荣誉", "获奖经历", "kept off the page"]) expect(text).not.toContain(words);
 });

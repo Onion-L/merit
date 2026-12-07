@@ -30,6 +30,7 @@ See tests for behavioral verification:
 - **Rich toolbar and links**: toolbar actions preserve/restore field focus and act on the saved selection; link URLs are normalized and constrained by `safeLink` (`https`, `http`, `mailto`).
 - **The editor holds what the résumé keeps.** The editor's schema lets a list go as deep as it likes, where a rich text keeps `DEPTH` levels (`src/domain/rich.ts`): the list's keys and its tools are one way in the field, and a document that holds more — as a paste brings in — is made again from the résumé, its selection going with the words.
 - **Section drag**: `src/editor/reorder.ts` isolates target-index and auto-scroll calculations from pointer/pan events in `FieldsPanel.tsx`.
+- **A module of the user's own is a section like the others** ([D27](../DECISION.md#d27--a-module-of-the-user-s-own-is-a-section-of-the-resume-in-one-of-the-two-shapes-its-sections-already-take)): the panel's rows, tools and drag read it through the section key, and its name, its hiding and its place ride the résumé's own fields. It is made from a dialog at the panel's foot (`addingModule` lives in `editorState`, so the dialog survives the panel's remounting), and taken away from its title row at once: the module, its place and its hiding are captured before `removeCustom`, and the toast's 撤销 writes them back in one edit — not `undo()`, which steps the whole résumé back and would take back what the user typed while the toast stood. See [editing tests](../../src/editor/edit.test.ts) and [app tests](../../src/app.test.tsx).
 
 ## Breaks when
 

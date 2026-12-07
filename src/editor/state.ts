@@ -3,7 +3,7 @@
 // is being edited — with the two ways its halves point at that part.
 import { computed, signal } from "nsh";
 import type { Accessor, Signal } from "nsh";
-import type { OrderedModule, Resume } from "../domain/resume";
+import type { Resume, SectionKey } from "../domain/resume";
 import type { LaidOut } from "../layout/compose";
 import type { BlockRef } from "../layout/document";
 import { analyzePages } from "../layout/pageAnalysis";
@@ -29,8 +29,10 @@ export interface EditorState {
   folded: Signal<Record<string, boolean>>;
   /** The record of each list section whose form is open, by module. */
   expanded: Signal<Record<string, string>>;
-  /** The section whose name is being written, if any. */
-  renaming: Signal<OrderedModule | null>;
+  /** The section whose name is being written, if any: a module of the user's own among the built-ins. */
+  renaming: Signal<SectionKey | null>;
+  /** Whether the dialog that makes a module of the user's own is open, so that it survives the panel's remounting. */
+  addingModule: Signal<boolean>;
   /** The width the user gave the fields panel by dragging its handle; none until then. */
   leftWidth: Signal<number | null>;
   /** The panels as overlays (a window too narrow for all three): whether each is open. */
@@ -61,7 +63,8 @@ export function editorState(resume: Accessor<Resume>): EditorState {
     toFields: signal<Reveal | null>(null),
     folded: signal<Record<string, boolean>>({}),
     expanded: signal<Record<string, string>>({}),
-    renaming: signal<OrderedModule | null>(null),
+    renaming: signal<SectionKey | null>(null),
+    addingModule: signal(false),
     leftWidth: signal<number | null>(null),
     leftOpen: signal(false),
     rightOpen: signal(false),

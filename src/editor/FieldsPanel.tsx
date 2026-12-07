@@ -8,8 +8,8 @@
 import { Button as BaseButton, Collapsible, Select } from "nsh/base";
 import { Image, LayoutAnimation, Picker, Scroll, Text, View, effect, signal, untracked } from "nsh";
 import type { Accessor, JSX, ScrollRef } from "nsh";
-import { dateStyleOf, formatMonth, isHidden, isProficiency, proficiencies, sectionOrderOf } from "../domain/resume";
-import type { Entry, ListModule, OrderedModule } from "../domain/resume";
+import { customModuleOf, dateStyleOf, formatMonth, isHidden, isProficiency, proficiencies, sectionOrderOf } from "../domain/resume";
+import type { CustomKind, CustomModule, Entry, ListModule, OrderedModule, SectionKey } from "../domain/resume";
 import { moduleTitle, moduleTitleIn, tx } from "../i18n";
 import type { MessageKey, UiLanguage } from "../i18n";
 import { historyOf } from "../store/library";
@@ -20,14 +20,14 @@ import { blockOf } from "./state";
 import type { EditorState } from "./state";
 import { emptyRich } from "../domain/rich";
 import type { RichText } from "../domain/rich";
-import { basicFields, fieldsOf, hasPeriod, moduleDef } from "./schema";
+import { basicFields, customListDef, fieldsOf, hasPeriod, moduleDef } from "./schema";
 import type { FieldDef, FieldKind, ModuleDef } from "./schema";
 import { Field, LineInput, PeriodInput, problemOf } from "./inputs";
 import type editWith from "./edit";
 import { sectionDrag } from "./reorder";
 import type { SectionDrag } from "./reorder";
 import { RichTextField } from "./RichTextField";
-import { Count, DropdownMenu, FieldControl, Icon, IconButton, TextField } from "../ui";
+import { Button, Count, Dialog, DropdownMenu, FieldControl, Icon, IconButton, SegmentedControl, TextField, toast } from "../ui";
 import type { IconName, MenuEntry } from "../ui";
 import { motion } from "../ui/motion";
 
@@ -51,18 +51,33 @@ interface Landing {
   ringed: boolean;
 }
 
-/** The record of the resume by id. */
-const records = (state: EditorState, module: ListModule): AnyRecord[] => state.resume()[module] as unknown as AnyRecord[];
+/** The records of the resume by section: a list module's, or those of a module of the user's own. */
+const records = (state: EditorState, module: string): AnyRecord[] => {
+  const own = customModuleOf(state.resume(), module);
+  if (own && own.kind === "list") return own.records as unknown as AnyRecord[];
+  return (state.resume()[module as ListModule] ?? []) as unknown as AnyRecord[];
+};
 
 /** What a record is called in its row: its company, school or name. */
 const titleOf = (entry: AnyRecord) => String(entry.company ?? entry.school ?? entry.name ?? "").trim();
 
-/** A section after the head as its title shows it. */
-const iconOf = (module: OrderedModule): IconName => (module === "summary" ? "align-left" : moduleDef(module).icon);
-/** What a section is called in the panel: the name its user gave it, else its own in the language shown. */
-const nameOf = (state: EditorState, module: OrderedModule): string => state.resume().sectionTitles[module] ?? moduleTitle(module);
+/** A section after the head as its title shows it: a module of the user's own by what it is made of, a built-in by its own. */
+const iconOf = (state: EditorState, module: SectionKey): IconName => {
+  const own = customModuleOf(state.resume(), module);
+  if (own) return own.kind === "list" ? "list" : "file-text";
+  return module === "summary" ? "align-left" : moduleDef(module as ListModule).icon;
+};
+/** What a section is called in the panel: the name its user gave a built-in, a module of the user's own by its own title, else its own in the language shown. */
+const nameOf = (state: EditorState, module: SectionKey): string => {
+  const own = customModuleOf(state.resume(), module);
+  return own ? own.title : (state.resume().sectionTitles[module as OrderedModule] ?? moduleTitle(module));
+};
 /** How many records a section holds. */
-const countOf = (state: EditorState, module: OrderedModule): number => (module === "summary" ? 0 : state.resume()[module].length);
+const countOf = (state: EditorState, module: SectionKey): number => {
+  const own = customModuleOf(state.resume(), module);
+  if (own) return own.kind === "list" ? own.records.length : 0;
+  return module === "summary" ? 0 : (state.resume()[module as ListModule]?.length ?? 0);
+};
 
 /** A record's second line: what it was, and when. */
 function subtitleOf(def: ModuleDef, entry: AnyRecord): string {
@@ -103,7 +118,7 @@ function Card(props: { dim?: boolean; children?: JSX.Element }) {
 }
 
 /** A section's title row: what folds it, how many records it holds, and, for a section the user has a hand in, what hides it, names it again and drags it. */
-function Section(props: { id: string; icon: IconName; title: string; count: number; folded: Accessor<boolean>; onToggle: () => void; children?: JSX.Element; section?: OrderedModule; tools?: Tools; landing?: Landing }) {
+function Section(props: { id: string; icon: IconName; title: string; count: number; folded: Accessor<boolean>; onToggle: () => void; children?: JSX.Element; section?: SectionKey; tools?: Tools; landing?: Landing }) {
   const { section, tools } = props;
   // A section after the head comes with what works on it; the head comes with neither.
   const mine = section !== undefined && tools !== undefined ? { section, tools } : null;
@@ -140,14 +155,40 @@ function Section(props: { id: string; icon: IconName; title: string; count: numb
 }
 
 /**
- * What the title row of a section offers besides folding: to hide it or show it, to name it again, and the grip that drags it. They come with the pointer and
- * stay while the keyboard's focus is on them. Where they come stands, till then, how many records the section holds — at the row's right end — or a hidden
- * section's 已隐藏: it gives way to the tools and comes back with them gone.
+ * What the title row of a section offers besides folding: to hide it or show it, to name it again, and the grip that drags it — and, for a
+ * module of the user's own, the way to take it away. They come with the pointer and stay while the keyboard's focus is on them. Where they come
+ * stands, till then, how many records the section holds — at the row's right end — or a hidden section's 已隐藏: it gives way to the tools and
+ * comes back with them gone.
  */
-function SectionActions(props: { mine: { section: OrderedModule; tools: Tools }; title: string; count: number }) {
+function SectionActions(props: { mine: { section: SectionKey; tools: Tools }; title: string; count: number }) {
   const { section, tools } = props.mine;
   const hidden = () => isHidden(tools.state.resume(), section);
+  const own = () => customModuleOf(tools.state.resume(), section);
   const sight = () => tx(hidden() ? "editor.showSection" : "editor.hideSection", { module: props.title });
+  /**
+   * Takes the module away, with a toast that can put it back: what it is and where it stood is captured before the removal, and the way
+   * back is one edit of its own — not the résumé's undo, which steps the whole document back and would take back what the user typed
+   * while the toast stood (D27).
+   */
+  const takeAway = () => {
+    const module = own();
+    if (!module) return;
+    // The name is read before the removal: once it is gone, the row's name is nothing to read but the key.
+    const name = props.title;
+    const resume = tools.state.resume();
+    const placeInCustom = resume.custom.findIndex((one) => one.id === section);
+    const placeInOrder = resume.sectionOrder.indexOf(section);
+    const wasHidden = hidden();
+    const removed = JSON.parse(JSON.stringify(module)) as CustomModule;
+    tools.edit.removeCustom(section);
+    toast({
+      title: tx("editor.moduleDeleted", { name }),
+      tone: "success",
+      actionLabel: tx("common.undo"),
+      duration: 3000,
+      onAction: () => tools.edit.restoreCustom(removed, placeInCustom, placeInOrder, wasHidden),
+    });
+  };
   /** Whether the keyboard focus is on one of the tools: they are in view then, as with the pointer, and what stands in their place is not. */
   const focused = signal(false);
   return (
@@ -155,6 +196,9 @@ function SectionActions(props: { mine: { section: OrderedModule; tools: Tools };
       <View class="flex-row items-center gap-0.5 opacity-0 transition-opacity duration-100 group-hover:opacity-100 focus-within:opacity-100">
         <IconButton icon={hidden() ? "eye-off" : "eye"} iconSize={14} box={24} onPress={() => tools.edit.hideSection(section, !hidden())} label={sight()} tooltip={sight()} testID={`section-${section}-eye`} />
         <IconButton icon="pen" iconSize={14} box={24} onPress={() => tools.state.renaming.set(section)} label={tx("editor.renameSection", { module: props.title })} tooltip={tx("editor.renameSection", { module: props.title })} testID={`section-${section}-rename`} />
+        <If when={own() !== undefined}>
+          <IconButton icon="trash-2" iconSize={14} box={24} onPress={takeAway} label={tx("editor.removeModule", { module: props.title })} tooltip={tx("editor.removeModule", { module: props.title })} testID={`section-${section}-remove`} />
+        </If>
       </View>
       <View class="flex-row items-center opacity-0 transition-opacity duration-100 group-hover:opacity-100 focus-within:opacity-100" {...tools.drag.grip(section)}>
         <IconButton icon="grip-vertical" iconSize={14} box={24} label={tx("editor.dragSection")} tooltip={tx("editor.dragSection")} testID={`section-${section}-grip`} />
@@ -170,26 +214,37 @@ function SectionActions(props: { mine: { section: OrderedModule; tools: Tools };
 }
 
 /** A section's name written again in the place of its title. Return or leaving the field keeps what was written; Escape gives the name back. */
-function SectionName(props: { mine: { section: OrderedModule; tools: Tools } }) {
+function SectionName(props: { mine: { section: SectionKey; tools: Tools } }) {
   const { section, tools } = props.mine;
   const resume = () => tools.state.resume();
-  const own = () => resume().sectionTitles[section] ?? null;
+  /** The name of the user's the section stands under now: a module of the user's own carries one, a built-in has one where its user gave it. */
+  const own = () => customModuleOf(resume(), section)?.title ?? resume().sectionTitles[section as OrderedModule] ?? null;
   // What the name was when the field opened, for Escape.
   const was = own();
-  /** The name the page gives the section while the user gave it none: an empty field asks for it. */
-  const fallback = () => moduleTitleIn(dateStyleOf(resume()), section);
+  /** The name the page gives the section while the user gave it none: an empty field asks for it. A module of the user's own has none to ask for — it keeps its own. */
+  const fallback = () => customModuleOf(resume(), section)?.title ?? moduleTitleIn(dateStyleOf(resume()), section);
   const close = () => untracked(() => tools.state.renaming.set(null));
   const keep = () => {
     // The field is asked for until its name is kept: leaving it again after keeps nothing more.
     if (tools.state.renaming() !== section) return;
     const typed = own()?.trim() ?? "";
+    if (customModuleOf(resume(), section)) {
+      // The field writes as it is typed, and a module of the user's own has no other name to fall back to:
+      // with nothing left in it, the name it had when the field opened comes back.
+      if (typed === "" && was) tools.edit.customTitle(section, was);
+      close();
+      return;
+    }
     // The page's own name is no name of the user's: with nothing, or with that, the section names itself again.
     const name = typed === "" || typed === fallback() ? null : typed;
-    if (name !== own()) tools.edit.sectionTitle(section, name);
+    if (name !== own()) tools.edit.sectionTitle(section as OrderedModule, name);
     close();
   };
   const giveBack = () => {
-    if (was !== own()) tools.edit.sectionTitle(section, was);
+    if (was !== own()) {
+      if (customModuleOf(resume(), section)) tools.edit.customTitle(section, was ?? "");
+      else tools.edit.sectionTitle(section as OrderedModule, was);
+    }
     close();
   };
   return (
@@ -197,7 +252,10 @@ function SectionName(props: { mine: { section: OrderedModule; tools: Tools } }) 
       <TextField
         class="text-[13px] font-medium"
         value={own() ?? ""}
-        onChange={(e) => tools.edit.sectionTitle(section, e.value)}
+        onChange={(e) => {
+          if (customModuleOf(resume(), section)) tools.edit.customTitle(section, e.value);
+          else tools.edit.sectionTitle(section as OrderedModule, e.value);
+        }}
         onBlur={keep}
         onSubmit={keep}
         onKeyDown={(event) => (event.key === "Escape" ? giveBack() : undefined)}
@@ -227,7 +285,7 @@ function FloatingTitle(props: { tools: Tools }) {
       <View class="pointer-events-none absolute left-3 right-3" style={{ top: drag.top() + drag.travel() }} testID="section-ghost">
         <View class="h-9 flex-row items-center gap-1.5 rounded-lg border border-border bg-surface px-3 shadow-menu">
           <If when={drag.module() !== null}>
-            <Icon name={iconOf(drag.module() ?? "summary")} size={14} class="tint-muted-foreground" />
+            <Icon name={iconOf(state, drag.module() ?? "summary")} size={14} class="tint-muted-foreground" />
             <Text class="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">{name()}</Text>
             <If when={count() > 0}>
               <Count n={count()} />
@@ -284,8 +342,8 @@ function LevelInput(props: { value: string; onChange: (value: string) => void; a
   );
 }
 
-/** One record of a section: a row that opens into its fields, and a menu on its grip (to move it, to take it away). */
-function EntryRow(props: { def: ModuleDef; entry: RecordSignal; position: Accessor<number>; total: Accessor<number>; state: EditorState; edit: Edit; onLayout: (id: string, y: number) => void; divider: boolean }) {
+/** One record of a section: a row that opens into its fields, and a menu on its grip (to move it, to take it away). A record of a module of the user's own comes with its section's key, its fields being one shape between them. */
+function EntryRow(props: { def: ModuleDef; section: SectionKey; entry: RecordSignal; position: Accessor<number>; total: Accessor<number>; state: EditorState; edit: Edit; onLayout: (id: string, y: number) => void; divider: boolean }) {
   const { def, entry, state, edit } = props;
   const id = () => entry().id;
   const history = () => historyOf(state.resume().id);
@@ -294,21 +352,21 @@ function EntryRow(props: { def: ModuleDef; entry: RecordSignal; position: Access
     return typeof field === "string" ? field : "";
   };
   const { lines, points } = fieldsOf(def);
-  const open = () => state.expanded()[def.module] === id();
-  const toggle = () => state.expanded.set({ ...state.expanded(), [def.module]: open() ? "" : id() });
+  const open = () => state.expanded()[props.section] === id();
+  const toggle = () => state.expanded.set({ ...state.expanded(), [props.section]: open() ? "" : id() });
   // The record being written is the one lit on the page.
-  const focus = () => state.lit.set(blockOf(def.module, id()));
-  const lit = () => sameBlock(state.lit(), blockOf(def.module, id()));
-  const set = (key: string, next: string | boolean) => edit.field(def.module, id(), key, next);
+  const focus = () => state.lit.set(blockOf(props.section, id()));
+  const lit = () => sameBlock(state.lit(), blockOf(props.section, id()));
+  const set = (key: string, next: string | boolean) => edit.field(props.section, id(), key, next);
   const menu = (): MenuEntry[] => [
     { id: "up", label: tx("common.moveUp"), icon: "arrow-up", disabled: props.position() === 0 },
     { id: "down", label: tx("common.moveDown"), icon: "arrow-down", disabled: props.position() === props.total() - 1 },
     { id: "remove", label: tx("common.remove"), icon: "trash-2", destructive: true, separated: true },
   ];
   const onMenu = (action: string) => {
-    if (action === "up") edit.move(def.module, id(), -1);
-    else if (action === "down") edit.move(def.module, id(), 1);
-    else if (action === "remove") edit.remove(def.module, id());
+    if (action === "up") edit.move(props.section, id(), -1);
+    else if (action === "down") edit.move(props.section, id(), 1);
+    else if (action === "remove") edit.remove(props.section, id());
   };
   return (
     <View
@@ -379,7 +437,7 @@ function EntryRow(props: { def: ModuleDef; entry: RecordSignal; position: Access
             start={value("start")}
             end={value("end")}
             current={entry().current === true}
-            allowCurrent={def.module === "work"}
+            allowCurrent={def.module === "work" || def.module === "custom"}
             onStart={(next) => set("start", next)}
             onEnd={(next) => set("end", next)}
             onCurrent={(next) => set("current", next)}
@@ -395,7 +453,7 @@ function EntryRow(props: { def: ModuleDef; entry: RecordSignal; position: Access
                   const held = entry()[field().key];
                   return Array.isArray(held) ? (held as RichText) : emptyRich();
                 }}
-                onChange={(next, apart) => edit.points(def.module, id(), field().key, next, apart)}
+                onChange={(next, apart) => edit.points(props.section, id(), field().key, next, apart)}
                 points
                 placeholder={tx("field.bulletPlaceholder")}
                 onFocus={focus}
@@ -415,28 +473,29 @@ function EntryRow(props: { def: ModuleDef; entry: RecordSignal; position: Access
   }
 }
 
-/** A section that holds any number of records. */
-function ListSection(props: { def: ModuleDef; tools: Tools; landing: Landing; onLayout: (id: string, y: number) => void }) {
+/** A section that holds any number of records: a list module's own shape of record, or a module of the user's own at its key. The key is the row's: the panel draws one of these a section. */
+function ListSection(props: { def: ModuleDef; section: SectionKey; tools: Tools; landing: Landing; onLayout: (id: string, y: number) => void }) {
   const { def, tools } = props;
   const { state, edit } = tools;
+  const section = props.section;
   // Asked for when drawn, so that the words follow a change of language.
   const addLabel = () => tx("editor.addEntry", { module: tx(def.entryName) });
   const add = () => {
-    foldSection(state, def.module, false);
+    foldSection(state, section, false);
     LayoutAnimation.configureNext({ duration: motion.base, create: motion.layoutSpring, update: motion.layoutSpring });
-    state.expanded.set({ ...state.expanded(), [def.module]: edit.add(def.module) });
+    state.expanded.set({ ...state.expanded(), [section]: edit.add(section) });
   };
-  const list = () => records(state, def.module);
-  const folded = () => isFolded(state, def.module);
+  const list = () => records(state, section);
+  const folded = () => isFolded(state, section);
   return (
-    <Section icon={def.icon} title={nameOf(state, def.module)} count={list().length} folded={folded} onToggle={() => foldSection(state, def.module, !folded())} id={def.module} section={def.module} tools={tools} landing={props.landing}>
-      <Card dim={isHidden(state.resume(), def.module)}>
+    <Section icon={def.icon} title={nameOf(state, section)} count={list().length} folded={folded} onToggle={() => foldSection(state, section, !folded())} id={section} section={section} tools={tools} landing={props.landing}>
+      <Card dim={isHidden(state.resume(), section)}>
         <Each of={list()} key={(entry) => entry.id}>
           {(entry, index) => (
-            <EntryRow def={def} entry={entry as RecordSignal} position={index} total={() => list().length} state={state} edit={edit} onLayout={props.onLayout} divider />
+            <EntryRow def={def} section={section} entry={entry as RecordSignal} position={index} total={() => list().length} state={state} edit={edit} onLayout={props.onLayout} divider />
           )}
         </Each>
-        <AddRow label={addLabel()} onPress={add} testID={`add-${def.module}`} />
+        <AddRow label={addLabel()} onPress={add} testID={`add-${section}`} />
       </Card>
     </Section>
   );
@@ -553,16 +612,58 @@ function Summary(props: { tools: Tools; landing: Landing }) {
   );
 }
 
-/** A section after the head, in the place the resume gives it. */
-function OrderedSection(props: { module: Accessor<OrderedModule>; tools: Tools; landing: Landing; onLayout: (id: string, y: number) => void }) {
+/** A text module of the user's own: a card of its own words, as the summary is. Its records' section is a `ListSection` at its key. */
+function OwnSection(props: { module: Accessor<SectionKey>; tools: Tools; landing: Landing }) {
+  const { tools } = props;
+  const state = tools.state;
+  // The module stands one read longer than the section drawn for it: what it last was is kept for that read, so that taking
+  // it away does not read through nothing on its way out. The section is gone the moment the key names nothing.
+  let known: CustomModule | undefined;
+  const own = (): CustomModule => {
+    const found = customModuleOf(state.resume(), props.module());
+    if (found) known = found;
+    return (found ?? known)!;
+  };
+  const folded = () => isFolded(state, own().id);
+  const history = () => historyOf(state.resume().id);
+  return (
+    <Section icon={iconOf(state, own().id)} title={nameOf(state, own().id)} count={countOf(state, own().id)} folded={folded} onToggle={() => foldSection(state, own().id, !folded())} id={own().id} section={own().id} tools={tools} landing={props.landing}>
+      <Card dim={isHidden(state.resume(), own().id)}>
+        <RichTextField
+          value={() => own().content}
+          onChange={(next, apart) => tools.edit.customContent(own().id, next, apart)}
+          placeholder={tx("field.customTextPlaceholder")}
+          minHeight={96}
+          onFocus={() => state.lit.set(blockOf(own().id))}
+          history={{ undo: () => tools.edit.undo(), redo: () => tools.edit.redo(), canUndo: () => history().canUndo, canRedo: () => history().canRedo }}
+          accessibilityLabel={nameOf(state, own().id)}
+          testID={`input-${own().id}`}
+        />
+      </Card>
+    </Section>
+  );
+}
+
+/** A section after the head, in the place the resume gives it: a module of the user's own among the built-ins. */
+function OrderedSection(props: { module: Accessor<SectionKey>; tools: Tools; landing: Landing; onLayout: (id: string, y: number) => void }) {
   const module = () => props.module();
+  const own = () => customModuleOf(props.tools.state.resume(), module());
   const list = () => {
     const section = module();
-    return section !== null && section !== "summary" ? section : "work";
+    return section !== "summary" ? (section as ListModule) : "work";
   };
   return (
-    <If when={module() === "summary"} else={<ListSection def={moduleDef(list())} tools={props.tools} landing={props.landing} onLayout={props.onLayout} />}>
-      <Summary tools={props.tools} landing={props.landing} />
+    <If
+      when={own() === undefined}
+      else={
+        <If when={own()!.kind === "list"} else={<OwnSection module={props.module} tools={props.tools} landing={props.landing} />}>
+          <ListSection def={customListDef()} section={module()} tools={props.tools} landing={props.landing} onLayout={props.onLayout} />
+        </If>
+      }
+    >
+      <If when={module() === "summary"} else={<ListSection def={moduleDef(list())} section={module()} tools={props.tools} landing={props.landing} onLayout={props.onLayout} />}>
+        <Summary tools={props.tools} landing={props.landing} />
+      </If>
     </If>
   );
 }
@@ -572,6 +673,94 @@ const lineKind = (kind: FieldKind): "text" | "email" | "url" | "month" => (kind 
 
 /** A field's placeholder in the language shown. */
 const placeholderOf = (key: MessageKey | undefined): string | undefined => (key ? tx(key) : undefined);
+
+/** The names a press on 添加模块 suggests, in the language shown. */
+const presetKeys = [
+  { id: "campus", key: "editor.preset.campus" },
+  { id: "internship", key: "editor.preset.internship" },
+  { id: "awards", key: "editor.preset.awards" },
+  { id: "selfReview", key: "editor.preset.selfReview" },
+] as const;
+
+/** What a module of the user's own is made of, asked over the panel: the kind it takes, and what its user calls it. */
+function AddModuleDialog(props: { state: EditorState; edit: Edit }) {
+  const { state, edit } = props;
+  const kind = signal<CustomKind>("text");
+  const name = signal("");
+  // Each time it opens it starts over: what was typed for the last module is not there for the next.
+  effect(() => {
+    if (state.addingModule()) {
+      untracked(() => {
+        kind.set("text");
+        name.set("");
+      });
+    }
+  });
+  const close = (open: boolean) => {
+    if (!open) state.addingModule.set(false);
+  };
+  const make = () => {
+    const title = name().trim();
+    if (title === "") return;
+    edit.addCustom(kind(), title);
+    state.addingModule.set(false);
+  };
+  return (
+    <Dialog
+      open={state.addingModule()}
+      onOpenChange={close}
+      title={tx("editor.addModule")}
+      description={tx("editor.addModuleBody")}
+      width={420}
+      testID="add-module-dialog"
+      footer={
+        <>
+          <Button variant="secondary" onPress={() => state.addingModule.set(false)} testID="add-module-cancel">
+            {tx("common.cancel")}
+          </Button>
+          <Button variant="primary" disabled={name().trim() === ""} onPress={make} testID="add-module-ok">
+            {tx("editor.addModule")}
+          </Button>
+        </>
+      }
+    >
+      <View class="flex-col gap-3" testID="add-module-form">
+        <View class="flex-col gap-1">
+          <Text class="text-[11px] font-medium text-muted-foreground">{tx("editor.addModuleKind")}</Text>
+          <SegmentedControl
+            items={[{ id: "text", label: tx("editor.moduleKind.text") }, { id: "list", label: tx("editor.moduleKind.list") }]}
+            value={kind()}
+            onChange={(id) => kind.set(id as CustomKind)}
+            accessibilityLabel={tx("editor.addModuleKind")}
+            size="md"
+            testID="add-module-kind"
+          />
+          <Text class="text-[11px] leading-4 text-muted-foreground">{tx(kind() === "text" ? "editor.moduleKind.textHint" : "editor.moduleKind.listHint")}</Text>
+        </View>
+        <View class="flex-col gap-1">
+          <Text class="text-[11px] font-medium text-muted-foreground">{tx("editor.moduleNameLabel")}</Text>
+          <FieldControl height={30}>
+            <TextField value={name()} onChange={(e) => name.set(e.value)} placeholder={tx("editor.moduleNamePlaceholder")} onSubmit={make} accessibilityLabel={tx("editor.moduleNameLabel")} testID="add-module-name" />
+          </FieldControl>
+          <View class="flex-row flex-wrap gap-1.5">
+            <Each of={presetKeys} key={(preset) => preset.id}>
+              {(preset) => (
+                <BaseButton
+                  class="rounded-full border border-border px-2 py-0.5 transition duration-100 hover:bg-secondary active:scale-95"
+                  onPress={() => name.set(tx(preset().key))}
+                  accessibilityLabel={tx(preset().key)}
+                  testID={`add-module-preset-${preset().id}`}
+                >
+                  <Text class="text-[11px] text-muted-foreground">{tx(preset().key)}</Text>
+                </BaseButton>
+              )}
+            </Each>
+          </View>
+        </View>
+      </View>
+    </Dialog>
+  );
+}
 
 export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
   const { state, edit } = props;
@@ -592,14 +781,14 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
   });
   const tools: Tools = { state, edit, drag };
   /** Where the line that marks a dragged section's place is, for the section `module`: above the one it goes before, or, at the end, below the last one that is not the dragged one. */
-  const lineOf = (module: OrderedModule): Line => {
+  const lineOf = (module: SectionKey): Line => {
     if (!drag.moves()) return null;
     const list = order();
     if (drag.before() === module) return "above";
     return drag.before() === null && list[list.length - 1] === module && drag.module() !== module ? "below" : null;
   };
   /** What the drag marks the section `module` with: the line above the one the dragged section goes before, or below the last one at the end; or the ring around the block it comes after. */
-  const landingOf = (module: OrderedModule): Landing => ({
+  const landingOf = (module: SectionKey): Landing => ({
     ringed: drag.landsAfter() === module,
     line: lineOf(module),
   });
@@ -643,8 +832,11 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
             }
           }} />}
         </Each>
+        {/* A module of the user's own is made here, at the end of the sections it will join. */}
+        <AddRow label={tx("editor.addModule")} onPress={() => state.addingModule.set(true)} testID="add-module" />
       </Scroll>
       <FloatingTitle tools={tools} />
+      <AddModuleDialog state={state} edit={edit} />
     </View>
   );
 }

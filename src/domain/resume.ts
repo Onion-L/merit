@@ -102,6 +102,33 @@ export interface Language {
   proficiency: string;
 }
 
+/** What a module of the user's own is made of: one text, or records like work's and projects'. */
+export type CustomKind = "text" | "list";
+
+/** One record of a list module of the user's own: named and dated like a project's, what it was beside its name, its points under it. */
+export interface CustomRecord {
+  name: string;
+  role: string;
+  start: string;
+  end: string;
+  /** Still going on: `end` is not shown. */
+  current: boolean;
+  /** What is said of it: points, each made as its words are (D21). */
+  description: RichText;
+}
+
+/** A module of the user's own: a text in paragraphs, or any number of records. It is a section like the built-ins are — its place, its hiding and its name riding the resume's own fields (D27). */
+export interface CustomModule {
+  id: string;
+  kind: CustomKind;
+  /** What the user calls it. A custom section names itself this: it has no name of the app's to fall back to. */
+  title: string;
+  /** The text kind's words (D21). */
+  content: RichText;
+  /** The list kind's records. */
+  records: Entry<CustomRecord>[];
+}
+
 /** One record of a module that holds several: an id, so lists keep each record's identity, and its fields. */
 export type Entry<T> = T & { id: string };
 
@@ -116,6 +143,9 @@ export type OrderedModule = (typeof orderedModules)[number];
 /** Every module of the resume, in the order a resume starts in. */
 export const modules = ["basics", ...orderedModules] as const;
 export type ModuleKey = (typeof modules)[number];
+
+/** A section after the head: a built-in by its name, a module of the user's own by its id. What the resume orders, hides and names its sections by. */
+export type SectionKey = OrderedModule | (string & {});
 
 export interface Resume {
   id: string;
@@ -133,10 +163,12 @@ export interface Resume {
   skills: Entry<Skill>[];
   certificates: Entry<Certificate>[];
   languages: Entry<Language>[];
-  /** The sections after the head, in the order the resume shows them. */
-  sectionOrder: OrderedModule[];
+  /** The modules of the user's own: a text in paragraphs, or records like work's. Their place on the page is the resume's `sectionOrder`, like every section's (D27). */
+  custom: CustomModule[];
+  /** The sections after the head, in the order the resume shows them: the built-ins by name, a module of the user's own by its id. */
+  sectionOrder: SectionKey[];
   /** The sections kept off the page and out of every export, whatever they hold. */
-  hidden: OrderedModule[];
+  hidden: SectionKey[];
   /** What the user calls a section in place of its own name. A section names itself as its resume's language does until it has an entry here. */
   sectionTitles: Partial<Record<OrderedModule, string>>;
 }
@@ -294,6 +326,7 @@ export function createResume(options: { name: string; template: TemplateId; styl
     skills: [],
     certificates: [],
     languages: [],
+    custom: [],
     sectionOrder: [...orderedModules],
     hidden: [],
     sectionTitles: {},
@@ -302,8 +335,8 @@ export function createResume(options: { name: string; template: TemplateId; styl
 
 const blank = (value: unknown) => typeof value !== "string" || value.trim() === "";
 
-/** Whether a record has nothing worth showing. */
-export function isEntryEmpty(module: ListModule, entry: Entry<unknown>): boolean {
+/** Whether a record has nothing worth showing. A record of a module of the user's own comes with no built-in module, and is asked the same way. */
+export function isEntryEmpty(module: ListModule | null, entry: Entry<unknown>): boolean {
   return Object.entries(entry).every(([key, value]) => {
     if (key === "id" || key === "current") return true;
     // A rich text is asked by its words: its blocks are not strings, and one with words in it is something to show.
@@ -313,39 +346,55 @@ export function isEntryEmpty(module: ListModule, entry: Entry<unknown>): boolean
   });
 }
 
+/** A new, empty record of a list module of the user's own: named and dated like a project's, its points beside it. */
+export function emptyCustomRecord(): Entry<CustomRecord> {
+  return { id: uid(), name: "", role: "", start: "", end: "", current: false, description: emptyRich() };
+}
+
+/** The module of the user's own that a section key names, or none: a built-in names none. */
+export function customModuleOf(resume: Pick<Resume, "custom">, key: SectionKey): CustomModule | undefined {
+  return resume.custom.find((module) => module.id === key);
+}
+
 /** Whether a module has nothing to show: an empty optional module stays off the resume. */
-export function isModuleEmpty(resume: Resume, module: ModuleKey): boolean {
-  switch (module) {
+export function isModuleEmpty(resume: Resume, module: SectionKey): boolean {
+  const own = customModuleOf(resume, module);
+  if (own) return own.kind === "text" ? richEmpty(own.content) : own.records.every((record) => isEntryEmpty(null, record));
+  // A key that names no section — a module thrown away, an id a damaged file carried — has nothing to show.
+  if (!(modules as readonly string[]).includes(module)) return true;
+  switch (module as ModuleKey) {
     case "basics":
       return Object.values(resume.basics).every((value) => value === null || blank(value));
     case "summary":
       return richEmpty(resume.summary);
     default:
-      return resume[module].every((entry) => isEntryEmpty(module, entry));
+      return resume[module as ListModule].every((entry) => isEntryEmpty(module as ListModule, entry));
   }
 }
 
-/** Whether the resume has nothing to show at all. */
+/** Whether the resume has nothing to show at all: a word in a module of the user's own is as much a word as any other's. */
 export function isResumeEmpty(resume: Resume): boolean {
-  return modules.every((module) => isModuleEmpty(resume, module));
+  return modules.every((module) => isModuleEmpty(resume, module)) && resume.custom.every((own) => isModuleEmpty(resume, own.id));
 }
 
 /**
  * The sections after the head, in the order the resume shows them: as `sectionOrder` has them, then any it
- * leaves out, where a resume starts them. One named twice stands where it was first named.
+ * leaves out — the built-ins where a resume starts them, a module of the user's own in the order it was
+ * made. One named twice stands where it was first named, and one that names nothing stands nowhere.
  */
-export function sectionOrderOf(resume: Pick<Resume, "sectionOrder">): OrderedModule[] {
-  const placed = resume.sectionOrder.filter((module, at) => orderedModules.includes(module) && resume.sectionOrder.indexOf(module) === at);
-  return [...placed, ...orderedModules.filter((module) => !placed.includes(module))];
+export function sectionOrderOf(resume: Pick<Resume, "sectionOrder" | "custom">): SectionKey[] {
+  const known: SectionKey[] = [...orderedModules, ...resume.custom.map((module) => module.id)];
+  const placed = resume.sectionOrder.filter((module, at) => known.includes(module) && resume.sectionOrder.indexOf(module) === at);
+  return [...placed, ...orderedModules.filter((module) => !placed.includes(module)), ...resume.custom.map((module) => module.id).filter((id) => !placed.includes(id))];
 }
 
 /** Whether a section is kept off the page and out of every export, whatever it holds. The head never is. */
-export function isHidden(resume: Pick<Resume, "hidden">, module: ModuleKey): boolean {
+export function isHidden(resume: Pick<Resume, "hidden">, module: SectionKey): boolean {
   return resume.hidden.some((hidden) => hidden === module);
 }
 
 /** Whether a section reaches the page and the exports: it is not hidden, and it has something to show. */
-export function showsSection(resume: Resume, module: ModuleKey): boolean {
+export function showsSection(resume: Resume, module: SectionKey): boolean {
   return !isHidden(resume, module) && !isModuleEmpty(resume, module);
 }
 
@@ -397,6 +446,8 @@ export function dateStyleOf(resume: Resume): "zh" | "en" {
     resume.basics.title,
     textOf(resume.summary),
     ...resume.work.flatMap((entry) => [entry.company, entry.role, textOf(entry.description)]),
+    // The words of the modules of the user's own say the language as a built-in section's do: they may be all the words a resume has.
+    ...resume.custom.flatMap((own) => [own.title, textOf(own.content), ...own.records.flatMap((record) => [record.name, record.role, textOf(record.description)])]),
   ].join(" ");
   return /[\u3400-\u9fff]/.test(text) ? "zh" : "en";
 }

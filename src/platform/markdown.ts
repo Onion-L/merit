@@ -1,8 +1,8 @@
 // A resume as Markdown, and Markdown as a resume: the plain-text way to keep
 // a resume's content, and the common ground of most tools that make one.
 import { DataError } from "../domain/backup";
-import { dateStyleOf, defaultStyle, emptyBasics, formatMonth, isEntryEmpty, isUrl, proficiencies, sectionOrderOf, showsSection, uid } from "../domain/resume";
-import type { ListModule, OrderedModule, Resume } from "../domain/resume";
+import { customModuleOf, dateStyleOf, defaultStyle, emptyBasics, formatMonth, isEntryEmpty, isUrl, proficiencies, sectionOrderOf, showsSection, uid } from "../domain/resume";
+import type { CustomModule, ListModule, OrderedModule, Resume } from "../domain/resume";
 import { richEmpty, tidyRich } from "../domain/rich";
 import type { RichBlock, RichText } from "../domain/rich";
 import { sectionTitleIn, txIn } from "../i18n";
@@ -122,8 +122,29 @@ export function toMarkdown(resume: Resume, language: "zh" | "en" = dateStyleOf(r
     if (entries.length === 0) return;
     out.push("", title(module, 2), ...entries.map((entry) => `- ${line(entry)}`).filter((text) => text !== "- "));
   }
+  /** What a module of the user's own writes of itself, under the name its user gave it: a text's paragraphs, a list's records like work's. */
+  const custom = (module: CustomModule) => {
+    out.push("", `## ${clean(module.title)}`);
+    if (module.kind === "text") {
+      const lines = module.content.filter((block) => block.runs.some((run) => run.text.trim() !== "")).map((block) => blockAsMarkdown(block));
+      if (lines.length > 0) out.push("", lines.join("\n\n"));
+      return;
+    }
+    for (const record of module.records) {
+      if (isEntryEmpty(null, record)) continue;
+      out.push("", `### ${[clean(record.name), clean(record.role)].filter(Boolean).join(" — ")}`);
+      const line = period(record.start, record.end, record.current, language);
+      if (line) out.push(`*${line}*`);
+      out.push(...bullets(record.description));
+    }
+  };
   // In the order the resume shows its sections, and only those the page shows.
-  for (const module of sectionOrderOf(resume)) if (showsSection(resume, module)) sections[module]();
+  for (const module of sectionOrderOf(resume)) {
+    if (!showsSection(resume, module)) continue;
+    const own = customModuleOf(resume, module);
+    if (own) custom(own);
+    else sections[module as OrderedModule]();
+  }
   return `${out.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "")}\n`;
 }
 

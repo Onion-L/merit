@@ -1,9 +1,8 @@
 import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
-import { densityPresets, listModules, templateIds, uid } from "../domain/resume";
-import type { OrderedModule } from "../domain/resume";
-import { bulletRich, legacyRich, plainRich } from "../domain/rich";
-import type { Resume, TemplateId } from "../domain/resume";
+import { densityPresets, emptyCustomRecord, listModules, templateIds, uid } from "../domain/resume";
+import type { CustomModule, OrderedModule, Resume, SectionKey, TemplateId } from "../domain/resume";
+import { bulletRich, emptyRich, legacyRich, plainRich } from "../domain/rich";
 import { itemOverflows } from "./document";
 import type { Document, Face, Item, TextItem } from "./document";
 import { A4, paper, screenColor } from "./document";
@@ -182,6 +181,96 @@ for (const template of templates) {
     expect(document.blocks.find((block) => block.ref.module === "work" && block.ref.entryId === undefined)?.title).toBe("Building things");
   });
 }
+
+/** A text module of the user's own, one of its words set in bold. */
+const campus: CustomModule = {
+  id: "own-campus",
+  kind: "text",
+  title: "校园经历",
+  content: [{ runs: [{ text: "Led the " }, { text: "photography club", bold: true }, { text: " for two years." }] }],
+  records: [],
+};
+
+/** A list module of the user's own, its record dated and said of itself in a point. */
+const awards: CustomModule = {
+  id: "own-awards",
+  kind: "list",
+  title: "获奖荣誉",
+  content: emptyRich(),
+  records: [{ id: "award-1", name: "国奖", role: "一等奖", start: "2023-09", end: "", current: false, description: [{ runs: [{ text: "全国大学生" }, { text: "数学建模一等奖", bold: true }], bullet: true, level: 0 }] }],
+};
+
+for (const template of templates) {
+  test(`${template}: a module of the user's own is on the page where its resume puts it, named as its user named it`, () => {
+    const resume: Resume = {
+      ...createSampleResume(),
+      template,
+      custom: [campus, awards],
+      // Ahead of the built-ins, and after the last of them: a module of the user's own stands wherever its resume puts it.
+      sectionOrder: ["own-campus" as SectionKey, ...createSampleResume().sectionOrder, "own-awards" as SectionKey],
+    };
+    const { document } = layoutResume(resume, measurer);
+    const items = document.pages.flatMap((page) => page.items);
+    // Named as its user named it, never by the id it is kept under.
+    expect(items.some((item) => item.kind === "text" && item.text === "校园经历")).toBe(true);
+    expect(items.some((item) => item.kind === "text" && item.text === "获奖荣誉")).toBe(true);
+    expect(items.some((item) => item.kind === "text" && (item.text === "own-campus" || item.text === "own-awards"))).toBe(false);
+    // The text module's words and the list's record are on the page: its name, its role, its time and its point.
+    // The sample gains Chinese sections here, so its dates follow its words: the record's time is written as a Chinese résumé writes it.
+    const said = document.pages.map((page) => words(page.items)).join(" ");
+    for (const needle of ["Led the photography club for two years.", "国奖", "一等奖", "2023.9", "全国大学生数学建模一等奖"]) {
+      expect(said).toContain(needle);
+    }
+    // They come in the order the resume shows them: the text module ahead of the summary, the list behind the last built-in.
+    // (The sample gains Chinese sections here, so its own headings are written as a Chinese résumé writes them.)
+    expect(sectionNames(document, ["校园经历", "个人简介", "获奖荣誉"], template === "twocolumn")).toEqual(["校园经历", "个人简介", "获奖荣誉"]);
+    // A block is called what the page prints, for a press on it: the sections by their name, a record by its own.
+    expect(document.blocks.find((block) => block.ref.module === "own-campus" && block.ref.entryId === undefined)?.title).toBe("校园经历");
+    expect(document.blocks.find((block) => block.ref.module === "own-awards" && block.ref.entryId === "award-1")?.title).toBe("国奖");
+  });
+
+  test(`${template}: what a module of the user's own sets in bold is set in the bold face, its points as a record's are`, () => {
+    const resume: Resume = { ...createSampleResume(), template, custom: [campus, awards] };
+    const measurer = new BoldIsWider(1.4);
+    const said = layoutResume(resume, measurer)
+      .document.pages.flatMap((page, at) => page.items.map((item) => ({ at, item })))
+      .filter(({ item }) => item.kind === "text" && (item.ref.module === "own-campus" || item.ref.module === "own-awards"))
+      .sort((a, b) => a.at - b.at || a.item.y - b.item.y || a.item.x - b.item.x)
+      .map(({ item }) => item as TextItem);
+    // The words each module sets in bold are in the bold face, on whatever page or column they stand, and measured in the face
+    // they are set in. A record's name is the template's own weight, not the user's marks; so is a heading the template sets bold.
+    const marks = ["photography club", "数学建模一等奖"];
+    for (const item of said) {
+      const piece = item.text.trim();
+      if (!marks.includes(piece)) continue;
+      expect(`${item.face.weight >= 700}: "${piece}"`).toBe(`true: "${piece}"`);
+      const wide = measurer.metrics(item.text, item.face).width;
+      expect(Math.abs(item.width - wide) < 0.01 ? "measured" : `"${item.text}" is ${item.width} wide, not ${wide}`).toBe("measured");
+    }
+    expect(said.filter((item) => marks.includes(item.text.trim())).length).toBe(2);
+    // The record's point is a point: the mark of the template stands before its words, a run of its own.
+    expect(said.some((item) => item.text === "•  " || item.text === "–  ")).toBe(true);
+  });
+}
+
+test("an empty or hidden module of the user's own is off the page", () => {
+  const sample = createSampleResume();
+  const blankText: CustomModule = { id: "own-blank", kind: "text", title: "自我评价", content: emptyRich(), records: [] };
+  const blankList: CustomModule = { id: "own-blank-list", kind: "list", title: "获奖荣誉", content: emptyRich(), records: [emptyCustomRecord()] };
+  const hiddenModule: CustomModule = { id: "own-hidden", kind: "text", title: "获奖经历", content: [{ runs: [{ text: "A whole line of words, kept off the page." }] }], records: [] };
+  const resume: Resume = {
+    ...sample,
+    custom: [blankText, blankList, hiddenModule],
+    sectionOrder: [...sample.sectionOrder, blankText.id, blankList.id, hiddenModule.id],
+    hidden: [hiddenModule.id],
+  };
+  const { document } = layoutResume(resume, measurer);
+  const items = document.pages.flatMap((page) => page.items);
+  // No heading of theirs, no word of theirs: an empty module and a hidden one are nothing to show.
+  for (const title of ["自我评价", "获奖荣誉", "获奖经历"]) expect(items.some((item) => item.kind === "text" && item.text === title)).toBe(false);
+  expect(items.some((item) => item.ref.module.startsWith("own-"))).toBe(false);
+  expect(document.blocks.some((block) => block.ref.module.startsWith("own-"))).toBe(false);
+});
 
 for (const template of templates) {
   test(`${template}: what the summary sets in bold is set in the bold face, and measured as wide as that face is`, () => {

@@ -19,6 +19,7 @@ See tests for behavioral verification:
 ## The model (`src/domain/resume.ts`, `rich.ts`)
 
 - **Fixed module set**: `basics` is always first; the other seven (`orderedModules`) follow the résumé's `sectionOrder`, filled in by `sectionOrderOf` when missing ([D19](../DECISION.md#d19--a-r-sum-s-sections-are-its-user-s-to-order-to-hide-and-to-name)).
+- **Modules of the user's own** ([D27](../DECISION.md#d27--a-module-of-the-user-s-own-is-a-section-of-the-resume-in-one-of-the-two-shapes-its-sections-already-take)): `custom` holds them — a text in paragraphs or records like a project's — and their ids stand in `sectionOrder` and `hidden` beside the built-ins' names (`SectionKey`). A custom section names itself its own `title`; `sectionTitles` names built-ins only. Emptiness and the résumé's language read them as they read the built-ins (`isModuleEmpty`, `isResumeEmpty`, `dateStyleOf`).
 - **User section titles**: `sectionTitles` overrides a module's title in the language written; blank/absent titles fall back via `sectionTitleIn` to the résumé's own language.
 - **Record identity**: every list record is `Entry<T>` with an `id` from `uid()`, used across undo, reordering and preview block matching.
 - **Style belongs to the résumé** ([D5](../DECISION.md#d5--style-belongs-to-the-r-sum-not-to-its-template)): `templateDefaults` is only an initial preset; `defaultStyle` and `styleLimits` govern both the inspector and backup coercion, and `readabilityLimits` caps automatic one-page tightening ([D26](../DECISION.md#d26--one-page-fitting-steps-down-to-fixed-readability-bounds-and-stores-nothing-beside-the-style)).
@@ -44,7 +45,7 @@ See tests for behavioral verification:
 
 ## Breaks when
 
-- A field is added to `Resume`, `Basics` or a record type without updating `emptyEntry` and `coerceResume` in `src/domain/` and `src/editor/schema.ts`.
+- A field is added to `Resume`, `Basics` or a record type without updating `emptyEntry` (or `emptyCustomRecord`), `coerceResume` in `src/domain/` and `src/editor/schema.ts`.
 - A density's number stands outside `styleLimits`: the reader clamps it, and a résumé set in that density reads back as none.
 - `readabilityLimits` drops outside `styleLimits`: backup coercion would clamp an auto-fitted style back to inspector limits.
 - The stored shape changes without incrementing the storage key version or teaching `coerceResume` the prior shape.

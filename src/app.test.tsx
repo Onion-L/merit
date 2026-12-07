@@ -7,6 +7,7 @@ import { densityPresets, readabilityLimits, templateIds, uid } from "./domain/re
 import type { Resume } from "./domain/resume";
 import { bulletRich, emptyRich, legacyRich, plainRich, textOf } from "./domain/rich";
 import type { RichRun, RichText } from "./domain/rich";
+import { toMarkdown } from "./platform/markdown";
 import { decodePng } from "./platform/png";
 import { createSampleResume } from "./domain/sample";
 import { imageOf, pageWith } from "./testing/files";
@@ -1992,4 +1993,169 @@ test("the sparse-page banner fits inside the narrow medium English layout withou
   expect(bannerFit.x + bannerFit.width).toBeLessThan(bannerClose.x);
   expect(bannerClose.x + bannerClose.width).toBeLessThanOrEqual(banner.x + banner.width);
   expect(bannerFit.clipped).toBe(false);
+});
+
+/** A text module of the user's own, as a resume keeps it. */
+const ownText = { id: "own-about", kind: "text" as const, title: "自我评价", content: [{ runs: [{ text: "做事认真，上手快。" }] }], records: [] };
+
+/** A list module of the user's own, with one record in it. */
+const ownList = {
+  id: "own-awards",
+  kind: "list" as const,
+  title: "获奖荣誉",
+  content: [{ runs: [] }],
+  records: [{ id: "award-1", name: "国奖", role: "一等奖", start: "2023-09", end: "", current: false, description: [{ runs: [{ text: "全国一等奖" }], bullet: true, level: 0 }] }],
+};
+
+/** The sample with a text module of the user's own ahead of the built-ins and a list one between the summary and the work, where a drag has a near row to reach. */
+function resumeWithOwnModules() {
+  const sample = createSampleResume();
+  return { ...sample, custom: [ownText, ownList], sectionOrder: [ownText.id, "summary", "own-awards", "work", "education", "projects", "skills", "certificates", "languages"] } as Resume;
+}
+
+/** Opens the editor of the one resume the storage was seeded with. */
+async function openSeeded(app: App, name: string) {
+  await app.press(`text:${name}`);
+  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+}
+
+test("a module of the user's own is added from the panel, of either kind, and one undo takes it back", async () => {
+  const app = await start();
+  await openSample(app);
+  await app.press("id:add-module");
+  await app.waitUntil(() => app.shows("id:add-module-dialog"), { timeout: 3000 });
+  // The name comes empty, and with an empty name nothing is added yet.
+  expect(app.value("id:add-module-name")).toBe("");
+  await app.press("id:add-module-ok").catch(() => undefined);
+  await app.waitUntil(() => !app.shows("id:add-module-dialog"), { timeout: 1500 }).catch(() => undefined);
+  expect(app.shows("id:add-module-dialog")).toBe(true);
+  expect(saved(app)[0].custom).toEqual([]);
+  // A suggestion fills the name; the kind is asked between the two.
+  await app.press("id:add-module-preset-awards");
+  expect(app.value("id:add-module-name")).toBe("获奖荣誉");
+  await app.press("id:add-module-kind-list");
+  await app.press("id:add-module-ok");
+  await settled(app, () => saved(app)[0].custom.length === 1);
+  await app.waitUntil(() => !app.shows("id:add-module-dialog"), { timeout: 3000 });
+  const made = saved(app)[0];
+  expect(made.custom).toEqual([{ id: made.sectionOrder.at(-1), kind: "list", title: "获奖荣誉", content: [{ runs: [] }], records: [] }]);
+  await app.waitUntil(() => app.shows("id:section-" + made.sectionOrder.at(-1)), { timeout: 3000 });
+  // One undo takes the module back off.
+  await app.press("id:undo");
+  await settled(app, () => saved(app)[0].custom.length === 0);
+  // The other kind: a text, named by typing.
+  await app.press("id:add-module");
+  await app.waitUntil(() => app.shows("id:add-module-dialog"), { timeout: 3000 });
+  await write(app, "id:add-module-name", "校园经历");
+  await app.press("id:add-module-ok");
+  await settled(app, () => saved(app)[0].custom.length === 1);
+  expect(saved(app)[0].custom).toEqual([{ id: saved(app)[0].sectionOrder.at(-1), kind: "text", title: "校园经历", content: [{ runs: [] }], records: [] }]);
+});
+
+test("a module of the user's own is taken away from its title row, and the toast puts it back where it was", async () => {
+  const seeded = resumeWithOwnModules();
+  const app = await start({ "merit.library.v1": JSON.stringify({ version: 1, resumes: [seeded] }) });
+  await openSeeded(app, seeded.name);
+  const before = saved(app)[0];
+  await app.press("id:section-own-about-remove");
+  // No confirmation stands between: the module is gone at once, and a toast says so with a way back. The toast stands three seconds,
+  // so what the test does under it is what a user does in the moment: nothing that waits.
+  await app.waitUntil(() => !app.shows("id:block-own-about-section"), { timeout: 3000 });
+  expect(app.shows("id:confirm")).toBe(false);
+  expect(app.texts().some((line) => line.includes("已删除「自我评价」"))).toBe(true);
+  // While the toast stands the user goes on writing; the way back takes back only the taking away.
+  await write(app, "id:input-basics-name", "汪小明");
+  await app.press("text:撤销");
+  // The list module was there all along: two again, the text one back at its head.
+  await settled(app, () => saved(app)[0].custom.length === 2);
+  const after = saved(app)[0];
+  expect(after.custom[0].id).toBe("own-about");
+  expect(after.custom[0].content).toEqual(before.custom[0].content);
+  expect(after.sectionOrder[0]).toBe("own-about");
+  expect(after.basics.name).toBe("汪小明");
+  // The page has its section back.
+  await app.waitUntil(() => app.shows("id:block-own-about-section"), { timeout: 3000 });
+});
+
+test("a module of the user's own is hidden from its title and shown again, whatever it holds", async () => {
+  const seeded = resumeWithOwnModules();
+  const app = await start({ "merit.library.v1": JSON.stringify({ version: 1, resumes: [seeded] }) });
+  await openSeeded(app, seeded.name);
+  expect(app.shows("id:block-own-about-section")).toBe(true);
+  await app.press("id:section-own-about-eye");
+  await settled(app, () => saved(app)[0].hidden.includes("own-about"));
+  await app.waitUntil(() => !app.shows("id:block-own-about-section"), { timeout: 3000 });
+  expect(app.texts()).toContain("已隐藏");
+  expect(saved(app)[0].custom[0].content).toEqual(ownText.content);
+  await app.press("id:section-own-about-eye");
+  await settled(app, () => saved(app)[0].hidden.length === 0);
+  await app.waitUntil(() => app.shows("id:block-own-about-section"), { timeout: 3000 });
+});
+
+test("a module of the user's own is named again on its title, and an empty name keeps the one it has", async () => {
+  const seeded = resumeWithOwnModules();
+  const app = await start({ "merit.library.v1": JSON.stringify({ version: 1, resumes: [seeded] }) });
+  await openSeeded(app, seeded.name);
+  await app.press("id:section-own-about-rename");
+  await app.waitUntil(() => app.shows("id:section-own-about-name"), { timeout: 3000 });
+  // The field opens with the name the module already has: it has none of the app's to fall back to.
+  expect(app.value("id:section-own-about-name")).toBe("自我评价");
+  await write(app, "id:section-own-about-name", "社团经历");
+  await app.keyboard.press("enter");
+  await settled(app, () => saved(app)[0].custom[0].title === "社团经历");
+  await app.waitUntil(() => !app.shows("id:section-own-about-name"), { timeout: 3000 });
+  await app.waitUntil(() => app.texts().filter((text) => text === "社团经历").length >= 2, { timeout: 3000 });
+  expect(app.accessibility("id:block-own-about-section")?.label).toBe("社团经历");
+  // The Markdown writes the section under the name its user gave it.
+  expect(toMarkdown(saved(app)[0], "zh")).toContain("## 社团经历");
+  // Named with nothing, the module keeps the name it had: there is no other name for it to fall back to.
+  await app.press("id:section-own-about-rename");
+  await app.waitUntil(() => app.shows("id:section-own-about-name"), { timeout: 3000 });
+  await write(app, "id:section-own-about-name", "");
+  await app.keyboard.press("enter");
+  await settled(app, () => saved(app)[0].custom[0].title === "社团经历");
+  await app.waitUntil(() => !app.shows("id:section-own-about-name"), { timeout: 3000 });
+});
+
+test("a module of the user's own is dragged among the built-in sections, and one undo puts it back", async () => {
+  const seeded = resumeWithOwnModules();
+  const app = await start({ "merit.library.v1": JSON.stringify({ version: 1, resumes: [seeded] }) });
+  await openSeeded(app, seeded.name);
+  const order = () => saved(app)[0].sectionOrder;
+  expect(order()).toEqual(["own-about", "summary", "own-awards", "work", "education", "projects", "skills", "certificates", "languages"]);
+  expect(above(app, "block-own-awards-section", "block-work-section")).toBe(true);
+  // The list module's grip is dragged down past the middle of the work's title, as a built-in's is.
+  const grip = app.layout("id:section-own-awards-grip")!;
+  const work = app.layout("id:section-work")!;
+  await app.drag("id:section-own-awards-grip", { y: work.y + work.height / 2 + 6 - (grip.y + grip.height / 2) });
+  await settled(app, () => order()[3] === "own-awards");
+  expect(order()).toEqual(["own-about", "summary", "work", "own-awards", "education", "projects", "skills", "certificates", "languages"]);
+  await app.waitUntil(() => above(app, "block-work-section", "block-own-awards-section"), { timeout: 3000 });
+  // One step back puts it where it was.
+  await app.press("id:undo");
+  await settled(app, () => order()[2] === "own-awards");
+  await app.waitUntil(() => above(app, "block-own-awards-section", "block-work-section"), { timeout: 3000 });
+});
+
+test("a list module of the user's own keeps records like a work section's: added, written, dated with a 至今, moved and taken out", async () => {
+  const seeded = resumeWithOwnModules();
+  const app = await start({ "merit.library.v1": JSON.stringify({ version: 1, resumes: [seeded] }) });
+  await openSeeded(app, seeded.name);
+  const records = () => saved(app)[0].custom.find((module) => module.id === "own-awards")!.records;
+  expect(records().length).toBe(1);
+  // 添加记录 at the foot of the card: a row opens into its fields, called what it is until it is written.
+  await app.press("id:add-own-awards");
+  await settled(app, () => records().length === 2);
+  const made = records()[1].id;
+  await app.type(`id:input-${made}-name`, "挑战杯");
+  await settled(app, () => records()[1].name === "挑战杯");
+  // Its time has a 至今 of its own, as a job still going on has.
+  await app.press(`id:period-${made}-current`);
+  await settled(app, () => records()[1].current === true);
+  // Moved up above 国奖, then taken out again.
+  await choose(app, `id:entry-${made}-menu`, "up");
+  await settled(app, () => records()[0].id === made);
+  await choose(app, `id:entry-${made}-menu`, "remove");
+  await settled(app, () => records().length === 1);
+  expect(records()[0].name).toBe("国奖");
 });

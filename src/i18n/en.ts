@@ -97,6 +97,22 @@ export const en: Record<MessageKey, string> = {
   "editor.outdent": "Outdent",
   "editor.outdentOfSelection": "Moves the selected list item one level back",
 
+  "editor.addModule": "Add module",
+  "editor.addModuleBody": "Choose a kind and give it a name.",
+  "editor.addModuleKind": "Kind",
+  "editor.moduleKind.text": "Text",
+  "editor.moduleKind.list": "List",
+  "editor.moduleKind.textHint": "One body of text, like a summary",
+  "editor.moduleKind.listHint": "Records of their own, like work experience",
+  "editor.moduleNameLabel": "Name",
+  "editor.moduleNamePlaceholder": "Module name",
+  "editor.preset.campus": "Campus",
+  "editor.preset.internship": "Internships",
+  "editor.preset.awards": "Awards",
+  "editor.preset.selfReview": "About me",
+  "editor.removeModule": "Remove %{module}",
+  "editor.moduleDeleted": "Deleted “%{name}”",
+
   "module.basics": "Basics",
   "module.summary": "Summary",
   "module.work": "Experience",
@@ -111,6 +127,7 @@ export const en: Record<MessageKey, string> = {
   "module.entry.skills": "skill",
   "module.entry.certificates": "certificate",
   "module.entry.languages": "language",
+  "module.entry.custom": "Record",
 
   "field.name": "Name",
   "field.title": "Headline",
@@ -152,6 +169,11 @@ export const en: Record<MessageKey, string> = {
   "field.invalidUrl": "Links start with http:// or https://",
   "field.invalidDate": "Format: 2024-06",
   "field.optional": "Optional",
+
+  "field.customName": "Name or organization",
+  "field.customRole": "Role or note",
+  "field.customDescription": "Points",
+  "field.customTextPlaceholder": "Write what this section says",
 
   "proficiency.basic": "Basic",
   "proficiency.conversational": "Conversational",

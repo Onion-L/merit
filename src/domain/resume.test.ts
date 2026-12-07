@@ -1,9 +1,21 @@
 import { expect, test } from "nsh/test";
 import { DataError, coerceResume, parseBackup, toBackup } from "./backup";
-import { createResume, defaultStyle, densityIds, densityOf, densityPresets, fileStem, formatMonth, hasDensityPreset, isEmail, isHidden, isModuleEmpty, isProficiency, isResumeEmpty, isUrl, orderedModules, PT_PER_MM, readabilityLimits, sectionOrderOf, showsSection, styleLimits, toUrl, uid } from "./resume";
-import type { DensityStyle, OrderedModule, Resume } from "./resume";
+import { createResume, customModuleOf, dateStyleOf, defaultStyle, densityIds, densityOf, densityPresets, emptyCustomRecord, fileStem, formatMonth, hasDensityPreset, isEmail, isEntryEmpty, isHidden, isModuleEmpty, isProficiency, isResumeEmpty, isUrl, orderedModules, PT_PER_MM, readabilityLimits, sectionOrderOf, showsSection, styleLimits, toUrl, uid } from "./resume";
+import type { CustomModule, DensityStyle, OrderedModule, Resume, SectionKey } from "./resume";
 import { bulletRich, emptyRich, plainRich } from "./rich";
 import { createSampleResume } from "./sample";
+
+/** A module of the user's own with a line of words in it. */
+const ownText = (id: string, title: string, words: string): CustomModule => ({ id, kind: "text", title, content: [{ runs: [{ text: words }] }], records: [] });
+
+/** A module of the user's own with one record in it, dated like a project's. */
+const ownList = (id: string, title: string, name: string, description = emptyRich()): CustomModule => ({
+  id,
+  kind: "list",
+  title,
+  content: emptyRich(),
+  records: [{ id: `${id}-r1`, name, role: "一等奖", start: "2023-09", end: "", current: false, description }],
+});
 
 test("a new resume is empty, in its template's own style", () => {
   for (const template of ["classic", "serif", "twocolumn"] as const) {
@@ -116,10 +128,10 @@ test("fields are checked and written the way the resume shows them", () => {
 test("the sections come in the resume's order, and what the order leaves out follows where a resume starts it", () => {
   expect(sectionOrderOf(createSampleResume())).toEqual([...orderedModules]);
   // A file from before the order was the user's.
-  expect(sectionOrderOf({ sectionOrder: [] })).toEqual([...orderedModules]);
+  expect(sectionOrderOf({ sectionOrder: [], custom: [] })).toEqual([...orderedModules]);
   // One that names a section twice, and one that names what is no section.
   const rough = ["skills", "summary", "skills", "basics", "nope"] as OrderedModule[];
-  expect(sectionOrderOf({ sectionOrder: rough })).toEqual(["skills", "summary", "work", "education", "projects", "certificates", "languages"]);
+  expect(sectionOrderOf({ sectionOrder: rough, custom: [] })).toEqual(["skills", "summary", "work", "education", "projects", "certificates", "languages"]);
 });
 
 test("a hidden section reaches neither the page nor an export, whatever it holds, and the head is never hidden", () => {
@@ -255,4 +267,83 @@ test("density presets sit inside style limits, stay ordered, and never cross-tri
     expect(readabilityLimits[key] <= styleLimits[key].max).toBe(true);
     expect(readabilityLimits[key] < densityPresets.compact[key]).toBe(true);
   }
+});
+
+test("a module of the user's own is a section like the others: it rides the resume's order and hiding, and one that names nothing shows nothing", () => {
+  const sample = createSampleResume();
+  const campus = ownText("own-campus", "校园经历", "Led the photography club");
+  const withOwn = { ...sample, custom: [campus], sectionOrder: [campus.id as SectionKey, ...sample.sectionOrder] };
+  // The order keeps the id where the resume put it, ahead of the built-ins, and a module left out of the order follows the ones it names.
+  expect(sectionOrderOf(withOwn)).toEqual([campus.id, ...orderedModules]);
+  expect(sectionOrderOf({ ...withOwn, sectionOrder: [] })).toEqual([...orderedModules, campus.id]);
+  // A ghost id, one that names no module, stands nowhere.
+  expect(sectionOrderOf({ ...withOwn, sectionOrder: ["ghost", campus.id, "ghost"] })).toEqual([campus.id, ...orderedModules]);
+  expect(customModuleOf(withOwn, campus.id)?.title).toBe("校园经历");
+  expect(customModuleOf(withOwn, "ghost")).toBeUndefined();
+  expect(isModuleEmpty(withOwn, campus.id)).toBe(false);
+  expect(showsSection(withOwn, campus.id)).toBe(true);
+  const hidden = { ...withOwn, hidden: [campus.id] };
+  expect(isHidden(hidden, campus.id)).toBe(true);
+  expect(showsSection(hidden, campus.id)).toBe(false);
+  expect(isHidden(hidden, "basics")).toBe(false);
+  // An empty module of the user's own is nothing to show: a list's blank records are nothing, a text's blank words are nothing.
+  const blank = { id: "own-blank", kind: "list" as const, title: "获奖荣誉", content: emptyRich(), records: [emptyCustomRecord()] };
+  const sparse = { ...sample, custom: [blank], sectionOrder: [...sample.sectionOrder, blank.id] };
+  expect(isEntryEmpty(null, blank.records[0])).toBe(true);
+  expect(isModuleEmpty(sparse, blank.id)).toBe(true);
+  expect(showsSection(sparse, blank.id)).toBe(false);
+});
+
+test("a resume whose words are only in its own modules is not blank, and its dates follow its words", () => {
+  const blank = createResume({ name: "", template: "classic" });
+  expect(isResumeEmpty(blank)).toBe(true);
+  const chinese = { ...blank, custom: [ownText("own-about", "自我评价", "做事认真，上手快。")] };
+  expect(isResumeEmpty(chinese)).toBe(false);
+  expect(dateStyleOf(chinese)).toBe("zh");
+  const english = { ...blank, custom: [ownText("own-about", "About me", "Hard working and quick to learn.")] };
+  expect(isResumeEmpty(english)).toBe(false);
+  expect(dateStyleOf(english)).toBe("en");
+  // A list's records are asked by their words too.
+  const listed = { ...blank, custom: [ownList("own-awards", "获奖荣誉", "国奖", bulletRich(["全国大学生数学建模一等奖"]))] };
+  expect(isResumeEmpty(listed)).toBe(false);
+});
+
+test("a backup keeps the modules of the user's own, and a file from before them has none", () => {
+  const sample = createSampleResume();
+  const campus = ownText("own-campus", "校园经历", "Led the photography club");
+  const awards = ownList("own-awards", "获奖荣誉", "国奖", bulletRich(["全国大学生数学建模一等奖"]));
+  // The resume as the app keeps it: every section, its own among them, stands in the order once.
+  const own = { ...sample, custom: [campus, awards], sectionOrder: [campus.id as SectionKey, ...sample.sectionOrder, awards.id], hidden: [awards.id] };
+  expect(parseBackup(toBackup(own))).toEqual(own);
+  const { custom, sectionOrder, hidden, ...before } = sample;
+  void custom;
+  void sectionOrder;
+  void hidden;
+  const read = coerceResume(before);
+  expect(read?.custom).toEqual([]);
+  expect(read?.sectionOrder).toEqual([...orderedModules]);
+  expect(read?.hidden).toEqual([]);
+  // A damaged file keeps what it says: ids made whole where it lost them or says them twice, a kind that is no kind read as a text, records that are no records left out.
+  const rough = coerceResume({
+    custom: [
+      { id: "own-a", kind: "list", title: "获奖", content: "not rich", records: [{ id: "dup", name: "One" }, { id: "dup", name: "Two" }, { name: "No id" }, "junk"] },
+      { id: "own-a", kind: "diary", title: "两份同名", records: "not a list" },
+      "junk",
+    ],
+    sectionOrder: ["own-a", "own-a", "ghost"],
+    hidden: ["ghost", "own-a"],
+  });
+  expect(rough !== null).toBe(true);
+  if (!rough) return;
+  expect(rough.custom.length).toBe(2);
+  expect(new Set(rough.custom.map((module) => module.id)).size).toBe(2);
+  expect(rough.custom[0].kind).toBe("list");
+  expect(rough.custom[0].content).toEqual([{ runs: [{ text: "not rich" }] }]);
+  expect(rough.custom[0].records.map((record) => record.name)).toEqual(["One", "Two", "No id"]);
+  expect(new Set(rough.custom[0].records.map((record) => record.id)).size).toBe(3);
+  expect(rough.custom[1].kind).toBe("text");
+  expect(rough.custom[1].records).toEqual([]);
+  // The order keeps the id it names once and drops the ghost; a module it leaves out follows the ones it names.
+  expect(sectionOrderOf(rough)).toEqual(["own-a", ...orderedModules, rough.custom[1].id]);
+  expect(rough.hidden).toEqual(["own-a"]);
 });

@@ -3,7 +3,7 @@ import { expect, test } from "nsh/test";
 import { Storage } from "nsh";
 import { createSampleResume } from "../domain/sample";
 import { densityPresets } from "../domain/resume";
-import { emptyRich, plainRich, textOf } from "../domain/rich";
+import { bulletRich, emptyRich, plainRich, textOf } from "../domain/rich";
 import type { RichRun, RichText } from "../domain/rich";
 import { installTranslations } from "../i18n";
 import { chooseAutoSave } from "../store/settings";
@@ -108,4 +108,94 @@ test("a density sets its four numbers in one step of the history, apart from a n
   edit.style({ lineHeight: 1.7 }, "lineHeight");
   undo("dense");
   expect(resume().style).toEqual({ ...before, ...densityPresets.loose });
+});
+
+test("a module of the user's own is made at the end of the sections, and named again and said of in steps like a field's", async () => {
+  await device("own");
+  const edit = editWith("own");
+  const resume = () => library().find((one) => one.id === "own")!;
+  const id = edit.addCustom("text", " 校园经历 ");
+  // Made whole: named what its user typed, empty of words, at the end of the sections.
+  expect(resume().custom).toEqual([{ id, kind: "text", title: "校园经历", content: emptyRich(), records: [] }]);
+  expect(resume().sectionOrder.at(-1)).toBe(id);
+  expect(historyOf("own")).toEqual({ canUndo: true, canRedo: false });
+  // Named again twice in a breath: one step, which takes both back.
+  edit.customTitle(id, "校园");
+  edit.customTitle(id, "社团经历");
+  undo("own");
+  expect(resume().custom[0].title).toBe("校园经历");
+  // Said of itself: typing coalesces, a switch of what is made of the words is a step of its own.
+  edit.customContent(id, plainRich("Led the photography club"), false);
+  edit.customContent(id, plainRich("Led the photography club for two years"), false);
+  edit.customContent(id, plainRich("Led the photography club for two years."), true);
+  undo("own");
+  expect(textOf(resume().custom[0].content)).toBe("Led the photography club for two years");
+  undo("own");
+  expect(textOf(resume().custom[0].content)).toBe("");
+  redo("own");
+  expect(textOf(resume().custom[0].content)).toBe("Led the photography club for two years");
+});
+
+test("a module of the user's own is taken away and put back where it was, and the way back takes back only the taking away", async () => {
+  await device("own");
+  const edit = editWith("own");
+  const resume = () => library().find((one) => one.id === "own")!;
+  const id = edit.addCustom("list", "获奖荣誉");
+  edit.hideSection(id, true);
+  // What the toast captures before the removal: the module itself, and where it stood.
+  const captured = JSON.parse(JSON.stringify(resume().custom[0]));
+  const placeInOrder = resume().sectionOrder.indexOf(id);
+  edit.removeCustom(id);
+  expect(resume().custom).toEqual([]);
+  expect(resume().sectionOrder).not.toContain(id);
+  expect(resume().hidden).not.toContain(id);
+  // While the toast stands the user writes on: the way back must not take that back with it.
+  edit.basics("name", "Sam Interleaved");
+  edit.restoreCustom(captured, 0, placeInOrder, true);
+  expect(resume().custom).toEqual([captured]);
+  expect(resume().sectionOrder[placeInOrder]).toBe(id);
+  expect(resume().hidden).toContain(id);
+  expect(resume().basics.name).toBe("Sam Interleaved");
+  // One undo steps the way back, not the typing.
+  undo("own");
+  expect(resume().custom).toEqual([]);
+  expect(resume().basics.name).toBe("Sam Interleaved");
+  undo("own");
+  expect(resume().basics.name).toBe("Sam Taylor");
+});
+
+test("the records of a module of the user's own are added, written, moved and taken out like a work record's, each a step of its own", async () => {
+  await device("own");
+  const edit = editWith("own");
+  const resume = () => library().find((one) => one.id === "own")!;
+  const records = () => resume().custom[0].records;
+  const id = edit.addCustom("list", "获奖荣誉");
+  // An empty record at the end of the card, like a section's 添加.
+  const first = edit.add(id);
+  expect(records()).toEqual([{ id: first, name: "", role: "", start: "", end: "", current: false, description: emptyRich() }]);
+  // One inserted before it.
+  const second = edit.insert(id, first);
+  expect(records().map((record) => record.id)).toEqual([second, first]);
+  // Its fields are written like any record's: the line, then the points.
+  edit.field(id, second, "name", "国奖");
+  edit.points(id, second, "description", bulletRich(["全国一等奖"]), false);
+  expect(records()[0]).toEqual({ id: second, name: "国奖", role: "", start: "", end: "", current: false, description: bulletRich(["全国一等奖"]) });
+  // Moved down, the two swap; taken out, one is left.
+  edit.move(id, second, 1);
+  expect(records().map((record) => record.id)).toEqual([first, second]);
+  edit.remove(id, first);
+  expect(records().map((record) => record.id)).toEqual([second]);
+  // Back one step at a time: the removal, the move, the points, the name — the typing coalesced, the rest did not.
+  undo("own");
+  expect(records().map((record) => record.id)).toEqual([first, second]);
+  undo("own");
+  expect(records().map((record) => record.id)).toEqual([second, first]);
+  undo("own");
+  expect(records()[0].description).toEqual(emptyRich());
+  undo("own");
+  expect(records()[0].name).toBe("");
+  // The built-ins are not routed through: a work record goes to resume.work, and the module's records stay as they were.
+  const job = edit.add("work");
+  expect(resume().work.at(-1)?.id).toBe(job);
+  expect(records().map((record) => record.id)).toEqual([second, first]);
 });

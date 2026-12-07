@@ -3,7 +3,7 @@
 import { expect, test } from "nsh/test";
 import type { PanEvent, ViewRef } from "nsh";
 import { orderedModules } from "../domain/resume";
-import type { OrderedModule } from "../domain/resume";
+import type { SectionKey } from "../domain/resume";
 import { sectionDrag } from "./reorder";
 
 /** A view of `height` points at `top` of the page, as `measure` says of it. */
@@ -25,7 +25,7 @@ const laid = () => new Promise<void>((done) => setTimeout(done, 0));
 
 /** The list of the seven sections stacked, and what the drag in it does. */
 function listed() {
-  const moves: [OrderedModule, OrderedModule | null][] = [];
+  const moves: [SectionKey, SectionKey | null][] = [];
   const scrolls: number[] = [];
   const drag = sectionDrag({
     order: () => [...orderedModules],

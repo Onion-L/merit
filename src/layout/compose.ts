@@ -2,8 +2,8 @@
 // way, into one column or two, and each column is cut into A4 pages. The page
 // the preview shows and the page the PNG export draws both come from here,
 // which is what keeps them the same.
-import { dateStyleOf, fontFamily, formatMonth, isEntryEmpty, isProficiency, isUrl, listModules, sectionOrderOf, showsSection, toUrl } from "../domain/resume";
-import type { ListModule, OrderedModule, Resume } from "../domain/resume";
+import { customModuleOf, dateStyleOf, fontFamily, formatMonth, isEntryEmpty, isProficiency, isUrl, listModules, sectionOrderOf, showsSection, toUrl } from "../domain/resume";
+import type { CustomModule, ListModule, OrderedModule, Resume, SectionKey } from "../domain/resume";
 import type { RichBlock, RichText } from "../domain/rich";
 import { sectionTitleIn, txIn } from "../i18n";
 import { A4, luminance, paper } from "./document";
@@ -268,9 +268,10 @@ class Kit {
     return isUrl(text.trim()) ? toUrl(text) : undefined;
   }
 
-  /** The name of a section as the resume prints it: what its user calls it, else its own in the resume's language. */
-  sectionName(module: OrderedModule): string {
-    return sectionTitleIn(this.language, module, this.resume.sectionTitles);
+  /** The name of a section as the resume prints it: what its user calls a built-in, a module of the user's own by its own title — it has none of the app's to fall back to. */
+  sectionName(module: SectionKey): string {
+    const own = customModuleOf(this.resume, module);
+    return own ? own.title : sectionTitleIn(this.language, module as OrderedModule, this.resume.sectionTitles);
   }
 }
 
@@ -418,7 +419,7 @@ function points(group: Group, kit: Kit, rich: RichText, ref: BlockRef, look: Loo
 }
 
 /** Writes a section's name at the top of the column; each template does it its own way. */
-type Open = (module: OrderedModule, ref: BlockRef) => void;
+type Open = (module: SectionKey, ref: BlockRef) => void;
 
 /** A record's closing hairline, when the template draws one between records. */
 function entryEnd(group: Group, look: Look, ref: BlockRef, last: boolean): void {
@@ -554,11 +555,45 @@ const recordSections: Record<ListModule, (flow: Flow, kit: Kit, look: Look, open
   languages: (flow, kit, look, open) => languageSection(flow, kit, look, open),
 };
 
+/** A module of the user's own: its text a paragraph a block, or its records like work's and projects', each said of itself in points (D27). */
+function customSection(flow: Flow, kit: Kit, look: Look, open: Open, own: CustomModule, entryGap: number): void {
+  open(own.id, { module: own.id });
+  if (own.kind === "text") {
+    const align = look.centered ? "center" : "left";
+    flow.group({ ref: { module: own.id }, top: 6, breakable: true }, (group) => {
+      let shown = 0;
+      for (const block of own.content) {
+        if (block.runs.every((run) => run.text.trim() === "")) continue;
+        group.para(richRuns(kit, block), { ref: { module: own.id }, top: shown++ === 0 ? 0 : 4, align });
+      }
+    });
+    return;
+  }
+  const records = own.records.filter((record) => !isEntryEmpty(null, record));
+  records.forEach((record, index) => {
+    const ref: BlockRef = { module: own.id, entryId: record.id };
+    const gapAbove = index === 0 ? 7 : entryGap;
+    flow.group({ ref, top: gapAbove, breakable: true }, (group) => {
+      titled(group, kit, record.name, record.role, kit.period(record.start, record.end, record.current), ref, look);
+      points(group, kit, record.description, ref, look, 3);
+      entryEnd(group, look, ref, index === records.length - 1);
+    });
+  });
+}
+
 /** One section after the head, its heading before it: nothing at all while the resume hides it or has nothing of it to show. */
-function section(flow: Flow, kit: Kit, look: Look, open: Open, module: OrderedModule): void {
+function section(flow: Flow, kit: Kit, look: Look, open: Open, module: SectionKey): void {
   if (!showsSection(kit.resume, module)) return;
-  if (module === "summary") summary(flow, kit, look, open);
-  else recordSections[module](flow, kit, look, open, look.entryGap);
+  if (module === "summary") {
+    summary(flow, kit, look, open);
+    return;
+  }
+  const own = customModuleOf(kit.resume, module);
+  if (own) {
+    customSection(flow, kit, look, open, own, look.entryGap);
+    return;
+  }
+  recordSections[module as ListModule](flow, kit, look, open, look.entryGap);
 }
 
 /** The resume in one column. */
@@ -574,7 +609,7 @@ function oneColumn(kit: Kit, width: number): Cluster[] {
 }
 
 /** A section's name in the main column of the two-column template, behind the accent bar. */
-function barHeading(flow: Flow, kit: Kit, module: OrderedModule, top: number): void {
+function barHeading(flow: Flow, kit: Kit, module: SectionKey, top: number): void {
   const ref: BlockRef = { module };
   flow.group({ ref, top, keepWithNext: true }, (group) => {
     group.add([{ kind: "fill", x: 0, y: 1, width: 3, height: kit.lineHeight * 1.1 - 2, radius: 1.5, color: kit.accent, ref }], 0, 0);
@@ -582,9 +617,9 @@ function barHeading(flow: Flow, kit: Kit, module: OrderedModule, top: number): v
   });
 }
 
-/** The sections the two-column template sets in its side column: what the person knows. The others go in the main column. */
+/** The sections the two-column template sets in its side column: what the person knows. The others — a module of the user's own among them — go in the main column. */
 const beside = ["skills", "languages", "certificates"] as const satisfies readonly OrderedModule[];
-const isBeside = (module: OrderedModule): module is (typeof beside)[number] => (beside as readonly OrderedModule[]).includes(module);
+const isBeside = (module: SectionKey): module is (typeof beside)[number] => (beside as readonly SectionKey[]).includes(module);
 
 /** The two-column template: who the person is and what they know beside what they did. */
 function twoColumns(kit: Kit, margin: number, width: number): Item[][] {
@@ -685,15 +720,17 @@ export function layoutResume(resume: Resume, measurer: Measurer): LaidOut {
   }
   const blocks: PlacedBlock[] = [];
   for (const parts of boxes.values()) {
-    const title = entryTitle(resume, parts[0].ref) ?? kit.sectionName(parts[0].ref.module as OrderedModule);
+    const title = entryTitle(resume, parts[0].ref) ?? kit.sectionName(parts[0].ref.module);
     blocks.push(...parts.map((part) => ({ ...part, title })));
   }
   return { document: { width: A4.width, height: A4.height, pages, blocks } };
 }
 
-/** What a record is called on the page, where it can be pressed: its company, school or name. */
+/** What a record is called on the page, where it can be pressed: its company, school or name — a record of a module of the user's own by its own. */
 export function entryTitle(resume: Resume, ref: BlockRef): string | undefined {
   if (ref.entryId === undefined) return undefined;
+  const own = customModuleOf(resume, ref.module);
+  if (own) return own.records.find((record) => record.id === ref.entryId)?.name;
   for (const module of listModules) {
     const entry = (resume[module] as { id: string; company?: string; school?: string; name?: string }[]).find((candidate) => candidate.id === ref.entryId);
     if (entry) return entry.company || entry.school || entry.name || "";

@@ -17,9 +17,9 @@ export interface FieldDef {
   optional?: boolean;
 }
 
-/** A section whose records each hold the same fields. */
+/** A section whose records each hold the same fields. A module of the user's own keeps one shape of record between them, so its def is made on the spot (`customListDef`). */
 export interface ModuleDef {
-  module: ListModule;
+  module: ListModule | "custom";
   icon: IconName;
   name: MessageKey;
   /** The record's name as a word: "experience", "skill". */
@@ -110,14 +110,27 @@ export const modules: readonly ModuleDef[] = [
 /** The fields of a record's module. */
 export const moduleDef = (module: ListModule): ModuleDef => modules.find((def) => def.module === module) ?? modules[0];
 
+/** A list module of the user's own: its records keep a project's fields, without a link of its own. */
+export const customListDef = (): ModuleDef => ({
+  module: "custom",
+  icon: "list",
+  name: "module.entry.custom",
+  entryName: "module.entry.custom",
+  fields: [
+    { key: "name", label: "field.customName", kind: "text" },
+    { key: "role", label: "field.customRole", kind: "text", optional: true },
+    { key: "description", label: "field.customDescription", kind: "rich" },
+  ],
+});
+
 /** A record reads top to bottom and ends with its points: its lines first, then its points. */
 export const fieldsOf = (def: ModuleDef) => ({
   lines: def.fields.filter((field) => field.kind !== "rich"),
   points: def.fields.filter((field) => field.kind === "rich"),
 });
 
-/** Which sections have a start and an end. */
-export const hasPeriod = (module: ListModule): boolean => module === "work" || module === "education" || module === "projects";
+/** Which sections have a start and an end: a record of a module of the user's own, like a project's, has one. */
+export const hasPeriod = (module: string): boolean => module === "work" || module === "education" || module === "projects" || module === "custom";
 
 /** What a record is called before it has a name of its own: "New experience". */
 export const recordPlaceholder = (def: ModuleDef): MessageKey => def.entryName;

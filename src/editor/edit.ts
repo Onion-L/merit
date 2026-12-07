@@ -2,8 +2,9 @@
 // the library's one way (which saves it, and keeps what it was for undo);
 // what names an edit — the field being typed in — decides which edits undo
 // together.
-import { emptyEntry, sectionOrderOf } from "../domain/resume";
-import type { Basics, Entry, ListModule, OrderedModule, Resume, ResumeStyle, TemplateId } from "../domain/resume";
+import { customModuleOf, emptyCustomRecord, emptyEntry, listModules, sectionOrderOf, uid } from "../domain/resume";
+import type { Basics, CustomKind, CustomModule, CustomRecord, Entry, ListModule, OrderedModule, Resume, ResumeStyle, SectionKey, TemplateId } from "../domain/resume";
+import { emptyRich } from "../domain/rich";
 import type { RichText } from "../domain/rich";
 import { redo, undo, updateResume } from "../store/library";
 
@@ -31,6 +32,19 @@ function blank(module: ListModule): { id: string } {
   }
 }
 
+/** The records a section key names: a list module's, or the records of a module of the user's own; `null` where it names neither. */
+function recordsOf(resume: Resume, module: string): Entry<unknown>[] | null {
+  if ((listModules as readonly string[]).includes(module)) return (resume[module as ListModule] as unknown) as Entry<unknown>[];
+  const own = customModuleOf(resume, module);
+  return own && own.kind === "list" ? own.records : null;
+}
+
+/** The resume with a section's records set: whatever the key named is where they go back. */
+function withRecords(resume: Resume, module: string, records: Entry<unknown>[]): Resume {
+  if ((listModules as readonly string[]).includes(module)) return { ...resume, [module as ListModule]: records } as Resume;
+  return { ...resume, custom: resume.custom.map((own) => (own.id === module && own.kind === "list" ? { ...own, records: records as Entry<CustomRecord>[] } : own)) };
+}
+
 const edit = (resumeId: string) => {
   const change = (change: (resume: Resume) => Resume, key: string | undefined) => updateResume(resumeId, change, { coalesceKey: key });
   return {
@@ -52,54 +66,72 @@ const edit = (resumeId: string) => {
     undo: (): boolean => undo(resumeId),
     /** A step forward again. */
     redo: (): boolean => redo(resumeId),
-    /** One field of one record. */
-    field: <M extends ListModule>(module: M, id: string, field: Field, value: string | boolean) =>
-      change((resume) => ({ ...resume, [module]: ((resume[module] as unknown) as Entry<unknown>[]).map((entry) => (entry.id === id ? { ...entry, [field]: value } : entry)) }) as Resume, `${module}.${id}.${field}`),
+    /** One field of one record: a list module's, or a record of a module of the user's own. */
+    field: (module: string, id: string, field: Field, value: string | boolean) =>
+      change((resume) => {
+        const records = recordsOf(resume, module);
+        if (!records) return resume;
+        return withRecords(resume, module, records.map((entry) => (entry.id === id ? { ...entry, [field]: value } : entry)));
+      }, `${module}.${id}.${field}`),
     /** A new, empty record at the end of a section. */
-    add: (module: ListModule): string => {
-      const entry = blank(module);
-      change((resume) => ({ ...resume, [module]: [...((resume[module] as unknown) as Entry<unknown>[]), entry] }) as Resume, undefined);
+    add: (module: string): string => {
+      const entry = (listModules as readonly string[]).includes(module) ? blank(module as ListModule) : emptyCustomRecord();
+      change((resume) => {
+        const records = recordsOf(resume, module);
+        if (!records) return resume;
+        return withRecords(resume, module, [...records, entry]);
+      }, undefined);
       return entry.id;
     },
     /** A new, empty record inserted before the one at `before`. */
-    insert: (module: ListModule, before?: string): string => {
-      const entry = blank(module);
+    insert: (module: string, before?: string): string => {
+      const entry = (listModules as readonly string[]).includes(module) ? blank(module as ListModule) : emptyCustomRecord();
       change((resume) => {
-        const list = (resume[module] as unknown) as Entry<unknown>[];
-        const at = before ? list.findIndex((candidate) => candidate.id === before) : -1;
-        return { ...resume, [module]: at === -1 ? [...list, entry] : [...list.slice(0, at), entry, ...list.slice(at)] } as Resume;
+        const records = recordsOf(resume, module);
+        if (!records) return resume;
+        const at = before ? records.findIndex((candidate) => candidate.id === before) : -1;
+        return withRecords(resume, module, at === -1 ? [...records, entry] : [...records.slice(0, at), entry, ...records.slice(at)]);
       }, undefined);
       return entry.id;
     },
     /** A record taken out of its section. */
-    remove: (module: ListModule, id: string) =>
-      change((resume) => ({ ...resume, [module]: ((resume[module] as unknown) as Entry<unknown>[]).filter((entry) => entry.id !== id) }) as Resume, undefined),
-    /** A record moved one place up (`-1`) or down (`1`) in its section. */
-    move: (module: ListModule, id: string, direction: -1 | 1) =>
+    remove: (module: string, id: string) =>
       change((resume) => {
-        const list = (resume[module] as unknown) as Entry<unknown>[];
-        const at = list.findIndex((entry) => entry.id === id);
+        const records = recordsOf(resume, module);
+        if (!records) return resume;
+        return withRecords(resume, module, records.filter((entry) => entry.id !== id));
+      }, undefined),
+    /** A record moved one place up (`-1`) or down (`1`) in its section. */
+    move: (module: string, id: string, direction: -1 | 1) =>
+      change((resume) => {
+        const records = recordsOf(resume, module);
+        if (!records) return resume;
+        const at = records.findIndex((entry) => entry.id === id);
         const to = at + direction;
-        if (at === -1 || to < 0 || to >= list.length) return resume;
-        const next = [...list];
+        if (at === -1 || to < 0 || to >= records.length) return resume;
+        const next = [...records];
         [next[at], next[to]] = [next[to], next[at]];
-        return { ...resume, [module]: next } as Resume;
+        return withRecords(resume, module, next);
       }, undefined),
     /**
      * What is said of a record beyond its lines — a description, a note — as its field holds it now, a point at a time. `apart` says the
      * words are the same and only what is made of them changed, or whether they are a point: a switch of its own in the history (D21).
      */
-    points: (module: ListModule, id: string, field: Field, text: RichText, apart = false) =>
-      change((resume) => ({ ...resume, [module]: ((resume[module] as unknown) as Entry<Record<string, unknown>>[]).map((entry) => (entry.id === id ? { ...entry, [field]: text } : entry)) }) as Resume, apart ? undefined : `${module}.${id}.${field}`),
-    /** A section moved before the one at `before`, or to the end when given none: the order the resume shows its sections from then on. */
-    moveSection: (module: OrderedModule, before?: OrderedModule) =>
+    points: (module: string, id: string, field: Field, text: RichText, apart = false) =>
+      change((resume) => {
+        const records = recordsOf(resume, module);
+        if (!records) return resume;
+        return withRecords(resume, module, records.map((entry) => (entry.id === id ? { ...entry, [field]: text } : entry)));
+      }, apart ? undefined : `${module}.${id}.${field}`),
+    /** A section moved before the one at `before`, or to the end when given none: the order the resume shows its sections from then on. A module of the user's own moves with the built-ins. */
+    moveSection: (module: SectionKey, before?: SectionKey) =>
       change((resume) => {
         const rest = sectionOrderOf(resume).filter((other) => other !== module);
         const at = before ? rest.indexOf(before) : -1;
         return { ...resume, sectionOrder: at === -1 ? [...rest, module] : [...rest.slice(0, at), module, ...rest.slice(at)] };
       }, undefined),
     /** A section kept off the page and out of every export, or shown again. What it holds stays. */
-    hideSection: (module: OrderedModule, hidden: boolean) =>
+    hideSection: (module: SectionKey, hidden: boolean) =>
       change((resume) => ({ ...resume, hidden: hidden ? [...resume.hidden.filter((other) => other !== module), module] : resume.hidden.filter((other) => other !== module) }), undefined),
     /** What the user calls a section in place of its own name, as the page prints it from then on. `null`, or nothing but space, gives the section its own name back. */
     sectionTitle: (module: OrderedModule, title: string | null) =>
@@ -109,6 +141,40 @@ const edit = (resumeId: string) => {
         else sectionTitles[module] = title;
         return { ...resume, sectionTitles };
       }, `sectionTitle.${module}`),
+    /** A module of the user's own, made at the end of the sections: its id, for the panel to open it by. */
+    addCustom: (kind: CustomKind, title: string): string => {
+      const module: CustomModule = { id: uid(), kind, title: title.trim(), content: emptyRich(), records: [] };
+      change((resume) => ({ ...resume, custom: [...resume.custom, module], sectionOrder: [...resume.sectionOrder, module.id] }), undefined);
+      return module.id;
+    },
+    /** A module of the user's own taken out of the resume, wherever its id stood: what the toast's way back restores from. */
+    removeCustom: (id: string) =>
+      change((resume) => ({
+        ...resume,
+        custom: resume.custom.filter((module) => module.id !== id),
+        sectionOrder: resume.sectionOrder.filter((other) => other !== id),
+        hidden: resume.hidden.filter((other) => other !== id),
+      }), undefined),
+    /**
+     * A module of the user's own put back where it was taken from: one edit, so the toast's way back is one step
+     * and takes back nothing written while it stood. Each place is asked for where it can still be had, at an end
+     * where it cannot.
+     */
+    restoreCustom: (removed: CustomModule, placeInCustom: number, placeInOrder: number, wasHidden: boolean) =>
+      change((resume) => {
+        const custom = [...resume.custom];
+        custom.splice(Math.min(Math.max(placeInCustom, 0), custom.length), 0, removed);
+        const sectionOrder = resume.sectionOrder.filter((other) => other !== removed.id);
+        sectionOrder.splice(Math.min(Math.max(placeInOrder, 0), sectionOrder.length), 0, removed.id);
+        const hidden = resume.hidden.filter((other) => other !== removed.id);
+        return { ...resume, custom, sectionOrder, hidden: wasHidden ? [...hidden, removed.id] : hidden };
+      }, undefined),
+    /** What the user calls a module of their own, as the page prints it from then on. Nothing but space keeps the name it has. */
+    customTitle: (id: string, title: string) =>
+      change((resume) => ({ ...resume, custom: resume.custom.map((module) => (module.id === id ? { ...module, title } : module)) }), `custom.${id}.title`),
+    /** What a module of the user's own says, as its field holds it now. `apart` says the words are the same and only what is made of them changed (D21). */
+    customContent: (id: string, text: RichText, apart = false) =>
+      change((resume) => ({ ...resume, custom: resume.custom.map((module) => (module.id === id ? { ...module, content: text } : module)) }), apart ? undefined : `custom.${id}.content`),
     /** The template the resume is set in. Its style stays the user's. */
     template: (template: TemplateId) => change((resume) => ({ ...resume, template }), undefined),
     /** Part of the resume's style. */

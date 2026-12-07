@@ -95,6 +95,22 @@ export const zh = {
   "editor.outdent": "减少缩进",
   "editor.outdentOfSelection": "把选中的列表项向左缩进一级",
 
+  "editor.addModule": "添加模块",
+  "editor.addModuleBody": "选一个类型，给它起个名字。",
+  "editor.addModuleKind": "类型",
+  "editor.moduleKind.text": "文本型",
+  "editor.moduleKind.list": "列表型",
+  "editor.moduleKind.textHint": "一段正文，如自我评价、研究方向",
+  "editor.moduleKind.listHint": "多条记录，像工作经历一样",
+  "editor.moduleNameLabel": "名称",
+  "editor.moduleNamePlaceholder": "模块名称",
+  "editor.preset.campus": "校园经历",
+  "editor.preset.internship": "实习经历",
+  "editor.preset.awards": "获奖荣誉",
+  "editor.preset.selfReview": "自我评价",
+  "editor.removeModule": "删除%{module}",
+  "editor.moduleDeleted": "已删除「%{name}」",
+
   "module.basics": "基本信息",
   "module.summary": "个人简介",
   "module.work": "工作经历",
@@ -109,6 +125,7 @@ export const zh = {
   "module.entry.skills": "技能",
   "module.entry.certificates": "证书",
   "module.entry.languages": "语言",
+  "module.entry.custom": "记录",
 
   "field.name": "姓名",
   "field.title": "求职头衔",
@@ -150,6 +167,11 @@ export const zh = {
   "field.invalidUrl": "链接需要以 http:// 或 https:// 开头",
   "field.invalidDate": "格式：2024-06",
   "field.optional": "可选",
+
+  "field.customName": "名称或机构",
+  "field.customRole": "角色或补充说明",
+  "field.customDescription": "描述要点",
+  "field.customTextPlaceholder": "写下想说的内容",
 
   "proficiency.basic": "基础",
   "proficiency.conversational": "日常交流",

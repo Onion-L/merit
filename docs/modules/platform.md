@@ -30,6 +30,7 @@ See tests for behavioral verification:
 
 - **Every format is made in one place**, `makeExport(resume, format)`: PDF, PNG, Markdown and JSON.
 - **What goes out is what was on screen.** The PDF and the PNG come from `layoutResume` with the shared `measurer`, the same pages the preview shows (D3). The Markdown and the JSON are made from the résumé alone.
+- **The modules of the user's own go out like the built-ins** ([D27](../DECISION.md#d27--a-module-of-the-user-s-own-is-a-section-of-the-resume-in-one-of-the-two-shapes-its-sections-already-take)): the Markdown writes them in the résumé's order, under the name its user gave, and leaves the hidden and the empty out (see [Markdown round-trip](../../src/platform/markdown.test.ts)); the JSON backup carries the whole résumé (`toBackup`). The way back in for a heading that names no built-in is REQ-27 and is not built yet.
 - **Desktop delivery goes to the app's `Exports` folder, then the share sheet.** Web delivery calls `files.download` across the sandbox.
 - **Several files go to a browser as one ZIP** because a browser may prompt before allowing multiple downloads.
 
