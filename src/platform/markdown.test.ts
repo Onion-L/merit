@@ -3,7 +3,7 @@ import { createSampleResume } from "../domain/sample";
 import type { OrderedModule, Resume } from "../domain/resume";
 import { bulletRich, emptyRich, legacyRich, plainRich } from "../domain/rich";
 import type { RichText } from "../domain/rich";
-import { coerceResume } from "../domain/backup";
+import { coerceResume, parseBackup, toBackup } from "../domain/backup";
 import { DataError } from "../domain/backup";
 import { parseMarkdown, periodIn, sectionOfHeading, toMarkdown, assertReadable } from "./markdown";
 import { installTranslations } from "../i18n";
@@ -511,4 +511,12 @@ test("a break as another tool writes it, a backslash at a line's end, is read in
     { runs: [{ text: "C:\\" }], bullet: true, level: 0 },
     { runs: [{ text: "Ends in one\\" }], bullet: true, level: 0 },
   ]);
+});
+
+test("a damaged file's point asked to lie below the first level is read as one of the list's own, and its Markdown is written", () => {
+  const file = JSON.parse(toBackup(createSampleResume()));
+  file.resume.education[0].notes = [{ runs: [{ text: "Honours" }], bullet: true, level: 0 }, { runs: [{ text: "Class of 2021" }], bullet: true, level: -1 }];
+  const resume = parseBackup(JSON.stringify(file));
+  expect(resume.education[0].notes).toEqual(bulletRich(["Honours", "Class of 2021"]));
+  expect(toMarkdown(resume, "en")).toContain("- Honours\n- Class of 2021");
 });

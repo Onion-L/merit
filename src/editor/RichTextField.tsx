@@ -6,10 +6,10 @@
 // taken, and the editor's document follows them, its selection going with the
 // words.
 import { Bold, Italic, RichEditor, StarterKit, Underline, chain, clearNodes, createRichEditor, extendMarkRange, liftListItem, setLink, setTextSelection, sinkListItem, toggleList, toggleMark, unsetAllMarks, unsetLink } from "nsh/base";
-import type { RichCommand, RichEditorSession, RichSelectionJSON } from "nsh/base";
+import type { RichCommand, RichEditorSession, RichNodeJSON, RichSelectionJSON } from "nsh/base";
 import { Text, View, effect, keymap, platform, signal } from "nsh";
 import type { Accessor } from "nsh";
-import { docOf, posOfOffset, richOfDoc, runsBetween, safeLink, sameRich, selectionAfter, textOf, tidyRich } from "../domain/rich";
+import { DEPTH, deeperThanKept, docOf, levelOfPos, posOfOffset, richOfDoc, runsBetween, safeLink, sameRich, selectionAfter, textOf, tidyRich } from "../domain/rich";
 import type { RichText } from "../domain/rich";
 import { tx } from "../i18n";
 import { Button, Dialog, IconButton, TextField } from "../ui";
@@ -109,7 +109,8 @@ const activeOf = (session: RichEditorSession, points = false): Active => {
     link: inLink ? met : null,
     met,
     list: points && session.isActive("bulletList"),
-    indent: points && session.can(sinkListItem("listItem")),
+    // A point goes a level deeper only where the résumé keeps a deeper one: the editor would make a third, which saves and the page keep as the second.
+    indent: points && session.can(sinkListItem("listItem")) && levelOfPos(session.doc, range ? range[0] : (session.selection.head ?? 1)) < DEPTH - 1,
     outdent: points && session.can(liftListItem("listItem")),
     clear: session.can(chain([unsetAllMarks(), clearNodes()])),
   };
@@ -232,23 +233,8 @@ export function RichTextField(props: {
   const active = signal<Active>(activeOf(session, props.points));
   let unbound: (() => void) | null = null;
 
-  /** The text as the user made it. */
-  const changed = () => {
-    active.set(activeOf(session, props.points));
-    const next = richOfDoc(session.doc);
-    if (sameRich(next, held)) return;
-    // The words the same and only what is made of them changed: a switch of format, which undoes apart from the typing.
-    const apart = textOf(next) === textOf(held);
-    // What the editor holds is said first: the change reaches the résumé at once, and what the résumé then holds is compared with this
-    // before the next line runs.
-    held = next;
-    props.onChange(next, apart);
-  };
-  /** What the résumé holds changed under the editor, by an undo, a redo or another résumé coming in: its document follows, and the selection goes with the words. */
-  effect(() => {
-    const next = tidyRich(props.value());
-    if (sameRich(next, held)) return;
-    const before = session.doc;
+  /** The document follows the résumé, which holds `next`: it is made from it again, and the selection goes with the words. */
+  const follow = (before: RichNodeJSON, next: RichText) => {
     const was = richOfDoc(before);
     const selection = session.selection;
     // A selection of all the text stands from its first word to its last, in places that are the text's own.
@@ -259,6 +245,32 @@ export function RichTextField(props: {
     session.setContent(docOf(next, props.points));
     session.run(setTextSelection(after.from, after.to));
     active.set(activeOf(session, props.points));
+  };
+
+  /** The text as the user made it. */
+  const changed = () => {
+    active.set(activeOf(session, props.points));
+    const before = session.doc;
+    const next = richOfDoc(before);
+    // A paste brings in a list a level deeper than the résumé keeps, which reads its points as the second level: the document follows the résumé.
+    const deeper = props.points === true && deeperThanKept(before);
+    if (sameRich(next, held)) {
+      if (deeper) follow(before, next);
+      return;
+    }
+    // The words the same and only what is made of them changed: a switch of format, which undoes apart from the typing.
+    const apart = textOf(next) === textOf(held);
+    // What the editor holds is said first: the change reaches the résumé at once, and what the résumé then holds is compared with this
+    // before the next line runs.
+    held = next;
+    props.onChange(next, apart);
+    if (deeper) follow(before, next);
+  };
+  /** What the résumé holds changed under the editor, by an undo, a redo or another résumé coming in: its document follows, and the selection goes with the words. */
+  effect(() => {
+    const next = tidyRich(props.value());
+    if (sameRich(next, held)) return;
+    follow(session.doc, next);
   });
   effect(() => () => session.dispose());
   // The field is mounted after the row that holds it opens: the focus is brought a turn later.
@@ -267,13 +279,14 @@ export function RichTextField(props: {
   });
 
   /**
-   * The keys that are the field's while it has the focus: undo and redo, which step through the résumé's history. They come before the
-   * editor's own keys (`overFocused`): an editor that has the focus takes every key with a modifier, and would keep these for a
-   * history it has not.
+   * The keys that are the field's while it has the focus: undo and redo, which step through the résumé's history, and, in a text of points, the
+   * list's Tab and Shift-Tab, which go only where the résumé keeps a level. They come before the editor's own keys (`overFocused`): an editor that
+   * has the focus takes every key with a modifier, and would keep these for a history it has not, and its Tab would sink a point a third level deep.
    */
   const bind = () => {
     unbound?.();
-    unbound = keymap.bind({ "mod+z": () => void props.history.undo(), "shift+mod+z": () => void props.history.redo() }, { when: "always", overFocused: true });
+    const list: Record<string, () => void> = props.points ? { tab: sink, "shift+tab": lift } : {};
+    unbound = keymap.bind({ "mod+z": () => void props.history.undo(), "shift+mod+z": () => void props.history.redo(), ...list }, { when: "always", overFocused: true });
   };
   effect(() => () => unbound?.());
 
@@ -281,6 +294,13 @@ export function RichTextField(props: {
   const run = (command: RichCommand) => {
     session.run(command);
     session.focus();
+  };
+  /** A point goes a level in, with Tab or with its tool, and comes back out, with Shift-Tab or with the other: one way for the key and the tool, and no deeper than the résumé keeps. */
+  const sink = () => {
+    if (active().indent) run(sinkListItem("listItem"));
+  };
+  const lift = () => {
+    if (active().outdent) run(liftListItem("listItem"));
   };
   /**
    * Asks for the address of a link, then puts the link on the selection. Where the selection is in a link all of it — the caret in
@@ -348,7 +368,7 @@ export function RichTextField(props: {
             label={tx("editor.indent")}
             hint={tx("editor.indentOfSelection")}
             disabled={!active().indent}
-            onPress={() => run(sinkListItem("listItem"))}
+            onPress={() => sink()}
             tooltip={tx("editor.indent")}
             testID={`${props.testID}-indent`}
           />
@@ -359,7 +379,7 @@ export function RichTextField(props: {
             label={tx("editor.outdent")}
             hint={tx("editor.outdentOfSelection")}
             disabled={!active().outdent}
-            onPress={() => run(liftListItem("listItem"))}
+            onPress={() => lift()}
             tooltip={tx("editor.outdent")}
             testID={`${props.testID}-outdent`}
           />

@@ -8,7 +8,7 @@ The screens and what holds them: the shell (header, tabs, overlays), the library
 - **State that must survive layout changes lives outside panel components.** Window threshold changes (`src/ui/window.ts`) unmount and remount editor panels into compact sheets, so per-tab UI state (zoom, highlighted block, collapsed sections, panel width, active sheet/page) lives in `src/editor/state.ts` (`editorState`). Ephemeral view filters (library search, sort, view mode) stay local to `Library.tsx` and reset on restart.
 - **Screens never mutate résumés directly.** Library/tab actions route through `src/shell/actions.ts` → store; editor changes route through `edit(resumeId)` (`src/editor/edit.ts`) → `updateResume` ([resume.md](resume.md)).
 - **Thumbnails and previews share the single layout engine.** Both the library cards, template chooser and editor preview render `laidOut` / `Sheet` from `src/layout/` ([D3](../DECISION.md#d3--one-layout-for-the-preview-and-paginated-exports)).
-- **Key bindings live with their scope.** `Shell.tsx` binds app-wide shortcuts (`appKeys`, [D15](../DECISION.md#d15--the-keys-a-menu-shows-are-bound-the-shell-s-for-the-app-the-editor-s-for-a-r-sum)), `Editor.tsx` binds résumé shortcuts, and `RichTextField.tsx` binds store undo/redo while the field is focused ([D21](../DECISION.md#d21--a-rich-text-is-the-r-sum-s-own-shape-and-its-field-is-nsh-base-s-richeditor-under-the-r-sum-s-one-history)).
+- **Key bindings live with their scope.** `Shell.tsx` binds app-wide shortcuts (`appKeys`, [D15](../DECISION.md#d15--the-keys-a-menu-shows-are-bound-the-shell-s-for-the-app-the-editor-s-for-a-r-sum)), `Editor.tsx` binds résumé shortcuts, and `RichTextField.tsx` binds store undo/redo while the field is focused — and, in a text of points, the list's Tab and Shift-Tab — before the editor's own keys ([D21](../DECISION.md#d21--a-rich-text-is-the-r-sum-s-own-shape-and-its-field-is-nsh-base-s-richeditor-under-the-r-sum-s-one-history)).
 
 See tests for behavioral verification:
 - [app tests](../../src/app.test.tsx)
@@ -27,6 +27,7 @@ See tests for behavioral verification:
 - **Schema-driven form**: `src/editor/schema.ts` (`ModuleDef`, `FieldDef`) defines fields and sections for the panel rather than wiring fields by hand.
 - **History grouping**: `edit.ts` passes `coalesceKey` for typing so keystrokes undo together, and omits it (`apart`) for formatting/list/structural actions so they step independently under the résumé's single undo stack ([D21](../DECISION.md#d21--a-rich-text-is-the-r-sum-s-own-shape-and-its-field-is-nsh-base-s-richeditor-under-the-r-sum-s-one-history)).
 - **Rich toolbar and links**: toolbar actions preserve/restore field focus and act on the saved selection; link URLs are normalized and constrained by `safeLink` (`https`, `http`, `mailto`).
+- **The editor holds what the résumé keeps.** The editor's schema lets a list go as deep as it likes, where a rich text keeps `DEPTH` levels (`src/domain/rich.ts`): the list's keys and its tools are one way in the field, and a document that holds more — as a paste brings in — is made again from the résumé, its selection going with the words.
 - **Section drag**: `src/editor/reorder.ts` isolates target-index and auto-scroll calculations from pointer/pan events in `FieldsPanel.tsx`.
 
 ## Breaks when

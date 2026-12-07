@@ -109,8 +109,10 @@ export function tidyRich(rich: RichText): RichText {
       continue;
     }
     const bullet = block.bullet === true;
-    // A bullet deeper than the one before it is one deeper at most: a list is made in the item of a list.
-    const level = bullet ? (block.level && tidy.at(-1)?.bullet ? Math.min(block.level, DEPTH - 1, (tidy.at(-1)?.level ?? 0) + 1) : 0) : 0;
+    // A bullet deeper than the one before it is one deeper at most: a list is made in the item of a list. A level that is not a whole number from 0 up is
+    // none: a damaged file's `-1` makes a point of the list's own, which a Markdown export can write.
+    const asked = typeof block.level === "number" && Number.isFinite(block.level) ? Math.min(DEPTH - 1, Math.trunc(block.level)) : 0;
+    const level = bullet && asked > 0 && tidy.at(-1)?.bullet ? Math.min(asked, (tidy.at(-1)?.level ?? 0) + 1) : 0;
     tidy.push({ runs, ...(bullet ? { bullet: true, level } : {}) });
   }
   return tidy.length > 0 ? tidy : emptyRich();
@@ -323,6 +325,20 @@ export function offsetOfPos(doc: RichNodeJSON, pos: number): { block: number; of
   return offsetIn(linesOf(doc).placed, pos);
 }
 
+/** How deep in a list the block a place in a document is: a paragraph's is 0, an item of a list's own 0, and an item of a list in an item 1. */
+export function levelOfPos(doc: RichNodeJSON, pos: number): number {
+  const { placed } = linesOf(doc);
+  return placed[offsetIn(placed, pos).block]?.level ?? 0;
+}
+
+/** How many lists one in another a document holds at its deepest. */
+const listsIn = (node: RichNodeJSON): number => (node.type === "bulletList" ? 1 : 0) + Math.max(0, ...(node.content ?? []).map(listsIn));
+
+/** Whether a document holds a list a level deeper than a rich text keeps, as a paste brings in: the field brings its document back to what the résumé holds. */
+export function deeperThanKept(doc: RichNodeJSON): boolean {
+  return listsIn(doc) > DEPTH;
+}
+
 /** A place in the words of a rich text as a place in the document made of it. */
 export function posOfOffset(rich: RichText, flat: number): number {
   const found = placedOfDoc(docOf(rich));
@@ -450,7 +466,7 @@ const blockOf = (value: unknown): RichBlock | null => {
   return {
     // Only what is set as a boolean is made of the words.
     runs: runs.map((run) => lean({ text: run.text, ...(run.bold === true ? { bold: true } : {}), ...(run.italic === true ? { italic: true } : {}), ...(run.underline === true ? { underline: true } : {}), ...(run.link !== undefined ? { link: run.link } : {}) })),
-    ...(block.bullet === true ? { bullet: true, level: typeof level === "number" && Number.isFinite(level) ? Math.trunc(level) : 0 } : {}),
+    ...(block.bullet === true ? { bullet: true, level: typeof level === "number" ? level : 0 } : {}),
   };
 };
 

@@ -2,7 +2,7 @@
 // from the other, and a place in one found in the other.
 import { expect, test } from "nsh/test";
 import type { RichNodeJSON } from "nsh/base";
-import { bulletRich, docOf, emptyRich, legacyRich, offsetOfPos, placeAfter, plainRich, posOfOffset, richEmpty, richOfDoc, richOfJson, runsBetween, safeLink, sameRich, selectionAfter, textOf, tidyRich } from "./rich";
+import { bulletRich, deeperThanKept, docOf, emptyRich, legacyRich, levelOfPos, offsetOfPos, placeAfter, plainRich, posOfOffset, richEmpty, richOfDoc, richOfJson, runsBetween, safeLink, sameRich, selectionAfter, textOf, tidyRich } from "./rich";
 import type { RichText } from "./rich";
 
 test("a rich text is kept tidy: runs made the same way are one, nothing empty stays, and a bullet goes only one deep", () => {
@@ -19,6 +19,8 @@ test("a rich text is kept tidy: runs made the same way are one, nothing empty st
   // A deep bullet with nothing to be deep in is a bullet, and none goes deeper than a list in an item.
   const deep: RichText = [{ runs: [{ text: "a" }], bullet: true, level: 1 }, { runs: [{ text: "b" }], bullet: true, level: 1 }, { runs: [{ text: "c" }], bullet: true, level: 5 }, { runs: [{ text: "d" }], bullet: true, level: 1 }];
   expect(tidyRich(deep).map((block) => block.level)).toEqual([0, 1, 1, 1]);
+  // A level below the first is no level, as a damaged file gives one: the point is one of the list's own, which a Markdown export can write.
+  expect(tidyRich([{ runs: [{ text: "a" }], bullet: true }, { runs: [{ text: "b" }], bullet: true, level: -1 }, { runs: [{ text: "c" }], bullet: true, level: 2.7 }]).map((block) => block.level)).toEqual([0, 0, 1]);
 });
 
 test("a plain text and a list of lines are rich texts, and the words of a rich text are its text", () => {
@@ -79,6 +81,14 @@ test("a document the app would not have made is read for what it holds: each par
   };
   // The empty item the deep one is in is kept: it is what makes the deep one deep.
   expect(richOfDoc(doc)).toEqual([{ runs: [{ text: "Title", bold: true }] }, { runs: [{ text: "Quoted", italic: true }] }, { runs: [], bullet: true, level: 0 }, { runs: [{ text: "Deep" }], bullet: true, level: 1 }]);
+  // A list in an item of a list in an item is a level deeper than a rich text keeps; a list in an item is not.
+  const item = (...content: RichNodeJSON[]): RichNodeJSON => ({ type: "listItem", content });
+  const list = (...content: RichNodeJSON[]): RichNodeJSON => ({ type: "bulletList", content });
+  const tooDeep: RichNodeJSON = { type: "doc", content: [list(item(para({ type: "text", text: "a" }), list(item(para({ type: "text", text: "b" }), list(item(para({ type: "text", text: "c" })))))))] };
+  expect(deeperThanKept(tooDeep)).toBe(true);
+  expect(deeperThanKept(doc)).toBe(false);
+  expect(deeperThanKept(docOf(bulletRich(["a", "b"])))).toBe(false);
+  expect(deeperThanKept(docOf(plainRich("a")))).toBe(false);
 });
 
 test("a place in a document is a place in its words, and back: a block a line, a hard break a character", () => {
@@ -87,6 +97,8 @@ test("a place in a document is a place in its words, and back: a block a line, a
   // "One" at 1, "ab" at 6, "c" at 12, "d\n e" at 17, "f" at 27 and "Last" at 32.
   expect([1, 6, 12, 17, 27, 32].map((pos) => offsetOfPos(doc, pos).offset)).toEqual([0, 0, 0, 0, 0, 0]);
   expect([4, 8, 13, 21, 28, 36].map((pos) => offsetOfPos(doc, pos).offset)).toEqual([3, 2, 1, 4, 1, 4]);
+  // How deep in a list the block a place is in: one for the item of a list in an item, and none for every other block.
+  expect([1, 6, 12, 17, 27, 32].map((pos) => levelOfPos(doc, pos))).toEqual([0, 0, 0, 1, 0, 0]);
   // After "a" in the second paragraph, and at the end of the deep item's.
   expect(offsetOfPos(doc, 7)).toEqual({ block: 1, offset: 1, flat: 5 });
   expect(offsetOfPos(doc, 21)).toEqual({ block: 3, offset: 4, flat: 13 });
@@ -224,4 +236,3 @@ test("a text of points with nothing in it is one empty item of a list, so that w
     { runs: [], bullet: true, level: 0 },
   ]);
 });
-

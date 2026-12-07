@@ -1623,3 +1623,39 @@ test("a record's points are written as a list: Return makes a point, a point goe
   await app.keyboard.press("mod+z");
   await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(plain));
 });
+
+test("a point goes no deeper than the résumé keeps: in a point of the second level Tab and its tool make no third, and a list three levels deep, pasted in, is two in the editor as on the page", async () => {
+  const app = await start();
+  await openSample(app);
+  await app.press("id:add-work");
+  const id = await settled(app, () => saved(app)[0].work.length === 3).then(() => saved(app)[0].work[2].id);
+  const field = `id:points-${id}-description`;
+  await app.waitUntil(() => app.shows(field), { timeout: 3000 });
+  await app.type(field, "First point.");
+  await app.keyboard.press("enter");
+  await app.type(field, "Second point.");
+  const typed = bulletRich(["First point.", "Second point."]);
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(typed));
+  await app.keyboard.press("tab");
+  const deep = [typed[0], { ...typed[1], level: 1 }];
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(deep));
+  // The tool gives way, and Tab makes nothing: a third level would be the second in what is saved and on the page. It is no step of the history either.
+  expect(app.accessibility(`${field}-indent`)?.disabled).toBe(true);
+  await app.keyboard.press("tab");
+  await app.wait(400);
+  expect(JSON.stringify(saved(app)[0].work[2].description)).toBe(JSON.stringify(deep));
+  await app.keyboard.press("mod+z");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(typed));
+  // The editor holds the two levels the résumé does: one Shift-Tab brings a point of the second back to the first.
+  await app.keyboard.press("shift+mod+z");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(deep));
+  await app.keyboard.press("shift+tab");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(typed));
+  // A list three levels deep, pasted in: its third level is the second, in the editor as on the page, and one Shift-Tab brings it out.
+  await app.keyboard.press("enter");
+  await app.paste(field, { html: "<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li></ul>", text: "a b c" });
+  const pasted = [...typed, { runs: [{ text: "a" }], bullet: true, level: 0 }, { runs: [{ text: "b" }], bullet: true, level: 1 }, { runs: [{ text: "c" }], bullet: true, level: 1 }];
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(pasted));
+  await app.keyboard.press("shift+tab");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify([...typed, pasted[2], pasted[3], { runs: [{ text: "c" }], bullet: true, level: 0 }]));
+});
