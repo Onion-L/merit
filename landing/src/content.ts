@@ -1,84 +1,236 @@
-// What the page says. Every sentence a visitor reads is here, apart from the app's own words inside the window.
+// What the page says in Simplified Chinese and English, apart from the app's own UI strings inside the window.
+import type { Locale } from "./i18n";
 import type { TemplateId } from "./window/types";
 
-export const content = {
-  name: "Merit",
-  tagline: "一个用来写简历的 Mac 应用。",
-  download: "下载 Mac 版",
-
-  /** Three things worth knowing before anything else, just under the first screen. */
-  pillars: [
-    { title: "所见即所得", text: "预览、PDF 和 PNG 用的是同一套排版。屏幕上是什么，导出的就是什么。" },
-    { title: "样式跟着简历走", text: "六套模板，字体、强调色、字号、行距和页边距随手可调。样式存在简历里，备份带走的是完整的它。" },
-    { title: "只在你的 Mac 上", text: "没有账号，没有后端，也不联网。简历从写下的那一刻起，只留在你自己的电脑里。" },
-  ],
-
+export interface PageContent {
+  name: string;
+  iconAlt: string;
+  tagline: string;
+  download: string;
+  languageSwitchLabel: string;
+  pillars: { title: string; text: string }[];
   templates: {
-    title: "换一套版式，内容一字不动。",
-    tag: "Templates & style",
-    lead: "六套模板各有自己的字体和强调色。挑一套，看同一份简历怎样重新排开。",
-    /** What each template is, in a line, keyed as the app names its templates (`window/templates.ts`). */
-    lines: {
-      classic: "单栏，清爽的分隔线。投递时最稳妥的选择。",
-      serif: "衬线字体，居中的抬头，安静而有分寸。",
-      twocolumn: "技能和语言排在经历旁边，一页放下更多。",
-      swiss: "加粗的标题压在强调色的分隔线上，直接而有条理。",
-      minimal: "轻一些的字，大一些的留白，没有分隔线。",
-      timeline: "一条时间轴，每一段经历一个圆点。",
-    } satisfies Record<TemplateId, string>,
-    pick: "选一套模板",
-    accent: "强调色",
-    accentNote: "App 里还可以填任意一个 #HEX。",
-  },
-
+    title: string;
+    tag: string;
+    lead: string;
+    lines: Record<TemplateId, string>;
+    pick: string;
+    accent: string;
+    accentNote: string;
+    sampleLabel: string;
+    sampleZh: string;
+    sampleEn: string;
+  };
   features: {
-    title: "从导入到导出，都在这一个窗口里。",
-    tag: "Features",
-    lead: "左边编辑，右边就是排好版的 A4。点预览里的任何一段，编辑器会跳到它那里。",
-    /** Each with one of the app's own icons (`window/icons.ts`). */
-    list: [
+    title: string;
+    tag: string;
+    lead: string;
+    list: { icon: string; title: string; text: string }[];
+  };
+  cta: {
+    ariaLabel: string;
+    titleLine1: string;
+    titleLine2: string;
+    note: string;
+  };
+  footer: {
+    privacy: string;
+    github: string;
+  };
+}
+
+export const contentByLocale: Record<Locale, PageContent> = {
+  zh: {
+    name: "Merit",
+    iconAlt: "Merit 图标",
+    tagline: "专注内容与排版的 Mac 本地简历编辑器。",
+    download: "下载 Mac 版",
+    languageSwitchLabel: "切换界面语言",
+
+    /** Three things worth knowing before anything else, just under the first screen. */
+    pillars: [
       {
-        icon: "file-up",
-        title: "导入现成的简历",
-        text: "PDF、Word、Markdown、纯文本，或者 Merit 的 JSON 备份。导入总是新建一份简历，原文件和已有的简历都不会被改动。",
+        title: "预览即成品",
+        text: "编辑区旁就是真实的 A4 分页效果。导出 PDF 或 PNG 时共用同一套排版引擎，不会在导出后走样错行。",
       },
       {
-        icon: "bold",
-        title: "要点是富文本",
-        text: "个人简介和每一条经历要点都能加粗、斜体、下划线或加上链接；列表、缩进和多步撤销都在。",
+        title: "样式随简历保存",
+        text: "内置六套专业模板，字体、字号、行距、页边距与强调色均可自由微调。样式与内容一同存盘，导出备份即可完整还原。",
       },
       {
-        icon: "grip-vertical",
-        title: "八个模块随你排",
-        text: "拖动排序，隐藏用不上的，或者把标题改成你自己的叫法。",
-      },
-      {
-        icon: "layout-grid",
-        title: "多份简历，标签页里切换",
-        text: "资料库统一收着：网格或列表，搜索、排序、复制、重命名。",
-      },
-      {
-        icon: "undo-2",
-        title: "自动保存，随时撤销",
-        text: "每一次改动都会自动保存，想改成手动也可以；每一步都能撤回。",
-      },
-      {
-        icon: "download",
-        title: "导出四种格式",
-        text: "PDF 和 PNG 就是预览里的那一页；Markdown 只带内容；JSON 备份连模板和样式一起带走。",
+        title: "纯本地，无账号",
+        text: "无需注册登录，不设云端服务器，也从不联网。你的所有履历与导出文件，自始至终只留在你的 Mac 上。",
       },
     ],
+
+    templates: {
+      title: "一套内容，六种版式。",
+      tag: "模板与样式",
+      lead: "每套模板都预设了协调的字体与强调色。点击任意模板缩略图，实时查看同一份简历在不同版式下的 A4 排版效果。",
+      /** What each template is, in a line, keyed as the app names its templates (`window/templates.ts`). */
+      lines: {
+        classic: "单栏结构搭配利落的横线分隔，传统耐看，适配绝大多数求职场景。",
+        serif: "衬线字体配合居中抬头，气质沉稳克制，读起来舒展从容。",
+        twocolumn: "侧栏归纳技能与语言，主栏聚焦经历与教育，一页能容纳更多信息。",
+        swiss: "粗体标题配醒目的强调色横线，结构一目了然，利落而有秩序。",
+        minimal: "去掉多余分隔线，以更轻盈的字重与充足留白拉开层次，让视线聚焦内容本身。",
+        timeline: "用一条纵向时间轴串联起每段履历，职业发展脉络清晰直观。",
+      },
+      pick: "选择模板",
+      accent: "强调色",
+      accentNote: "应用内还支持输入任意 #HEX 色值自定义。",
+      sampleLabel: "简历样本",
+      sampleZh: "中文简历",
+      sampleEn: "English",
+    },
+
+    features: {
+      title: "从导入到交付，步步顺手。",
+      tag: "功能一览",
+      lead: "左侧填写内容，右侧实时呈现 A4 排版。点击预览中的任意段落，左侧会自动定位到对应条目，所点即所改。",
+      /** Each with one of the app's own icons (`window/icons.ts`). */
+      list: [
+        {
+          icon: "file-up",
+          title: "导入已有简历",
+          text: "支持文本型 PDF、Word（DOCX）、Markdown、纯文本及 JSON 备份。每次导入都会创建新简历，绝不改动原文件或已有文档。",
+        },
+        {
+          icon: "bold",
+          title: "精细的富文本编辑",
+          text: "个人简介与经历要点均支持加粗、斜体、下划线及超链接，并内置无序列表与多级缩进，关键成果一目了然。",
+        },
+        {
+          icon: "grip-vertical",
+          title: "八大模块自由编排",
+          text: "涵盖基本信息、简介、工作、教育、项目、技能、证书与语言八大模块；支持拖拽排序、按需隐藏或自定义模块名称。",
+        },
+        {
+          icon: "layout-grid",
+          title: "多版本管理与标签页",
+          text: "针对不同岗位维护多份简历，在顶部标签页间快速切换。资料库支持网格与列表视图，查找、排序、复制与重命名一应俱全。",
+        },
+        {
+          icon: "undo-2",
+          title: "自动保存与独立撤销",
+          text: "每一次修改都会自动保存，也可随时在设置中切回手动模式；每份简历保有独立的撤销与重做记录，放心调整不怕改错。",
+        },
+        {
+          icon: "download",
+          title: "四种格式按需导出",
+          text: "导出 A4 分页 PDF 与高清 PNG 随时投递；导出 Markdown 方便纯文本版本管理；导出 JSON 备份则连同模板与样式完整保留。",
+        },
+      ],
+    },
+
+    cta: {
+      ariaLabel: "下载 Merit",
+      /** The ask, in two halves: one line where there is room for it, two on a phone. */
+      titleLine1: "无需注册，",
+      titleLine2: "打开就能写。",
+      note: "不联网、免登录，下载即可在本地开始编写你的第一份简历。",
+    },
+
+    footer: {
+      privacy: "Merit 坚持本地优先：无账号体系、无后端服务、不收集任何个人数据。",
+      github: "GitHub",
+    },
   },
 
-  cta: {
-    /** The ask, in two halves: one line where there is room for it, two on a phone. */
-    titleLine1: "不用注册，",
-    titleLine2: "打开就能写。",
-    note: "简历只存在你自己的 Mac 上。",
-  },
+  en: {
+    name: "Merit",
+    iconAlt: "Merit icon",
+    tagline: "A focused, local-first resume editor for Mac.",
+    download: "Download for Mac",
+    languageSwitchLabel: "Switch language",
 
-  footer: {
-    privacy: "Merit 没有账号，没有后端，也不联网：简历只存在你自己的 Mac 上。",
-    github: "GitHub",
+    pillars: [
+      {
+        title: "Print-accurate preview",
+        text: "Live A4 pagination sits right beside your editor. PDF and PNG exports share the exact same layout engine, so nothing shifts when you export.",
+      },
+      {
+        title: "Style saved with your resume",
+        text: "Six built-in templates with fine controls for font, size, line spacing, margins, and accent color. Every style choice travels inside your JSON backup.",
+      },
+      {
+        title: "Local-first, zero accounts",
+        text: "No sign-up, no cloud backend, and no network requests. Every resume and export stays strictly on your Mac from start to finish.",
+      },
+    ],
+
+    templates: {
+      title: "One resume, six distinct layouts.",
+      tag: "Templates & Style",
+      lead: "Each template comes with a paired typeface and accent color. Pick any thumbnail to see the same content reflow on A4.",
+      lines: {
+        classic: "Single column with crisp horizontal rules — clean, familiar, and dependable for any application.",
+        serif: "Serif typography and a centered header — quiet, poised, and effortless to read.",
+        twocolumn: "Skills and languages in a side column, experience in the main column — fits more onto a single page.",
+        swiss: "Bold section headings anchored by accent rules — direct, structured, and crisp.",
+        minimal: "No divider rules; lighter weights and generous whitespace let the words carry the page.",
+        timeline: "A vertical rail linking each milestone with a clear chronological flow.",
+      },
+      pick: "Choose a template",
+      accent: "Accent",
+      accentNote: "Enter any custom #HEX color inside the app.",
+      sampleLabel: "Sample resume",
+      sampleZh: "Chinese",
+      sampleEn: "English",
+    },
+
+    features: {
+      title: "Smooth from import to final export.",
+      tag: "Features",
+      lead: "Write on the left while A4 pages paginate live on the right. Click any block in the preview to jump straight to that entry.",
+      list: [
+        {
+          icon: "file-up",
+          title: "Import existing resumes",
+          text: "Supports text-based PDF, Word (DOCX), Markdown, plain text, and Merit JSON backups. Every import creates a fresh resume without touching the original file.",
+        },
+        {
+          icon: "bold",
+          title: "Rich text where it counts",
+          text: "Format your summary and bullet points with bold, italic, underline, links, bulleted lists, and multi-level indentation.",
+        },
+        {
+          icon: "grip-vertical",
+          title: "Eight sections, your order",
+          text: "Covers basics, summary, experience, education, projects, skills, certificates, and languages. Drag to reorder, hide sections, or rename headings.",
+        },
+        {
+          icon: "layout-grid",
+          title: "Multi-resume library & tabs",
+          text: "Tailor versions for different roles and switch between open tabs. Browse in grid or list view with search, sorting, duplication, and renaming.",
+        },
+        {
+          icon: "undo-2",
+          title: "Auto-save & per-resume undo",
+          text: "Every edit saves automatically, with an option to switch to manual save. Each resume keeps its own undo and redo history.",
+        },
+        {
+          icon: "download",
+          title: "Export in four formats",
+          text: "Export paginated A4 PDFs or crisp PNG pages ready to send, plain Markdown for version control, or a JSON backup with all styling intact.",
+        },
+      ],
+    },
+
+    cta: {
+      ariaLabel: "Download Merit",
+      titleLine1: "No account needed. ",
+      titleLine2: "Just open and write.",
+      note: "Offline and private — download Merit and start writing locally.",
+    },
+
+    footer: {
+      privacy: "Merit is strictly local-first: no accounts, no backend, and zero data collection.",
+      github: "GitHub",
+    },
   },
 };
+
+export function getContent(locale: Locale): PageContent {
+  return contentByLocale[locale];
+}

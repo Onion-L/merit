@@ -1,8 +1,12 @@
-// "下载 Mac 版": the one thing the site asks of a visitor.
-import { content } from "../content";
+// The download CTA button: the one thing the site asks of a visitor.
+import { getContent } from "../content";
+import { useLocale } from "../i18n";
 import { site } from "../site.config";
 
 export function DownloadButton({ size = "regular", className = "" }: { size?: "regular" | "large"; className?: string }) {
+  const { locale } = useLocale();
+  const content = getContent(locale);
+
   return (
     <a
       href={site.download.mac}

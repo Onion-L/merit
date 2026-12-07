@@ -53,4 +53,24 @@ describe("the window's animation", () => {
     expect(JSON.stringify(a.resume)).toBe(JSON.stringify(b.resume));
     expect(JSON.stringify(a.sig)).toBe(JSON.stringify(b.sig));
   });
+
+  test("seeking with a template or accent override lays out the résumé in that style", () => {
+    const base = engine.seek(engine.duration);
+    const serif = engine.seek(engine.duration, { template: "serif" });
+    expect(serif.resume.template).toBe("serif");
+    expect(serif.resume.style.font).toBe("georgia");
+    expect(serif.resume.style.accent).toBe("#2F5D50");
+    expect(serif.sig.page).not.toBe(base.sig.page);
+    expect(serif.sig.insp).not.toBe(base.sig.insp);
+
+    const custom = engine.seek(engine.duration, { template: "twocolumn", accent: "#C2410C", font: "georgia", zoom: 1.25, lit: { module: "work", entryId: "w1" } });
+    expect(custom.resume.template).toBe("twocolumn");
+    expect(custom.resume.style.accent).toBe("#C2410C");
+    expect(custom.resume.style.font).toBe("georgia");
+    expect(custom.zoom).toBe(1.25);
+    expect(custom.scale).toBe(1.25);
+    expect(custom.lit).toEqual({ module: "work", entryId: "w1" });
+    expect(custom.litP).toBe(1);
+    expect(custom.sig.insp).toBe("twocolumn|#C2410C|georgia");
+  });
 });

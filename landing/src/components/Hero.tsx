@@ -1,12 +1,17 @@
 // The first screen: what this is, the one thing to do, and the app writing a résumé. Its measures are in the
 // viewport's own units, so it is one composition at every size: the window keeps its share of the width.
-import { content } from "../content";
+import { getContent } from "../content";
+import { useLocale } from "../i18n";
 import { AppWindow } from "./AppWindow";
 import { DownloadButton } from "./DownloadButton";
+import { LanguageToggle } from "./LanguageToggle";
 
 export function Hero() {
+  const { locale } = useLocale();
+  const content = getContent(locale);
+
   return (
-    <section aria-label="Merit" className="relative flex min-h-dvh w-full flex-col overflow-hidden bg-frost text-ink">
+    <section aria-label={content.name} className="relative flex min-h-dvh w-full flex-col overflow-hidden bg-frost text-ink">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
         <img
           src="/hero-bg.webp"
@@ -17,12 +22,15 @@ export function Hero() {
         />
       </div>
       <div className="relative z-2 mx-auto flex w-full max-w-[1280px] flex-1 flex-col justify-start px-10 pt-[clamp(68px,10vh,108px)] pb-[clamp(44px,6vh,68px)] max-[900px]:px-5">
+        <div className="absolute top-5 right-10 max-[900px]:top-4 max-[900px]:right-5">
+          <LanguageToggle size="sm" />
+        </div>
         <header className="flex w-full items-center justify-between gap-6 pb-[clamp(46px,6.8vh,72px)] max-[900px]:flex-col max-[900px]:items-start max-[900px]:gap-[18px]">
           <div className="flex min-w-0 items-center gap-4">
             <img
               src="/icon-108.png"
               srcSet="/icon-108.png 2x, /icon-162.png 3x"
-              alt="Merit 图标"
+              alt={content.iconAlt}
               width={54}
               height={54}
               className="size-[54px] shrink-0 drop-shadow-[0_8px_18px_rgba(18,36,66,0.2)]"

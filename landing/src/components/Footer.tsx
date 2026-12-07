@@ -1,14 +1,20 @@
 // The page's last line: where the code is, and the one thing to remember about where a résumé lives.
-import { content } from "../content";
+import { getContent } from "../content";
+import { useLocale } from "../i18n";
 import { site } from "../site.config";
 import { Icon } from "./Icon";
+import { LanguageToggle } from "./LanguageToggle";
 
 export function Footer() {
+  const { locale } = useLocale();
+  const content = getContent(locale);
+
   return (
     <footer className="mx-auto w-full max-w-[1200px] px-6 py-10 md:px-10">
       <div className="flex flex-col gap-4 border-t border-ink/10 pt-8 text-[13.5px] leading-[1.6] text-ink-muted md:flex-row md:items-center md:justify-between">
         <p className="max-w-[560px]">{content.footer.privacy}</p>
-        <div className="flex shrink-0 items-center gap-6">
+        <div className="flex shrink-0 flex-wrap items-center gap-6">
+          <LanguageToggle />
           <a
             href={site.github}
             target="_blank"

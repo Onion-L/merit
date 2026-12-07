@@ -1,11 +1,10 @@
 /* The animation: one person filling the résumé in, as a timeline of keystrokes and clicks that can be played, or sought
    to any moment. It is pure: the same moment always gives the same frame, which is what lets a frame be checked. */
 import { FIT_SCALE } from "./sizes";
-import { layoutResume } from "./layout";
-import { DEFAULT_STYLE, ORDERED } from "./layout";
+import { DEFAULT_STYLE, layoutResume, ORDERED, TEMPLATE_DEFAULTS } from "./layout";
 import { PORTRAIT, SAMPLE } from "./sample";
 import { blockKey, entry } from "./types";
-import type { BlockRef, Entry, LaidOut, ListModule, Page, Resume } from "./types";
+import type { BlockRef, Entry, LaidOut, ListModule, Page, Resume, TemplateId } from "./types";
 
 /** What the person is writing in: a one-line field, or a rich text. */
 export interface Focus {
@@ -78,9 +77,9 @@ export interface Frame {
   /** The notice that the résumé was made: how far it has come in (1), or −1 once it is gone. */
   toast: number;
   /** What moves on its own between two events: two frames with the same signature show the same thing in that part. */
-  sig: { head: string; left: string; page: string; scroll: string; scale: string; pill: string; status: string; toast: string };
+  sig: { head: string; left: string; page: string; insp: string; scroll: string; scale: string; pill: string; status: string; toast: string };
   /** Which parts differ from the frame before: set by whoever draws, once per frame. */
-  changed?: { head: boolean; status: boolean; left: boolean; page: boolean; scroll: boolean; scale: boolean; pill: boolean; toast: boolean };
+  changed?: { head: boolean; status: boolean; left: boolean; page: boolean; insp: boolean; scroll: boolean; scale: boolean; pill: boolean; toast: boolean };
 }
 
 type Step = (S: Frame) => void;
@@ -258,7 +257,7 @@ export function meritEngine() {
     scale: FIT_SCALE,
     tabTitle: "",
     toast: 0,
-    sig: { head: "", left: "", page: "", scroll: "", scale: "", pill: "", status: "", toast: "" },
+    sig: { head: "", left: "", page: "", insp: "", scroll: "", scale: "", pill: "", status: "", toast: "" },
   });
   const pointerNow = (S: Frame, t: number): Point => {
     if (!S.pointerTo) return { x: 1010, y: 600 };
@@ -663,7 +662,8 @@ export function meritEngine() {
       head: `${S.tabTitle}|${S.dirty}|${S.saving}`,
       left: [S.edits, S.open?.id ?? "", S.open?.p ?? -1, presentSig, revealSig, S.focus?.key ?? "", S.lit ? blockKey(S.lit) : "", S.caret].join(),
       // drawn again as well once the page on its way in is shown larger than its own points: its writing is set down another way then
-      page: [S.edits, S.scale > 1, S.litP.toFixed(3), S.litPrev ? blockKey(S.litPrev) : "", S.lit ? blockKey(S.lit) : "", S.open?.p ?? -1, presentSig, revealSig].join(),
+      page: [S.edits, S.resume.template, S.resume.style.font, S.resume.style.accent, S.scale > 1, S.litP.toFixed(3), S.litPrev ? blockKey(S.litPrev) : "", S.lit ? blockKey(S.lit) : "", S.open?.p ?? -1, presentSig, revealSig].join(),
+      insp: `${S.resume.template}|${S.resume.style.accent}|${S.resume.style.font}`,
       scroll: scroll.toFixed(2),
       scale: S.scale.toFixed(4),
       pill: String(S.zoom),
@@ -672,13 +672,32 @@ export function meritEngine() {
     };
   }
   /** The frame at `t`, from the start: every step up to then is run, in order, on a fresh résumé. */
-  function seek(t: number): Frame {
+  function seek(t: number, override?: { template?: TemplateId; accent?: string; font?: string; zoom?: "fit" | number; lit?: BlockRef | null }): Frame {
     const S = freshState();
     S.t = t;
     // the script's clock reads as the moment of each step, so a step stamps what it does with its own time
     for (let i = 0; i < steps.length && steps[i]!.at <= t; i++) {
       now = steps[i]!.at;
       steps[i]!.run(S);
+    }
+    if (override?.template) {
+      S.resume.template = override.template;
+      S.resume.style = { ...S.resume.style, ...TEMPLATE_DEFAULTS[override.template]! };
+    }
+    if (override?.font) {
+      S.resume.style.font = override.font;
+    }
+    if (override?.accent) {
+      S.resume.style.accent = override.accent;
+    }
+    if (override?.zoom !== undefined) {
+      S.zoom = override.zoom;
+      S.scale = override.zoom === "fit" ? FIT_SCALE : override.zoom;
+    }
+    if (override?.lit !== undefined) {
+      S.lit = override.lit;
+      S.litPrev = null;
+      S.litAt = -1e9;
     }
     derive(S);
     return S;

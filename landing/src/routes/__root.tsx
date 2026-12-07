@@ -1,7 +1,8 @@
 // The site's one document: the language, what a link preview says of it, the stylesheet and the fonts.
-import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
+import { HeadContent, Outlet, Scripts, createRootRoute, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { site } from "../site.config";
+import { normalizeLocale } from "../i18n";
+import { site, siteMeta } from "../site.config";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -9,19 +10,12 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: site.title },
-      { name: "description", content: site.description },
-      { property: "og:title", content: site.title },
-      { property: "og:description", content: site.description },
       { property: "og:type", content: "website" },
-      { property: "og:url", content: site.url },
       { property: "og:image", content: `${site.url}/og.jpg` },
       { property: "og:image:type", content: "image/jpeg" },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },
-      { property: "og:image:alt", content: site.title },
-      { property: "og:site_name", content: site.title.split(" — ")[0] ?? site.title },
-      { property: "og:locale", content: "zh_CN" },
+      { property: "og:site_name", content: "Merit" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "theme-color", content: "#dce6f2" },
     ],
@@ -51,8 +45,12 @@ function RootComponent() {
 }
 
 function RootDocument({ children }: { children: ReactNode }) {
+  const lang = useRouterState({
+    select: (state) => normalizeLocale((state.location.search as Record<string, unknown> | undefined)?.lang),
+  });
+
   return (
-    <html lang="zh-CN">
+    <html lang={siteMeta[lang].htmlLang}>
       <head>
         <HeadContent />
       </head>

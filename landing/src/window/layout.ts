@@ -24,10 +24,17 @@ export const TEMPLATE_DEFAULTS: Record<string, { font: string; accent: string }>
 export const DEFAULT_STYLE = { ...TEMPLATE_DEFAULTS.classic!, fontSize: 10.5, lineHeight: 1.4, sectionGap: 14, margin: 48 };
 export const ORDERED = ["summary", "work", "education", "projects", "skills", "certificates", "languages"];
 const PAGE_WORDS = {
-  present: "Present",
-  levels: { native: "Native", fluent: "Fluent", professional: "Professional", conversational: "Conversational", basic: "Basic" },
-  sections: { summary: "Summary", work: "Experience", education: "Education", projects: "Projects", skills: "Skills", certificates: "Certificates", languages: "Languages" },
-};
+  en: {
+    present: "Present",
+    levels: { native: "Native", fluent: "Fluent", professional: "Professional", conversational: "Conversational", basic: "Basic" },
+    sections: { summary: "Summary", work: "Experience", education: "Education", projects: "Projects", skills: "Skills", certificates: "Certificates", languages: "Languages" },
+  },
+  zh: {
+    present: "至今",
+    levels: { native: "母语", fluent: "流利", professional: "专业", conversational: "日常交流", basic: "基础" },
+    sections: { summary: "个人简介", work: "工作经历", education: "教育经历", projects: "项目经历", skills: "技能", certificates: "证书", languages: "语言能力" },
+  },
+} as const;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function luminance(red: number, green: number, blue: number): number {
@@ -61,12 +68,24 @@ function tint(accent: string, alpha: number): string {
 }
 
 const isMonth = (text: string): boolean => /^\d{4}$/.test(text) || (/^\d{4}-\d{2}$/.test(text) && Number(text.slice(5)) >= 1 && Number(text.slice(5)) <= 12);
-function formatMonth(text: string, style: string): string {
+function formatMonth(text: string, lang: "zh" | "en", style: string): string {
   if (!isMonth(text)) return text.trim();
-  if (/^\d{4}$/.test(text)) return text;
-  return style === "numeric" ? `${Number(text.slice(5))}/${text.slice(0, 4)}` : `${MONTHS[Number(text.slice(5)) - 1]} ${text.slice(0, 4)}`;
+  if (/^\d{4}$/.test(text)) return lang === "zh" ? `${text}年` : text;
+  const year = text.slice(0, 4);
+  const month = Number(text.slice(5));
+  if (lang === "zh") return style === "numeric" ? `${year}.${month}` : `${year}年${month}月`;
+  return style === "numeric" ? `${month}/${year}` : `${MONTHS[month - 1]} ${year}`;
 }
-const isProficiency = (level: string): boolean => level in PAGE_WORDS.levels;
+function resumeLanguage(resume: Resume): "zh" | "en" {
+  const sample = [
+    resume.basics.name,
+    resume.basics.title,
+    ...resume.summary.flatMap((b) => b.runs.map((r) => r.text)),
+    ...resume.work.flatMap((e) => [e.company, e.role]),
+  ].join(" ");
+  return /[\u3400-\u9fff]/.test(sample) ? "zh" : "en";
+}
+const isProficiency = (level: string): boolean => level in PAGE_WORDS.en.levels;
 const isUrl = (text: string): boolean => /^https?:\/\/\S+\.\S+/.test(text.trim()) || /^[\w-]+(\.[\w-]+)+([/?#]\S*)?$/.test(text.trim());
 const toUrl = (text: string): string => (/^https?:\/\//.test(text.trim()) ? text.trim() : `https://${text.trim()}`);
 const richWords = (rich: { runs: { text: string }[] }[]): string => rich.map((block) => block.runs.map((run) => run.text).join("")).join("\n");
@@ -383,11 +402,13 @@ class Kit {
   lineHeight: number;
   accent: string;
   family: string;
+  lang: "zh" | "en";
   constructor(public resume: Resume) {
     this.size = resume.style.fontSize;
     this.lineHeight = resume.style.fontSize * resume.style.lineHeight;
     this.accent = readableAccent(resume.style.accent);
     this.family = FONT_OPTIONS.find((font) => font.id === resume.style.font)?.family ?? FONT_OPTIONS[0]!.family;
+    this.lang = resumeLanguage(resume);
   }
   flow(width: number): Flow {
     return new Flow(width, { family: this.family, size: this.size, lineHeight: this.lineHeight, color: PAPER.ink });
@@ -396,21 +417,23 @@ class Kit {
     return { text, size: this.size * (style.scale ?? 1), weight: style.weight ?? 400, color: style.color ?? PAPER.ink, italic: style.italic, tracking: style.tracking, link: style.link, underline: style.underline };
   }
   date(month: string): string {
-    return formatMonth(month, "long");
+    return formatMonth(month, this.lang, "long");
   }
   period(start: string, end: string, current = false): string {
     const from = this.date(start);
-    const to = current ? PAGE_WORDS.present : this.date(end);
+    const to = current ? PAGE_WORDS[this.lang].present : this.date(end);
     return from && to ? `${from} – ${to}` : from || to;
   }
   level(level: string): string {
-    return isProficiency(level) ? PAGE_WORDS.levels[level as keyof typeof PAGE_WORDS.levels] : level;
+    const words = PAGE_WORDS[this.lang].levels;
+    return isProficiency(level) ? words[level as keyof typeof words] : level;
   }
   address(text: string): string | undefined {
     return isUrl(text.trim()) ? toUrl(text) : undefined;
   }
   sectionName(module: string): string {
-    return this.resume.sectionTitles[module]?.trim() || PAGE_WORDS.sections[module as keyof typeof PAGE_WORDS.sections];
+    const sections = PAGE_WORDS[this.lang].sections;
+    return this.resume.sectionTitles[module]?.trim() || sections[module as keyof typeof sections];
   }
 }
 

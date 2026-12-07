@@ -1,14 +1,16 @@
 /* Mounts the window in its host: it waits for the app's font (the window measures its text with it), draws a first
    frame, plays the animation once the host has come into view, and keeps the design space at the scale of its host.
    In a page only. Gives back what undoes it all. */
+import type { Locale } from "../i18n";
 import { meritEngine } from "./engine";
 import { appFonts } from "./fonts";
 import { layoutResume, TEMPLATE_DEFAULTS } from "./layout";
 import { createWindow } from "./render";
+import { FIT_SCALE } from "./sizes";
 import { TEMPLATE_IDS } from "./templates";
 import { SAMPLE } from "./sample";
 import type { Frame } from "./engine";
-import type { Page, TemplateId } from "./types";
+import type { BlockRef, Page, TemplateId } from "./types";
 
 /** What a development session can ask of the window: the moment it shows, a moment to show, and to play again. */
 export interface WindowDebug {
@@ -39,37 +41,38 @@ interface Hover {
 /** What a frame narrower than `below` points shows of the window: its points from `from`, `width` across and 640 down (the page column is 284–1140). */
 const NARROW = { below: 640, from: 274, width: 876 };
 
-export function mountWindow(host: HTMLElement): () => void {
+export interface WindowMount {
+  destroy: () => void;
+  setLocale: (locale: Locale) => void;
+}
+
+export function mountWindow(host: HTMLElement, initialLocale: Locale = "zh"): WindowMount {
   let disposed = false;
-  let stop: (() => void) | undefined;
+  let currentLocale: Locale = initialLocale;
+  let handle: WindowMount | undefined;
   void appFonts().then(() => {
     if (disposed) return; // the host went while the font was on its way
-    stop = start(host);
+    handle = start(host, currentLocale);
   });
-  return () => {
-    disposed = true;
-    stop?.();
+  return {
+    destroy() {
+      disposed = true;
+      handle?.destroy();
+    },
+    setLocale(locale: Locale) {
+      currentLocale = locale;
+      handle?.setLocale(locale);
+    },
   };
 }
 
-function start(host: HTMLElement): () => void {
+function start(host: HTMLElement, initialLocale: Locale): WindowMount {
   /* each template as the inspector's picker shows it: the sample on a small page */
   const thumbs = {} as Record<TemplateId, Page>;
   for (const id of TEMPLATE_IDS) thumbs[id] = layoutResume({ ...SAMPLE, template: id, style: { ...SAMPLE.style, ...TEMPLATE_DEFAULTS[id]! } }).pages[0]!;
 
-  const win = createWindow(host, thumbs);
-  const scale = () => {
-    const width = host.clientWidth;
-    // a phone's frame is too narrow for the whole window to read: it shows the page column and the edges of the two panels
-    const narrow = width < NARROW.below;
-    win.k = width / (narrow ? NARROW.width : 1440);
-    win.mw.style.setProperty("--k", String(win.k));
-    win.mw.style.left = narrow ? `${-NARROW.from * win.k}px` : "";
-  };
-  scale();
-  const resizer = new ResizeObserver(scale);
-  resizer.observe(host);
-
+  const override: { template?: TemplateId; accent?: string; font?: string; zoom?: "fit" | number; lit?: BlockRef | null } = {};
+  const ZOOM_STEPS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2] as const;
   const engine = meritEngine();
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let lastSig: Frame["sig"] | null = null;
@@ -103,6 +106,7 @@ function start(host: HTMLElement): () => void {
       status: !prev || prev.status !== S.sig.status,
       left: !prev || prev.left !== S.sig.left,
       page: !prev || prev.page !== S.sig.page,
+      insp: !prev || prev.insp !== S.sig.insp,
       scroll: !prev || prev.scroll !== S.sig.scroll,
       scale: !prev || prev.scale !== S.sig.scale,
       pill: !prev || prev.pill !== S.sig.pill,
@@ -112,11 +116,73 @@ function start(host: HTMLElement): () => void {
     win.render(S);
   };
 
+  const applyInteractive = () => {
+    const nameMark = engine.marks.find((m) => m.name === "name")?.at ?? 0;
+    if (shown <= nameMark) {
+      // If clicked before any content is typed, show the completed résumé immediately so the layout switch is visible.
+      held = true;
+      playing = false;
+      clearTimeout(timer);
+      shown = engine.duration;
+    }
+    draw(engine.seek(shown, override));
+  };
+
+  const win = createWindow(host, thumbs, initialLocale, {
+    onTemplate(id) {
+      override.template = id;
+      delete override.font;
+      delete override.accent;
+      applyInteractive();
+    },
+    onAccent(hex) {
+      override.accent = hex;
+      applyInteractive();
+    },
+    onFont(font) {
+      override.font = font;
+      applyInteractive();
+    },
+    onReset() {
+      delete override.font;
+      delete override.accent;
+      applyInteractive();
+    },
+    onZoom(action) {
+      if (action === "fit") {
+        override.zoom = "fit";
+      } else {
+        const current = override.zoom === undefined || override.zoom === "fit" ? FIT_SCALE : override.zoom;
+        const next = action === "in"
+          ? ZOOM_STEPS.find((z) => z > current + 0.001)
+          : [...ZOOM_STEPS].reverse().find((z) => z < current - 0.001);
+        if (next !== undefined) override.zoom = next;
+      }
+      applyInteractive();
+    },
+    onBlock(ref) {
+      override.lit = ref;
+      applyInteractive();
+      win.revealBlock(ref);
+    },
+  });
+  const scale = () => {
+    const width = host.clientWidth;
+    // a phone's frame is too narrow for the whole window to read: it shows the page column and the edges of the two panels
+    const narrow = width < NARROW.below;
+    win.k = width / (narrow ? NARROW.width : 1440);
+    win.mw.style.setProperty("--k", String(win.k));
+    win.mw.style.left = narrow ? `${-NARROW.from * win.k}px` : "";
+  };
+  scale();
+  const resizer = new ResizeObserver(scale);
+  resizer.observe(host);
+
   const tick = (at: number) => {
     if (!playing) return;
     const t = Math.min(engine.duration, at - started);
     shown = t;
-    draw(engine.seek(t));
+    draw(engine.seek(t, override));
     if (playing && t < engine.duration) frame = requestAnimationFrame(tick);
     else playing = false;
   };
@@ -130,10 +196,10 @@ function start(host: HTMLElement): () => void {
   if (reduced) {
     /* nothing moves: the finished résumé stands there from the first frame */
     shown = engine.duration;
-    draw(engine.seek(engine.duration));
+    draw(engine.seek(engine.duration, override));
     held = true;
   } else {
-    draw(engine.seek(0));
+    draw(engine.seek(0, override));
     if (!("IntersectionObserver" in window)) play();
     else {
       watching = new IntersectionObserver(
@@ -158,7 +224,7 @@ function start(host: HTMLElement): () => void {
         held = true;
         playing = false;
         clearTimeout(timer);
-        const S = engine.seek(t);
+        const S = engine.seek(t, override);
         shown = t;
         draw(S);
         return S;
@@ -172,13 +238,20 @@ function start(host: HTMLElement): () => void {
     };
   }
 
-  return () => {
-    playing = false;
-    clearTimeout(timer);
-    cancelAnimationFrame(frame);
-    watching?.disconnect();
-    resizer.disconnect();
-    if (window.__merit) delete window.__merit;
-    win.mw.remove();
+  return {
+    destroy() {
+      playing = false;
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      watching?.disconnect();
+      resizer.disconnect();
+      if (window.__merit) delete window.__merit;
+      win.mw.remove();
+    },
+    setLocale(locale: Locale) {
+      win.setLocale(locale);
+      lastSig = null;
+      draw(engine.seek(shown, override));
+    },
   };
 }

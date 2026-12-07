@@ -7,11 +7,11 @@ import { standInForThePage } from "./testing";
 
 standInForThePage();
 const { layoutResume, TEMPLATE_DEFAULTS } = await import("./layout");
-const { SAMPLE } = await import("./sample");
+const { SAMPLE, SAMPLE_ZH } = await import("./sample");
 
 const TEMPLATES: TemplateId[] = ["classic", "serif", "twocolumn", "swiss", "minimal", "timeline"];
 /** The résumé in a template, with the style the app gives the template. */
-const asTemplate = (id: TemplateId) => ({ ...SAMPLE, template: id, style: { ...SAMPLE.style, ...TEMPLATE_DEFAULTS[id]! } });
+const asTemplate = (id: TemplateId, resume = SAMPLE) => ({ ...resume, template: id, style: { ...resume.style, ...TEMPLATE_DEFAULTS[id]! } });
 const inside = (page: Page, item: Page["items"][number]): boolean =>
   item.x >= -0.5 && item.y >= -0.5 && item.x + item.width <= page.width + 2.5 && item.y + item.height <= page.height + 0.5;
 
@@ -20,6 +20,17 @@ describe("the page's layout", () => {
     const { pages } = layoutResume(SAMPLE);
     expect(pages.length).toBe(1);
     expect([pages[0]!.width, pages[0]!.height]).toEqual([A4.width, A4.height]);
+  });
+
+  test("the Chinese sample fits on one A4 page across all templates with Chinese headings", () => {
+    for (const id of TEMPLATES) {
+      const { pages } = layoutResume(asTemplate(id, SAMPLE_ZH));
+      expect(pages.length).toBe(1);
+      const text = pages[0]!.items.filter((i) => i.kind === "text").map((i) => i.text).join(" ");
+      expect(text).toContain("陈明远");
+      expect(text).toContain("工作经历");
+      for (const item of pages[0]!.items) expect(inside(pages[0]!, item)).toBe(true);
+    }
   });
 
   test("in every template the sample stays inside its pages", () => {
