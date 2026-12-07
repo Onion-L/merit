@@ -353,4 +353,3 @@ test("what a record's points make of their words is written so in the PDF, with 
   expect(text).toContain("Led the team and wrote about it");
   expect(text).toContain("A deeper point");
 });
-

@@ -163,12 +163,12 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Status**: active. Updated 2026-12-06.
 - **When**: recorded 2026-11-28, updated 2026-12-06.
 - **Context**: One instruction file held everything. It was loaded into every session whether or not the task needed it, and it fell behind the code.
-- **Decision**: 
+- **Decision**:
   - `AGENTS.md` holds what does not change (what the project is, its commands, the NSH model).
   - `docs/DECISION.md` holds architectural decisions with rationales.
   - `docs/modules/` holds module-specific guides with test references.
   - Tests specify observable behavior.
-- **Why**: 
+- **Why**:
   - Context is a finite resource and degrades as it grows.
   - Agents follow instructions but are not helped by overviews of the repository (arXiv:2602.11988).
   - Documentation should explain *why* and *when*, not *what* (that's what tests are for).
@@ -280,15 +280,15 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Status**: active. Updated 2026-12-06.
 - **When**: 2026-12-06, after the documentation and test audit. Updated to reflect the new balance.
 - **Context**: the regression journal and layout overview repeated rules that NSH tests could verify. Module docs described implementation details that tests already covered.
-- **Decision**: 
+- **Decision**:
   - **Tests** verify *what* the code does: behavior, edge cases, regression prevention.
   - **Docs** explain *why* it works that way: design rationale, alternatives considered, consequences, when to change.
-- **Why**: 
+- **Why**:
   - Assertions run against the current app. A duplicate description can stay unchanged through a regression.
   - Developers need to understand design intent, not just behavior.
   - Document duplication creates maintenance burden and drift.
 - **Alternatives**: keep a separate journal and overview alongside the same tests.
-- **Consequences**: 
+- **Consequences**:
   - Module docs reference tests for behavioral verification.
   - `DECISION.md` holds architectural rationale.
   - `implementation.md` holds current status without behavioral detail.
