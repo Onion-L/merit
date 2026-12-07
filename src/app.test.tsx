@@ -3,7 +3,7 @@
 import { expect, open, test } from "nsh/test";
 import type { App } from "nsh/test";
 import { toBackup } from "./domain/backup";
-import { densityPresets, templateIds } from "./domain/resume";
+import { densityPresets, readabilityLimits, templateIds, uid } from "./domain/resume";
 import type { Resume } from "./domain/resume";
 import { bulletRich, emptyRich, legacyRich, plainRich, textOf } from "./domain/rich";
 import type { RichRun, RichText } from "./domain/rich";
@@ -1754,4 +1754,242 @@ test("clicking an entry in the preview scrolls the fields panel to that entry", 
   // After clicking, the section should expand and the entry should be visible and open.
   await app.waitUntil(() => app.shows(`id:entry-${secondEntryId}`), { timeout: 3000 });
   await app.waitUntil(() => app.shows(`id:input-${secondEntryId}-company`), { timeout: 3000 });
+});
+
+test("page status updates live, keeps the inspector uncluttered, shows a sparse-page banner below 30% fill, fits onto one page, and undoes in one step", async () => {
+  const base = createSampleResume();
+  const sparseTwoPage: Resume = {
+    ...base,
+    style: { ...base.style, ...densityPresets.standard },
+    summary: plainRich("Product engineer focused on typography, fast interfaces, and clear structure. ".repeat(4)),
+    work: [
+      ...base.work,
+      {
+        id: uid(),
+        company: "Northstar Labs",
+        role: "Staff Frontend Engineer",
+        location: "Remote",
+        start: "2019-06",
+        end: "2021-05",
+        current: false,
+        description: bulletRich([
+          "Designed a deterministic A4 page preview and high-contrast PDF exporter.",
+          "Cut initial document layout time by half with incremental text metric caching.",
+        ]),
+      },
+    ],
+  };
+  const app = await start({ "merit.library.v1": JSON.stringify({ version: 1, resumes: [sparseTwoPage] }) });
+  await app.press(`text:${sparseTwoPage.name}`);
+  await app.waitUntil(() => app.shows("id:sheet-1"), { timeout: 5000 });
+
+  expect(app.texts()).toContain("第 1 页，共 2 页");
+  expect(app.shows("id:sparse-page-banner")).toBe(true);
+  expect(app.texts()).toContain("第 2 页内容较少，可尝试收进一页");
+  // The right inspector stays clean with density presets alone (no permanent one-page card).
+  expect(app.shows("id:fit-one-page")).toBe(false);
+
+  // Dismissing the banner hides it until the resume leaves the sparse 2-page state and enters it again.
+  await app.press("id:sparse-page-dismiss");
+  await app.waitUntil(() => !app.shows("id:sparse-page-banner"), { timeout: 3000 });
+  await app.press("id:section-summary-eye");
+  await settled(app, () => saved(app)[0].hidden.includes("summary"));
+  await app.waitUntil(() => !app.shows("id:sheet-1") && app.texts().includes("第 1 页，共 1 页"), { timeout: 4000 });
+
+  await app.press("id:section-summary-eye");
+  await settled(app, () => !saved(app)[0].hidden.includes("summary"));
+  await app.waitUntil(() => app.shows("id:sheet-1") && app.shows("id:sparse-page-banner"), { timeout: 4000 });
+  expect(app.texts()).toContain("第 1 页，共 2 页");
+
+  // Triggering fit-one-page from the banner tightens priority parameters and updates indicator, inspector numbers, and storage at once.
+  const before = { ...saved(app)[0].style };
+  await app.press("id:sparse-page-fit");
+  await app.waitUntil(() => !app.shows("id:sheet-1") && app.texts().includes("第 1 页，共 1 页"), { timeout: 4000 });
+  expect(app.shows("id:sparse-page-banner")).toBe(false);
+  expect(app.shows("id:one-page-limit-banner")).toBe(false);
+  expect(app.texts()).toContain("已收进一页");
+  const after = saved(app)[0].style;
+  expect(after.margin).toBeLessThan(before.margin);
+  expect(after.margin).toBeGreaterThanOrEqual(readabilityLimits.margin);
+  expect(after.sectionGap).toBeGreaterThanOrEqual(readabilityLimits.sectionGap);
+  expect(after.lineHeight).toBeGreaterThanOrEqual(readabilityLimits.lineHeight);
+  expect(after.fontSize).toBeGreaterThanOrEqual(readabilityLimits.fontSize);
+
+  // Single-step undo returns all adjusted parameters cleanly and restores page 2 + sparse banner.
+  await app.press("id:undo");
+  await settled(app, () => JSON.stringify(saved(app)[0].style) === JSON.stringify(before));
+  await app.waitUntil(() => app.shows("id:sheet-1") && app.shows("id:sparse-page-banner"), { timeout: 4000 });
+  expect(app.texts()).toContain("第 1 页，共 2 页");
+});
+
+test("when readable limits still leave lines on page 2, fitting tightens down to the floor with a live overflow banner and supports one-step undo", async () => {
+  const base = createSampleResume();
+  const nearLimitSparse: Resume = {
+    ...base,
+    // Slightly looser than readabilityLimits so there is headroom, yet dense enough that ~120pt spills (<30%) and ~45pt remains at floor across renderers.
+    style: { ...base.style, fontSize: 9.5, lineHeight: 1.25, sectionGap: 9, margin: 38 },
+    summary: plainRich("Product engineer focused on typography, layout precision, and reliable desktop tooling across Chinese and English resumes. ".repeat(3)),
+    work: [
+      ...base.work,
+      {
+        id: uid(),
+        company: "Northstar Labs",
+        role: "Staff Frontend Engineer",
+        location: "Remote",
+        start: "2019-06",
+        end: "2021-05",
+        current: false,
+        description: bulletRich([
+          "Designed a deterministic A4 page preview and high-contrast PDF exporter.",
+          "Cut initial document layout time by half with incremental text metric caching.",
+        ]),
+      },
+      {
+        id: uid(),
+        company: "Helios Systems",
+        role: "Senior Software Engineer",
+        location: "Seattle, USA",
+        start: "2017-05",
+        end: "2019-05",
+        current: false,
+        description: bulletRich([
+          "Led cross-team component architecture for multi-page document editing.",
+          "Eliminated typography drift between editor preview and printable files.",
+        ]),
+      },
+      {
+        id: uid(),
+        company: "Aperture Systems",
+        role: "Software Engineer",
+        location: "Austin, USA",
+        start: "2016-01",
+        end: "2017-04",
+        current: false,
+        description: bulletRich([
+          "Built fast canvas previewers and keyboard-accessible inspector panels.",
+          "Maintained offline storage migrations and automated layout tests.",
+        ]),
+      },
+    ],
+    projects: [
+      {
+        id: uid(),
+        name: "Merit Layout Engine",
+        role: "Lead Author",
+        link: "",
+        start: "2024-01",
+        end: "2024-12",
+        description: bulletRich([
+          "Unified text measurement and A4 column breaking across headless QuickJS tests, CoreText macOS views, and Web canvases.",
+          "Built live section reordering, bold and italic rich formatting, and subset OpenType font embedding.",
+          "Verified zero overlap and strict printable margin bounds across six résumé templates.",
+          "Maintained instant layout previews under 2ms per edit using deterministic glyph metric caching.",
+          "Added one-step atomic undo and redo across inline edits, formatting toggles, and style changes.",
+          "Exported single-file JSON backups, GitHub-flavored Markdown, PNG images, and selectable text PDFs.",
+        ]),
+      },
+    ],
+  };
+  const app = await start({ "merit.library.v1": JSON.stringify({ version: 1, resumes: [nearLimitSparse] }) });
+  await app.press(`text:${nearLimitSparse.name}`);
+  await app.waitUntil(() => app.shows("id:sheet-1") && app.shows("id:sparse-page-banner"), { timeout: 5000 });
+  const before = { ...saved(app)[0].style };
+
+  // Clicking fit-one-page tightens down to readabilityLimits (instead of leaving loose styles unchanged) and replaces the button banner with the limit guidance banner.
+  await app.press("id:sparse-page-fit");
+  await settled(app, () => saved(app)[0].style.fontSize === readabilityLimits.fontSize);
+  expect(saved(app)[0].style).toEqual({ ...before, ...readabilityLimits });
+  await app.waitUntil(() => app.shows("id:one-page-limit-banner") && !app.shows("id:sparse-page-banner"), { timeout: 4000 });
+  const limitMsg = app.texts().find((t) => t.includes("已收紧至可读下限") && t.includes("仍超出约"));
+  expect(limitMsg).toBeDefined();
+
+  // Trimming content (hiding summary) clears the limit banner automatically as soon as 1 page is reached.
+  await app.press("id:section-summary-eye");
+  await app.waitUntil(() => !app.shows("id:sheet-1") && !app.shows("id:one-page-limit-banner"), { timeout: 4000 });
+  expect(app.texts()).toContain("第 1 页，共 1 页");
+
+  // Re-showing summary restores 2 pages at readabilityLimits (without a pointless fit-one-page button at floor), and undoing back clears limit state and restores sparse banner.
+  await app.press("id:section-summary-eye");
+  await settled(app, () => !saved(app)[0].hidden.includes("summary"));
+  await app.waitUntil(() => app.shows("id:sheet-1"), { timeout: 4000 });
+  expect(app.shows("id:sparse-page-banner")).toBe(false);
+
+  // Undo three steps (show summary, hide summary, one-page tighten) -> back to original style & sparse banner.
+  await app.press("id:undo");
+  await settled(app, () => saved(app)[0].hidden.includes("summary"));
+  await app.press("id:undo");
+  await settled(app, () => !saved(app)[0].hidden.includes("summary"));
+  await app.press("id:undo");
+  await settled(app, () => saved(app)[0].style.fontSize === before.fontSize && saved(app)[0].style.margin === before.margin);
+  expect(saved(app)[0].style).toEqual(before);
+  await app.waitUntil(() => app.shows("id:sparse-page-banner"), { timeout: 4000 });
+});
+
+test("heavy multi-page or dense resumes hide both one-page banners and leave style decisions to density presets", async () => {
+  const base = createSampleResume();
+  const heavyJobs = Array.from({ length: 5 }, (_, index) => ({
+    id: uid(),
+    company: `Contoso Systems ${index + 1}`,
+    role: "Principal Engineer",
+    location: "Remote",
+    start: "2016-01",
+    end: "2018-01",
+    current: false,
+    description: bulletRich(
+      Array.from({ length: 5 }, (__, line) => `Delivered milestone ${line + 1} across distributed editors, vector PDF font subsets, and cross-platform UI kits.`),
+    ),
+  }));
+  const heavy: Resume = {
+    ...base,
+    style: { ...base.style, ...densityPresets.loose },
+    work: [...base.work, ...heavyJobs],
+  };
+  const app = await start({ "merit.library.v1": JSON.stringify({ version: 1, resumes: [heavy] }) });
+  await app.press(`text:${heavy.name}`);
+  await app.waitUntil(() => app.shows("id:sheet-1"), { timeout: 5000 });
+
+  expect(app.shows("id:sparse-page-banner")).toBe(false);
+  expect(app.shows("id:one-page-limit-banner")).toBe(false);
+  expect(app.shows("id:fit-one-page")).toBe(false);
+  expect(app.texts().some((t) => /^第 1 页，共 \d+ 页$/.test(t))).toBe(true);
+});
+
+test("the sparse-page banner fits inside the narrow medium English layout without clipping", async () => {
+  const base = createSampleResume();
+  const sparseTwoPage: Resume = {
+    ...base,
+    style: { ...base.style, ...densityPresets.standard },
+    summary: plainRich("Product engineer focused on typography, fast interfaces, and clear structure. ".repeat(4)),
+    work: [
+      ...base.work,
+      {
+        id: uid(),
+        company: "Northstar Labs",
+        role: "Staff Frontend Engineer",
+        location: "Remote",
+        start: "2019-06",
+        end: "2021-05",
+        current: false,
+        description: bulletRich([
+          "Designed a deterministic A4 page preview and high-contrast PDF exporter.",
+          "Cut initial document layout time by half with incremental text metric caching.",
+        ]),
+      },
+    ],
+  };
+  const app = await start({
+    "merit.settings.v1": JSON.stringify({ language: "en", appearance: "system", autoSave: true }),
+    "merit.library.v1": JSON.stringify({ version: 1, resumes: [sparseTwoPage] }),
+  });
+  await app.setViewport(1024, 900);
+  await app.waitUntil(() => Math.abs((app.layout("id:app")?.width ?? 0) - 1024) < 1, { timeout: 3000 });
+  await app.press(`text:${sparseTwoPage.name}`);
+  await app.waitUntil(() => app.shows("id:sparse-page-banner"), { timeout: 5000 });
+
+  const banner = app.layout("id:sparse-page-banner")!;
+  const bannerFit = app.layout("id:sparse-page-fit")!;
+  const bannerClose = app.layout("id:sparse-page-dismiss")!;
+  expect(bannerFit.x + bannerFit.width).toBeLessThan(bannerClose.x);
+  expect(bannerClose.x + bannerClose.width).toBeLessThanOrEqual(banner.x + banner.width);
+  expect(bannerFit.clipped).toBe(false);
 });

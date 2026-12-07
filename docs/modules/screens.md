@@ -5,13 +5,14 @@ The screens and what holds them: the shell (header, tabs, overlays), the library
 ## Rules of the module
 
 - **A screen asks; the shell shows.** Screens trigger overlays through `src/shell/overlays.ts` (`requestExport`, `requestImport`, `requestTemplate`, `showSettings`), and `Shell.tsx` mounts each screen and overlay once (inactive tabs stay hidden, not unmounted).
-- **State that must survive layout changes lives outside panel components.** Window threshold changes (`src/ui/window.ts`) unmount and remount editor panels into compact sheets, so per-tab UI state (zoom, highlighted block, collapsed sections, panel width, active sheet/page) lives in `src/editor/state.ts` (`editorState`). Ephemeral view filters (library search, sort, view mode) stay local to `Library.tsx` and reset on restart.
+- **State that must survive layout changes lives outside panel components.** Window threshold changes (`src/ui/window.ts`) unmount and remount editor panels into compact sheets, so per-tab UI state (zoom, highlighted block, collapsed sections, panel width, active sheet/page, shared layout/page analysis, dismissed sparse-page notice, and fingerprinted one-page limit notice) lives in `src/editor/state.ts` (`editorState`). Ephemeral view filters (library search, sort, view mode) stay local to `Library.tsx` and reset on restart.
 - **Screens never mutate résumés directly.** Library/tab actions route through `src/shell/actions.ts` → store; editor changes route through `edit(resumeId)` (`src/editor/edit.ts`) → `updateResume` ([resume.md](resume.md)).
 - **Thumbnails and previews share the single layout engine.** Both the library cards, template chooser and editor preview render `laidOut` / `Sheet` from `src/layout/` ([D3](../DECISION.md#d3--one-layout-for-the-preview-and-paginated-exports)).
 - **Key bindings live with their scope.** `Shell.tsx` binds app-wide shortcuts (`appKeys`, [D15](../DECISION.md#d15--the-keys-a-menu-shows-are-bound-the-shell-s-for-the-app-the-editor-s-for-a-r-sum)), `Editor.tsx` binds résumé shortcuts, and `RichTextField.tsx` binds store undo/redo while the field is focused — and, in a text of points, the list's Tab and Shift-Tab — before the editor's own keys ([D21](../DECISION.md#d21--a-rich-text-is-the-r-sum-s-own-shape-and-its-field-is-nsh-base-s-richeditor-under-the-r-sum-s-one-history)).
 
 See tests for behavioral verification:
 - [app tests](../../src/app.test.tsx)
+- [page analysis and one-page fitting](../../src/layout/pageAnalysis.test.ts)
 - [editing and undo grouping](../../src/editor/edit.test.ts)
 - [section drag calculation](../../src/editor/reorder.test.ts)
 - [visual tour](../../src/dev/tour.test.tsx)

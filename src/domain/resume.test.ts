@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { DataError, coerceResume, parseBackup, toBackup } from "./backup";
-import { createResume, defaultStyle, densityIds, densityOf, densityPresets, fileStem, formatMonth, hasDensityPreset, isEmail, isHidden, isModuleEmpty, isProficiency, isResumeEmpty, isUrl, orderedModules, PT_PER_MM, sectionOrderOf, showsSection, styleLimits, toUrl, uid } from "./resume";
+import { createResume, defaultStyle, densityIds, densityOf, densityPresets, fileStem, formatMonth, hasDensityPreset, isEmail, isHidden, isModuleEmpty, isProficiency, isResumeEmpty, isUrl, orderedModules, PT_PER_MM, readabilityLimits, sectionOrderOf, showsSection, styleLimits, toUrl, uid } from "./resume";
 import type { DensityStyle, OrderedModule, Resume } from "./resume";
 import { bulletRich, emptyRich, plainRich } from "./rich";
 import { createSampleResume } from "./sample";
@@ -249,5 +249,10 @@ test("density presets sit inside style limits, stay ordered, and never cross-tri
         expect(matched === null || matched === from).toBe(true);
       }
     }
+  }
+  for (const key of keys) {
+    expect(readabilityLimits[key] >= styleLimits[key].min).toBe(true);
+    expect(readabilityLimits[key] <= styleLimits[key].max).toBe(true);
+    expect(readabilityLimits[key] < densityPresets.compact[key]).toBe(true);
   }
 });

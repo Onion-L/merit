@@ -2,16 +2,16 @@
    frame, plays the animation once the host has come into view, and keeps the design space at the scale of its host.
    In a page only. Gives back what undoes it all. */
 import type { Locale } from "../i18n";
+import { layoutResume, optimizeToOnePage, TEMPLATE_DEFAULTS } from "./layout";
+import type { Density } from "./layout";
 import { meritEngine } from "./engine";
 import { appFonts } from "./fonts";
-import { layoutResume, TEMPLATE_DEFAULTS } from "./layout";
-import type { Density } from "./layout";
 import { createWindow } from "./render";
 import { FIT_SCALE } from "./sizes";
 import { TEMPLATE_IDS } from "./templates";
 import { SAMPLE } from "./sample";
 import type { Frame } from "./engine";
-import type { BlockRef, Page, TemplateId } from "./types";
+import type { BlockRef, Page, ResumeStyle, TemplateId } from "./types";
 
 /** What a development session can ask of the window: the moment it shows, a moment to show, and to play again. */
 export interface WindowDebug {
@@ -72,7 +72,7 @@ function start(host: HTMLElement, initialLocale: Locale): WindowMount {
   const thumbs = {} as Record<TemplateId, Page>;
   for (const id of TEMPLATE_IDS) thumbs[id] = layoutResume({ ...SAMPLE, template: id, style: { ...SAMPLE.style, ...TEMPLATE_DEFAULTS[id]! } }).pages[0]!;
 
-  const override: { template?: TemplateId; density?: Density; accent?: string; font?: string; zoom?: "fit" | number; lit?: BlockRef | null } = {};
+  const override: { template?: TemplateId; density?: Density; style?: Partial<ResumeStyle>; accent?: string; font?: string; zoom?: "fit" | number; lit?: BlockRef | null } = {};
   const ZOOM_STEPS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2] as const;
   const engine = meritEngine();
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -134,6 +134,7 @@ function start(host: HTMLElement, initialLocale: Locale): WindowMount {
       override.template = id;
       delete override.font;
       delete override.accent;
+      delete override.style;
       applyInteractive();
     },
     onAccent(hex) {
@@ -146,13 +147,24 @@ function start(host: HTMLElement, initialLocale: Locale): WindowMount {
     },
     onDensity(density) {
       override.density = density;
+      delete override.style;
       applyInteractive();
     },
     onReset() {
       delete override.font;
       delete override.accent;
       delete override.density;
+      delete override.style;
       applyInteractive();
+    },
+    onFitOnePage() {
+      const current = engine.seek(shown, override).resume;
+      const result = optimizeToOnePage(current);
+      if (result.applied) {
+        delete override.density;
+        override.style = { fontSize: result.style.fontSize, lineHeight: result.style.lineHeight, sectionGap: result.style.sectionGap, margin: result.style.margin };
+        applyInteractive();
+      }
     },
     onZoom(action) {
       if (action === "fit") {

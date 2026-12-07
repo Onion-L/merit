@@ -74,6 +74,7 @@ describe("the window's animation", () => {
     expect(custom.scale).toBe(1.25);
     expect(custom.lit).toEqual({ module: "work", entryId: "w1" });
     expect(custom.litP).toBe(1);
+    expect(custom.totalPages).toBeGreaterThanOrEqual(1);
     expect(custom.sig.insp).toBe("twocolumn|#C2410C|georgia|12|1.5|20|70.87");
   });
 });

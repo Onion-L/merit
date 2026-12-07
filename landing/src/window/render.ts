@@ -54,7 +54,9 @@ const WIN_COPY: Record<Locale, {
   saving: string;
   dirty: string;
   saved: string;
-  pageIndicator: string;
+  pageIndicator: (total: number) => string;
+  sparseLastPage: string;
+  fitOnePage: string;
   fitPage: string;
   template: string;
   style: string;
@@ -97,7 +99,9 @@ const WIN_COPY: Record<Locale, {
     saving: "保存中…",
     dirty: "未保存",
     saved: "已保存",
-    pageIndicator: "第 1 页，共 1 页",
+    pageIndicator: (total) => `第 1 页，共 ${total} 页`,
+    sparseLastPage: "第 2 页内容较少，可尝试收进一页",
+    fitOnePage: "收进一页",
     fitPage: "适合页面",
     template: "模板",
     style: "样式",
@@ -140,7 +144,9 @@ const WIN_COPY: Record<Locale, {
     saving: "Saving…",
     dirty: "Not saved",
     saved: "Saved",
-    pageIndicator: "Page 1 of 1",
+    pageIndicator: (total) => `Page 1 of ${total}`,
+    sparseLastPage: "Page 2 is mostly empty — try fitting on 1 page",
+    fitOnePage: "Fit to 1 page",
     fitPage: "Fit page",
     template: "Template",
     style: "Style",
@@ -334,7 +340,7 @@ function statusHTML(S: Frame, locale: Locale): string {
   const text = state === "saving" ? w.saving : state === "dirty" ? w.dirty : w.saved;
   const icon = state === "saving" ? `<span style="width:12px;height:12px;transform:rotate(${n(S.t * 0.36)}deg)">${ic("loader-circle", 12)}</span>` : state === "dirty" ? '<span class="dot"></span>' : ic("circle-check", 12, OK);
   return `<div class="save" data-testid="save-state">${icon}${T(text, 11, 14, { color: MUTED, id: "save-text" })}</div>
-  ${T(w.pageIndicator, 11, 14, { color: MUTED, id: "page-indicator", tabular: true })}
+  ${T(w.pageIndicator(S.totalPages), 11, 14, { color: MUTED, id: "page-indicator", tabular: true })}
 `;
 }
 
@@ -681,6 +687,7 @@ export interface WindowHandlers {
   onAccent?: (hex: string) => void;
   onFont?: (font: string) => void;
   onReset?: () => void;
+  onFitOnePage?: () => void;
   onZoom?: (action: "in" | "out" | "fit") => void;
   onBlock?: (ref: BlockRef) => void;
 }
@@ -688,6 +695,8 @@ export interface WindowHandlers {
 export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>, initialLocale: Locale = "zh", handlers: WindowHandlers = {}): Window {
   let locale: Locale = initialLocale;
   let fontMenuOpen = false;
+  let sparseDismissed = false;
+  let lastSparse = false;
   let lastInspectorResume: { template: TemplateId; style: ResumeStyle } = { template: "classic", style: { ...DEFAULT_STYLE } };
   const mw = document.createElement("div");
   mw.className = "mw";
@@ -695,7 +704,7 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
   <div class="body" data-testid="editor">
     <div class="cols" data-testid="editor-body">
       <div class="lcol" data-testid="left-column"><div class="fscroll" data-testid="fields-scroll"><div class="fbody"></div></div><div class="handle"></div></div>
-      <div class="pcol" data-testid="preview-column"><div class="pscroll" data-testid="preview-scroll"><div class="pages" data-testid="preview-pages"></div></div>
+      <div class="pcol" data-testid="preview-column"><div class="sban" data-testid="sparse-page-banner" style="display:none"></div><div class="pscroll" data-testid="preview-scroll"><div class="pages" data-testid="preview-pages"></div></div>
         <div class="zoom" data-testid="zoom-pill"></div>
         <div class="toast" data-testid="toast-1" style="display:none">${ic("circle-check", 15, OK)}<span class="tt">${T(WIN_COPY[locale].toastCreated, 12, 16, { weight: 500 })}</span><span class="tclose" data-testid="toast-close-1">${ic("x", 13, MUTED)}</span></div>
       </div>
@@ -707,8 +716,13 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
   host.appendChild(mw);
   const el = {
     hdr: mw.querySelector<HTMLElement>(".hdr")!, status: mw.querySelector<HTMLElement>(".status")!, fbody: mw.querySelector<HTMLElement>(".fbody")!, fscroll: mw.querySelector<HTMLElement>(".fscroll")!,
-    pages: mw.querySelector<HTMLElement>(".pages")!, pscroll: mw.querySelector<HTMLElement>(".pscroll")!, insp: mw.querySelector<HTMLElement>(".ibody")!, ptr: mw.querySelector<HTMLElement>(".ptr")!, toast: mw.querySelector<HTMLElement>(".toast")!, toastText: mw.querySelector<HTMLElement>(".toast .tt")!, zoom: mw.querySelector<HTMLElement>(".zoom")!,
+    banner: mw.querySelector<HTMLElement>(".sban")!, pages: mw.querySelector<HTMLElement>(".pages")!, pscroll: mw.querySelector<HTMLElement>(".pscroll")!, insp: mw.querySelector<HTMLElement>(".ibody")!, ptr: mw.querySelector<HTMLElement>(".ptr")!, toast: mw.querySelector<HTMLElement>(".toast")!, toastText: mw.querySelector<HTMLElement>(".toast .tt")!, zoom: mw.querySelector<HTMLElement>(".zoom")!,
   };
+  const drawBanner = () => {
+    const w = WIN_COPY[locale];
+    el.banner.innerHTML = `${ic("info", 14, INFO)}<span class="smsg">${T(w.sparseLastPage, 12, 16)}</span><span class="sbtn" role="button" tabindex="0" data-testid="sparse-page-fit">${ic("minimize-2", 14, FG)}${T(w.fitOnePage, 12, 16)}</span><span class="sx" role="button" tabindex="0" aria-label="${esc(w.fitOnePage)}" data-testid="sparse-page-dismiss">${ic("x", 13, MUTED)}</span>`;
+  };
+  drawBanner();
   el.zoom.innerHTML = zoomPillInner({ zoom: "fit" }, locale);
   el.insp.innerHTML = inspectorHTML({ resume: lastInspectorResume }, thumbs, locale, fontMenuOpen);
   const redrawInspector = () => {
@@ -757,6 +771,14 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
     }
   };
   el.insp.addEventListener("click", (e) => triggerInspector(e.target));
+  el.banner.addEventListener("click", (e) => {
+    if (!(e.target instanceof Element)) return;
+    if (e.target.closest('[data-testid="sparse-page-fit"]')) handlers.onFitOnePage?.();
+    else if (e.target.closest('[data-testid="sparse-page-dismiss"]')) {
+      sparseDismissed = true;
+      el.banner.style.display = "none";
+    }
+  });
   el.insp.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && fontMenuOpen) {
       fontMenuOpen = false;
@@ -831,7 +853,12 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
     render(S: Frame) {
       const C = S.changed!;
       if (C.head) el.hdr.innerHTML = headerHTML(S, locale);
-      if (C.status) el.status.innerHTML = statusHTML(S, locale);
+      if (C.status) {
+        el.status.innerHTML = statusHTML(S, locale);
+        if (!S.sparseLastPage) sparseDismissed = false;
+        lastSparse = S.sparseLastPage;
+        el.banner.style.display = S.sparseLastPage && !sparseDismissed ? "flex" : "none";
+      }
       if (C.left) {
         const prevScroll = el.fscroll.scrollTop;
         el.fbody.innerHTML = leftHTML(S, locale);
@@ -883,6 +910,8 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
       if (locale === next) return;
       locale = next;
       el.toastText.innerHTML = T(WIN_COPY[locale].toastCreated, 12, 16, { weight: 500 });
+      drawBanner();
+      el.banner.style.display = lastSparse && !sparseDismissed ? "flex" : "none";
       redrawInspector();
     },
     revealBlock(ref: BlockRef) {

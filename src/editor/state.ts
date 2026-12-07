@@ -1,10 +1,14 @@
 // What one open resume's editor keeps to itself while it is open: how its
 // panels are set, where its pages are scrolled, and which part of the resume
 // is being edited — with the two ways its halves point at that part.
-import { signal } from "nsh";
+import { computed, signal } from "nsh";
 import type { Accessor, Signal } from "nsh";
 import type { OrderedModule, Resume } from "../domain/resume";
+import type { LaidOut } from "../layout/compose";
 import type { BlockRef } from "../layout/document";
+import { analyzePages } from "../layout/pageAnalysis";
+import type { PageAnalysis } from "../layout/pageAnalysis";
+import { laidOut } from "../layout/use";
 
 /** A request to bring a part of the resume into view. */
 export interface Reveal {
@@ -33,6 +37,13 @@ export interface EditorState {
   leftOpen: Signal<boolean>;
   rightOpen: Signal<boolean>;
   page: Signal<{ current: number; total: number }>;
+  /** Laid-out A4 pages and page fill analysis shared between preview, status bar, and inspector. */
+  laid: Accessor<LaidOut>;
+  analysis: Accessor<PageAnalysis>;
+  /** Notice shown in the preview banner when a one-page attempt hit readable limits without fitting completely. */
+  onePageNotice: Signal<{ fingerprint: string; styleKey: string; overflowLines: number; tightened: boolean } | null>;
+  /** Whether the user dismissed the sparse second-page notice while remaining in the sparse state. */
+  sparseDismissed: Signal<boolean>;
   /** A record's points to bring the focus to. */
   bulletFocus: Signal<{ entryId: string; nonce: number } | null>;
 }
@@ -41,6 +52,8 @@ export interface EditorState {
 export type Zoom = "fit" | number;
 
 export function editorState(resume: Accessor<Resume>): EditorState {
+  const laid = laidOut(resume);
+  const analysis = computed(() => analyzePages(laid().document, resume().style.margin));
   return {
     resume,
     zoom: signal<Zoom>("fit"),
@@ -53,6 +66,10 @@ export function editorState(resume: Accessor<Resume>): EditorState {
     leftOpen: signal(false),
     rightOpen: signal(false),
     page: signal({ current: 1, total: 1 }),
+    laid,
+    analysis,
+    onePageNotice: signal<{ fingerprint: string; styleKey: string; overflowLines: number; tightened: boolean } | null>(null),
+    sparseDismissed: signal(false),
     bulletFocus: signal(null),
   };
 }

@@ -41,10 +41,10 @@ Real targets build `nsh-extra` with the Rust toolchain. The web build needs `rus
 
 Read the relevant guide before changing code (tests specify *what*; docs explain *why* and constraints per D12/D23 — see [conventions](docs/modules/conventions.md) for documentation rules):
 
-- [Decisions](docs/DECISION.md) — architectural decisions (`D1`–`D25`). Read the relevant `D<n>` before changing an architectural choice.
+- [Decisions](docs/DECISION.md) — architectural decisions (`D1`–`D26`). Read the relevant `D<n>` before changing an architectural choice.
 - [Conventions](docs/modules/conventions.md) — cross-module rules: style, imports, state, tests and documentation. Read when adding a file, dependency or doc update, or deciding where something belongs.
 - [Resume](docs/modules/resume.md) — résumé model, file/storage shapes, save/undo, tabs and settings. See [backup](src/domain/resume.test.ts), [rich text](src/domain/rich.test.ts), [library](src/store/library.test.ts) and [session](src/store/session.test.ts) tests.
-- **Layout** — read [measurement](src/layout/measure.ts) for fonts and metrics, [composition](src/layout/compose.ts) for templates and pagination. See [layout tests](src/layout/compose.test.ts) and [D3–D4](docs/DECISION.md#d3--one-layout-for-the-preview-and-paginated-exports).
+- **Layout** — read [measurement](src/layout/measure.ts) for fonts and metrics, [composition](src/layout/compose.ts) for templates and pagination, and [page analysis](src/layout/pageAnalysis.ts) for one-page fitting. See [layout tests](src/layout/compose.test.ts), [page analysis tests](src/layout/pageAnalysis.test.ts) and [D3–D4](docs/DECISION.md#d3--one-layout-for-the-preview-and-paginated-exports).
 - [Platform](docs/modules/platform.md) — import, export, the web host and packaging. See [office](src/platform/office.test.ts), [Markdown](src/platform/markdown.test.ts), [PDF](src/platform/pdf.test.ts), [canvas host & PNG export](src/platform/exports.test.ts) and [files](src/platform/files.test.ts) tests.
 - [UI & i18n](docs/modules/ui.md) — design system tokens, component-kit rules and message/format conventions. See [i18n](src/i18n/index.test.ts) and [app](src/app.test.tsx) tests.
 - [Screens](docs/modules/screens.md) — shell, library and editor. See [app](src/app.test.tsx), [editing](src/editor/edit.test.ts) and [section drag](src/editor/reorder.test.ts) tests.

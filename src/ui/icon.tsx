@@ -43,6 +43,7 @@ import layoutTemplate from "../../assets/icons/layout-template.svg";
 import link from "../../assets/icons/link.svg";
 import list from "../../assets/icons/list.svg";
 import loaderCircle from "../../assets/icons/loader-circle.svg";
+import minimize2 from "../../assets/icons/minimize-2.svg";
 import minus from "../../assets/icons/minus.svg";
 import moveHorizontal from "../../assets/icons/move-horizontal.svg";
 import panelLeft from "../../assets/icons/panel-left.svg";
@@ -103,6 +104,7 @@ const icons = {
   "link": link,
   "list": list,
   "loader-circle": loaderCircle,
+  "minimize-2": minimize2,
   "minus": minus,
   "move-horizontal": moveHorizontal,
   "panel-left": panelLeft,

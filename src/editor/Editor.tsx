@@ -3,17 +3,19 @@
 // under everything. In a window too narrow for all three, the panels come
 // forward as sheets over the pages.
 import { Button as BaseButton, ResizablePanel, ResizablePanelGroup } from "nsh/base";
-import { Text, View, createMotion, effect, keymap } from "nsh";
+import { Text, View, computed, createMotion, effect, keymap } from "nsh";
 import type { JSX } from "nsh";
 import { createResume } from "../domain/resume";
 import type { Resume } from "../domain/resume";
 import { tx } from "../i18n";
+import { measurer } from "../layout/measure";
+import { hasTightenHeadroom, layoutFingerprint, optimizeToOnePage, overflowLinesOf } from "../layout/pageAnalysis";
 import { findResume, librarySaveState, redo, saveNow, undo } from "../store/library";
 import { activeResumeId } from "../store/session";
 import { inDark } from "../store/settings";
 import { motion, screenEnter } from "../ui/motion";
 import { responsive, viewport } from "../ui/window";
-import { Icon, IconButton, Spinner } from "../ui";
+import { Button, Icon, IconButton, Spinner, toast } from "../ui";
 import { requestExport } from "../shell/overlays";
 import { FieldsPanel } from "./FieldsPanel";
 import { Inspector } from "./Inspector";
@@ -176,6 +178,75 @@ export function Editor(props: { resumeId: string }) {
     state.rightOpen.set(false);
   };
 
+  const styleKey = (style: Resume["style"]) => `${style.fontSize}|${style.lineHeight}|${style.sectionGap}|${style.margin}`;
+  const fingerprint = computed(() => layoutFingerprint(resume()));
+  effect(() => {
+    const analysis = state.analysis();
+    const current = resume();
+    const notice = state.onePageNotice();
+    if (analysis.totalPages <= 1) {
+      if (notice !== null) state.onePageNotice.set(null);
+      if (state.sparseDismissed()) state.sparseDismissed.set(false);
+      return;
+    }
+    if (!notice) {
+      if (!analysis.sparseLastPage && state.sparseDismissed()) state.sparseDismissed.set(false);
+      return;
+    }
+    const fp = fingerprint();
+    const sk = styleKey(current.style);
+    if (fp === notice.fingerprint) return;
+    if (sk === notice.styleKey && !hasTightenHeadroom(current.style)) {
+      state.onePageNotice.set({ fingerprint: fp, styleKey: sk, overflowLines: overflowLinesOf(state.laid().document, current.style), tightened: notice.tightened });
+      return;
+    }
+    state.onePageNotice.set(null);
+    state.sparseDismissed.set(false);
+  });
+
+  const showFitBanner = () =>
+    state.analysis().sparseLastPage && hasTightenHeadroom(resume().style) && !state.sparseDismissed() && state.onePageNotice() === null;
+  const showLimitBanner = () => state.onePageNotice() !== null && !state.sparseDismissed() && state.analysis().totalPages > 1;
+
+  const fitOnePage = () => {
+    if (state.analysis().totalPages <= 1) return;
+    const current = resume();
+    const fp = layoutFingerprint(current);
+    if (state.onePageNotice()?.fingerprint === fp) return;
+    const result = optimizeToOnePage(current, measurer);
+    if (result.fit) {
+      state.onePageNotice.set(null);
+      state.sparseDismissed.set(false);
+      if (result.applied) edit.style(result.style);
+      toast({ title: tx("preview.onePageDone"), tone: "success" });
+      return;
+    }
+    if (result.applied) {
+      edit.style(result.style);
+      const updated = resume();
+      state.sparseDismissed.set(false);
+      state.onePageNotice.set({
+        fingerprint: layoutFingerprint(updated),
+        styleKey: styleKey(updated.style),
+        overflowLines: result.overflowLines,
+        tightened: true,
+      });
+      toast({
+        title: tx("preview.onePageTightenedTitle"),
+        detail: tx("preview.onePageOverflowToast", { lines: result.overflowLines }),
+        tone: "info",
+      });
+      return;
+    }
+    state.sparseDismissed.set(false);
+    state.onePageNotice.set({ fingerprint: fp, styleKey: styleKey(current.style), overflowLines: result.overflowLines, tightened: false });
+    toast({
+      title: tx("preview.onePageAtLimitTitle"),
+      detail: tx("preview.onePageOverflowToast", { lines: result.overflowLines }),
+      tone: "info",
+    });
+  };
+
   return (
     <View style={enter.style} class="min-h-0 flex-1 flex-col bg-background" testID="editor">
       <View class="relative min-h-0 flex-1 flex-row" testID="editor-body">
@@ -199,8 +270,44 @@ export function Editor(props: { resumeId: string }) {
             <FieldsPanel state={state} edit={edit} />
           </ResizablePanel>
           <ResizablePanel class="relative min-w-0 flex-1 flex-col" testID="preview-column">
+            <If when={showFitBanner()}>
+              <View class="shrink-0 flex-row items-center gap-2.5 border-b border-border bg-sidebar px-3 py-1.5" testID="sparse-page-banner">
+                <Icon name="info" size={14} class="tint-info" />
+                <Text class="min-w-0 flex-1 truncate text-[12px] text-soft-foreground" testID="sparse-page-text">
+                  {tx("preview.sparseLastPage")}
+                </Text>
+                <Button variant="outline" size="sm" icon="minimize-2" onPress={fitOnePage} testID="sparse-page-fit">
+                  {tx("preview.fitOnePage")}
+                </Button>
+                <IconButton
+                  icon="x"
+                  box={24}
+                  iconSize={13}
+                  label={tx("common.close")}
+                  onPress={() => state.sparseDismissed.set(true)}
+                  testID="sparse-page-dismiss"
+                />
+              </View>
+            </If>
+            <If when={showLimitBanner()}>
+              <View class="shrink-0 flex-row items-center gap-2.5 border-b border-border bg-sidebar px-3 py-1.5" testID="one-page-limit-banner">
+                <Icon name="info" size={14} class="tint-info" />
+                <Text class="min-w-0 flex-1 truncate text-[12px] text-soft-foreground" testID="one-page-limit-text">
+                  {tx(state.onePageNotice()?.tightened ? "preview.onePageTightenedBanner" : "preview.onePageAtLimitBanner", { lines: state.onePageNotice()?.overflowLines ?? 1 })}
+                </Text>
+                <IconButton
+                  icon="x"
+                  box={24}
+                  iconSize={13}
+                  label={tx("common.close")}
+                  onPress={() => state.sparseDismissed.set(true)}
+                  testID="one-page-limit-dismiss"
+                />
+              </View>
+            </If>
             <Preview
               resume={resume}
+              laid={state.laid}
               zoom={state.zoom}
               dark={inDark}
               lit={state.lit}

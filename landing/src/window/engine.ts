@@ -1,11 +1,11 @@
 /* The animation: one person filling the résumé in, as a timeline of keystrokes and clicks that can be played, or sought
    to any moment. It is pure: the same moment always gives the same frame, which is what lets a frame be checked. */
 import { FIT_SCALE } from "./sizes";
-import { DEFAULT_STYLE, DENSITY_PRESETS, layoutResume, ORDERED, TEMPLATE_DEFAULTS } from "./layout";
+import { analyzePages, DEFAULT_STYLE, DENSITY_PRESETS, layoutResume, ORDERED, TEMPLATE_DEFAULTS } from "./layout";
 import type { Density } from "./layout";
 import { PORTRAIT, SAMPLE } from "./sample";
 import { blockKey, entry } from "./types";
-import type { BlockRef, Entry, LaidOut, ListModule, Page, Resume, TemplateId } from "./types";
+import type { BlockRef, Entry, LaidOut, ListModule, Page, Resume, ResumeStyle, TemplateId } from "./types";
 
 /** What the person is writing in: a one-line field, or a rich text. */
 export interface Focus {
@@ -67,6 +67,8 @@ export interface Frame {
   scrollAt: number;
   scrollDur: number;
   page: Page | null;
+  totalPages: number;
+  sparseLastPage: boolean;
   blocks: LaidOut["blocks"];
   layoutRev: number;
   edits: number;
@@ -251,6 +253,8 @@ export function meritEngine() {
     scrollAt: -1e9,
     scrollDur: 300,
     page: null,
+    totalPages: 1,
+    sparseLastPage: false,
     blocks: [],
     layoutRev: -1,
     edits: 0,
@@ -654,7 +658,10 @@ export function meritEngine() {
     S.caret = S.focus !== null && (idle < 500 || Math.floor((idle - 500) / 500) % 2 === 0); // shown at once, then half a second on, half a second off
     if (S.layoutRev !== S.edits) {
       const laid = layoutResume(S.resume);
+      const analysis = analyzePages(laid, S.resume.style.margin);
       S.page = laid.pages[0] ?? null;
+      S.totalPages = analysis.totalPages;
+      S.sparseLastPage = analysis.sparseLastPage;
       S.blocks = laid.blocks;
       S.layoutRev = S.edits;
     }
@@ -668,12 +675,12 @@ export function meritEngine() {
       scroll: scroll.toFixed(2),
       scale: S.scale.toFixed(4),
       pill: String(S.zoom),
-      status: [S.dirty, S.saving, Math.floor(t / 28)].join(),
+      status: [S.dirty, S.saving, S.totalPages, S.sparseLastPage, Math.floor(t / 28)].join(),
       toast: S.toast.toFixed(3),
     };
   }
   /** The frame at `t`, from the start: every step up to then is run, in order, on a fresh résumé. */
-  function seek(t: number, override?: { template?: TemplateId; density?: Density; accent?: string; font?: string; zoom?: "fit" | number; lit?: BlockRef | null }): Frame {
+  function seek(t: number, override?: { template?: TemplateId; density?: Density; style?: Partial<ResumeStyle>; accent?: string; font?: string; zoom?: "fit" | number; lit?: BlockRef | null }): Frame {
     const S = freshState();
     S.t = t;
     // the script's clock reads as the moment of each step, so a step stamps what it does with its own time
@@ -687,6 +694,9 @@ export function meritEngine() {
     }
     if (override?.density) {
       S.resume.style = { ...S.resume.style, ...DENSITY_PRESETS[override.density] };
+    }
+    if (override?.style) {
+      S.resume.style = { ...S.resume.style, ...override.style };
     }
     if (override?.font) {
       S.resume.style.font = override.font;

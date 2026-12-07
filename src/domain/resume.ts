@@ -189,6 +189,18 @@ export const densityPresets: Record<Density, DensityStyle> = {
   compact: { fontSize: 10, lineHeight: 1.3, sectionGap: 10, margin: marginInPoints(15) },
 };
 
+/**
+ * Tightest readable values automatic one-page fitting will step down to: tighter
+ * than `compact` so a mildly spilling résumé can fit one page without crushing
+ * text unreadable, while remaining strictly inside `styleLimits`.
+ */
+export const readabilityLimits: DensityStyle = {
+  fontSize: 9,
+  lineHeight: 1.2,
+  sectionGap: 8,
+  margin: marginInPoints(12),
+};
+
 /** How far each of a density's numbers may be from the resume's, as a share of the density's, for the resume to still read as set in that density: a number off by this much is off the density. */
 export const DENSITY_TOLERANCE = 0.15;
 

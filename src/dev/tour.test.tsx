@@ -2,6 +2,8 @@
 // keeps a picture under `.nsh/screenshots/` where a run draws (on a target).
 import { open, test } from "nsh/test";
 import type { App } from "nsh/test";
+import { densityPresets, uid } from "../domain/resume";
+import { bulletRich, plainRich } from "../domain/rich";
 import { createSampleResume } from "../domain/sample";
 import { snapshot } from "../testing/screenshots";
 
@@ -228,4 +230,114 @@ test("the header with more tabs than it has room for", async () => {
   await app.hover("id:app-tab-strip");
   await settle(300);
   await snapshot(app, "tour-header-many-min");
+});
+
+test("the sparse-page notice and one-page failure note", async () => {
+  const sample = createSampleResume();
+  const sparse = {
+    ...sample,
+    style: { ...sample.style, ...densityPresets.standard },
+    summary: plainRich("Product engineer focused on typography, fast interfaces, and clear structure. ".repeat(4)),
+    work: [
+      ...sample.work,
+      {
+        id: uid(),
+        company: "Northstar Labs",
+        role: "Staff Frontend Engineer",
+        location: "Remote",
+        start: "2019-06",
+        end: "2021-05",
+        current: false,
+        description: bulletRich([
+          "Designed a deterministic A4 page preview and high-contrast PDF exporter.",
+          "Cut initial document layout time by half with incremental text metric caching.",
+        ]),
+      },
+    ],
+  };
+  const light = await launch(
+    { width: 1440, height: 900, appearance: "light", language: "zh" },
+    { "merit.library.v1": JSON.stringify({ version: 1, resumes: [sparse] }) },
+  );
+  await light.press(`text:${sparse.name}`);
+  await ready(light, "收进一页");
+  await light.waitUntil(() => light.shows("id:sparse-page-banner"), { timeout: 5000 });
+  await settle(700);
+  await snapshot(light, "tour-one-page-sparse-light");
+
+  const nearLimitSparse = {
+    ...sample,
+    style: { ...sample.style, fontSize: 9.5, lineHeight: 1.25, sectionGap: 9, margin: 38 },
+    summary: plainRich("Product engineer focused on typography, layout precision, and reliable desktop tooling across Chinese and English resumes. ".repeat(3)),
+    work: [
+      ...sample.work,
+      {
+        id: uid(),
+        company: "Northstar Labs",
+        role: "Staff Frontend Engineer",
+        location: "Remote",
+        start: "2019-06",
+        end: "2021-05",
+        current: false,
+        description: bulletRich([
+          "Designed a deterministic A4 page preview and high-contrast PDF exporter.",
+          "Cut initial document layout time by half with incremental text metric caching.",
+        ]),
+      },
+      {
+        id: uid(),
+        company: "Helios Systems",
+        role: "Senior Software Engineer",
+        location: "Seattle, USA",
+        start: "2017-05",
+        end: "2019-05",
+        current: false,
+        description: bulletRich([
+          "Led cross-team component architecture for multi-page document editing.",
+          "Eliminated typography drift between editor preview and printable files.",
+        ]),
+      },
+      {
+        id: uid(),
+        company: "Aperture Systems",
+        role: "Software Engineer",
+        location: "Austin, USA",
+        start: "2016-01",
+        end: "2017-04",
+        current: false,
+        description: bulletRich([
+          "Built fast canvas previewers and keyboard-accessible inspector panels.",
+          "Maintained offline storage migrations and automated layout tests.",
+        ]),
+      },
+    ],
+    projects: [
+      {
+        id: uid(),
+        name: "Merit Layout Engine",
+        role: "Lead Author",
+        link: "",
+        start: "2024-01",
+        end: "2024-12",
+        description: bulletRich([
+          "Unified text measurement and A4 column breaking across headless QuickJS tests, CoreText macOS views, and Web canvases.",
+          "Built live section reordering, bold and italic rich formatting, and subset OpenType font embedding.",
+          "Verified zero overlap and strict printable margin bounds across six résumé templates.",
+          "Maintained instant layout previews under 2ms per edit using deterministic glyph metric caching.",
+          "Added one-step atomic undo and redo across inline edits, formatting toggles, and style changes.",
+          "Exported single-file JSON backups, GitHub-flavored Markdown, PNG images, and selectable text PDFs.",
+        ]),
+      },
+    ],
+  };
+  const dark = await launch(
+    { width: 1440, height: 900, appearance: "dark", language: "zh" },
+    { "merit.library.v1": JSON.stringify({ version: 1, resumes: [nearLimitSparse] }) },
+  );
+  await dark.press(`text:${nearLimitSparse.name}`);
+  await dark.waitUntil(() => dark.shows("id:sparse-page-banner"), { timeout: 5000 });
+  await dark.press("id:sparse-page-fit");
+  await dark.waitUntil(() => dark.shows("id:one-page-limit-banner"), { timeout: 4000 });
+  await settle(600);
+  await snapshot(dark, "tour-one-page-failed-dark");
 });

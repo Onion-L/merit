@@ -6,7 +6,7 @@ import type { Page, TemplateId } from "./types";
 import { standInForThePage } from "./testing";
 
 standInForThePage();
-const { DEFAULT_STYLE, DENSITY_PRESETS, densityOf, layoutResume, TEMPLATE_DEFAULTS } = await import("./layout");
+const { analyzePages, DEFAULT_STYLE, DENSITY_PRESETS, densityOf, layoutResume, optimizeToOnePage, TEMPLATE_DEFAULTS } = await import("./layout");
 const { SAMPLE, SAMPLE_ZH } = await import("./sample");
 
 const TEMPLATES: TemplateId[] = ["classic", "serif", "twocolumn", "swiss", "minimal", "timeline"];
@@ -61,5 +61,16 @@ describe("the page's layout", () => {
     for (const id of ["loose", "standard", "compact"] as const) {
       expect(densityOf({ ...DEFAULT_STYLE, ...DENSITY_PRESETS[id] })).toBe(id);
     }
+  });
+
+  test("page analysis detects sparse overflow in loose density and one-page optimization pulls it back onto one page", () => {
+    const looseSample = { ...SAMPLE, style: { ...SAMPLE.style, ...DENSITY_PRESETS.loose } };
+    const laid = layoutResume(looseSample);
+    expect(laid.pages.length).toBeGreaterThanOrEqual(2);
+    const analysis = analyzePages(laid, looseSample.style.margin);
+    expect(analysis.totalPages).toBe(laid.pages.length);
+    const res = optimizeToOnePage(looseSample);
+    expect(res.fit).toBe(true);
+    expect(layoutResume({ ...looseSample, style: res.style }).pages.length).toBe(1);
   });
 });

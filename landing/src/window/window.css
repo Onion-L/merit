@@ -52,8 +52,14 @@
 .mw .fbody{padding:8px 12px 24px}
 .mw .handle{position:absolute;right:-4.5px;top:0;width:9px;height:100%}
 .mw .handle::after{content:"";position:absolute;left:4px;top:0;width:1px;height:100%;background:var(--border)}
-.mw .pcol{position:relative;flex:1;min-width:0}
-.mw .pscroll{position:absolute;inset:0;overflow:auto;scrollbar-width:none}
+.mw .pcol{position:relative;flex:1;min-width:0;display:flex;flex-direction:column}
+.mw .pscroll{position:relative;flex:1;min-height:0;overflow:auto;scrollbar-width:none}
+.mw .sban{flex:none;display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid var(--border);background:var(--sidebar)}
+.mw .sban .smsg{flex:1;min-width:0;overflow:hidden}
+.mw .sban .sbtn{height:28px;padding:0 12px;border-radius:6px;border:1px solid var(--input);background:var(--surface);display:flex;align-items:center;gap:6px;color:var(--fg);cursor:pointer;transition:background-color .12s ease}
+.mw .sban .sbtn:hover{background:var(--accent)}
+.mw .sban .sx{width:24px;height:24px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted);cursor:pointer;transition:background-color .12s ease}
+.mw .sban .sx:hover{background:var(--accent);color:var(--fg)}
 .mw .pscroll::-webkit-scrollbar{display:none}
 .mw .pages{display:flex;flex-direction:column;align-items:center;padding:28px 0}
 .mw .sheet{position:relative;flex:none;overflow:hidden;background:#FFF;box-shadow:0 1px 2px #0000000F,0 6px 22px #0000001F}

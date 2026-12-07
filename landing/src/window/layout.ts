@@ -986,3 +986,97 @@ export function layoutResume(resume: Resume): LaidOut {
   for (const parts of boxes.values()) blocks.push(...parts);
   return { width: A4.width, height: A4.height, pages, blocks };
 }
+
+export const SPARSE_LAST_PAGE_THRESHOLD = 0.3;
+
+export const READABILITY_LIMITS: DensityStyle = {
+  fontSize: 9,
+  lineHeight: 1.2,
+  sectionGap: 8,
+  margin: marginInPoints(12),
+};
+
+function pageContentHeight(page: Page, margin: number): number {
+  let bottom = 0;
+  let has = false;
+  for (const item of page.items) {
+    if (item.kind === "fill" && item.height > page.height - 1) continue;
+    has = true;
+    bottom = Math.max(bottom, item.y + item.height);
+  }
+  return has ? Math.max(0, bottom - margin) : 0;
+}
+
+export function analyzePages(laid: LaidOut, margin: number): { totalPages: number; lastPageFill: number; sparseLastPage: boolean } {
+  const totalPages = laid.pages.length;
+  const last = laid.pages[totalPages - 1];
+  const room = Math.max(1, laid.height - margin * 2);
+  const used = last ? pageContentHeight(last, margin) : 0;
+  const lastPageFill = Math.min(1, Math.max(0, used / room));
+  return { totalPages, lastPageFill, sparseLastPage: totalPages === 2 && lastPageFill < SPARSE_LAST_PAGE_THRESHOLD };
+}
+
+function marginSteps(fromPt: number, toPt: number): number[] {
+  if (fromPt <= toPt + 0.01) return [];
+  const fromMm = fromPt / PT_PER_MM;
+  const toMm = toPt / PT_PER_MM;
+  const steps: number[] = [];
+  let mm = fromMm - Math.floor(fromMm) > 0.35 ? Math.floor(fromMm) : Math.floor(fromMm) - 1;
+  while (mm > toMm + 0.05) {
+    steps.push(Number((mm * PT_PER_MM).toFixed(2)));
+    mm -= 1;
+  }
+  const final = Number(toPt.toFixed(2));
+  if (steps.length === 0 || Math.abs(steps[steps.length - 1]! - final) > 0.01) steps.push(final);
+  return steps;
+}
+
+function linearSteps(from: number, to: number, step: number): number[] {
+  if (from <= to + 1e-6) return [];
+  const round = (v: number) => Number(v.toFixed(2));
+  const target = round(to);
+  const steps: number[] = [];
+  let value = round(from - step);
+  while (value > target + 1e-6) {
+    steps.push(value);
+    value = round(value - step);
+  }
+  if (steps.length === 0 || steps[steps.length - 1] !== target) steps.push(target);
+  return steps;
+}
+
+export function optimizeToOnePage(resume: Resume, limits: DensityStyle = READABILITY_LIMITS): { fit: boolean; applied: boolean; style: ResumeStyle } {
+  const current = resume.style;
+  const initial = layoutResume(resume);
+  if (initial.pages.length <= 1) return { fit: true, applied: false, style: { ...current } };
+  const floor: DensityStyle = {
+    margin: Math.max(28, Math.min(current.margin, limits.margin)),
+    sectionGap: Math.max(6, Math.min(current.sectionGap, limits.sectionGap)),
+    lineHeight: Math.max(1.15, Math.min(current.lineHeight, limits.lineHeight)),
+    fontSize: Math.max(8.5, Math.min(current.fontSize, limits.fontSize)),
+  };
+  const floorStyle: ResumeStyle = { ...current, ...floor };
+  const floorLaid = layoutResume({ ...resume, style: floorStyle });
+  if (floorLaid.pages.length > 1) {
+    const initialExtra = initial.pages.slice(1).reduce((sum, page) => sum + pageContentHeight(page, current.margin), 0);
+    const floorExtra = floorLaid.pages.slice(1).reduce((sum, page) => sum + pageContentHeight(page, floor.margin), 0);
+    const axes: (keyof DensityStyle)[] = ["margin", "sectionGap", "lineHeight", "fontSize"];
+    const changed = axes.some((axis) => floor[axis] < current[axis] - 0.01);
+    const improves = changed && (floorLaid.pages.length < initial.pages.length || floorExtra < initialExtra - 0.5);
+    return improves ? { fit: false, applied: true, style: floorStyle } : { fit: false, applied: false, style: { ...current } };
+  }
+  const candidate: ResumeStyle = { ...current };
+  const schedule: [keyof DensityStyle, number[]][] = [
+    ["margin", marginSteps(current.margin, floor.margin)],
+    ["sectionGap", linearSteps(current.sectionGap, floor.sectionGap, 1)],
+    ["lineHeight", linearSteps(current.lineHeight, floor.lineHeight, 0.05)],
+    ["fontSize", linearSteps(current.fontSize, floor.fontSize, 0.5)],
+  ];
+  for (const [axis, steps] of schedule) {
+    for (const value of steps) {
+      candidate[axis] = value;
+      if (layoutResume({ ...resume, style: candidate }).pages.length <= 1) return { fit: true, applied: true, style: candidate };
+    }
+  }
+  return { fit: true, applied: true, style: floorStyle };
+}
