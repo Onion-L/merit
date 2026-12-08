@@ -19,7 +19,7 @@ import { toast } from "../ui/toast";
 import { tx } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { assertReadable, parseMarkdown } from "./markdown";
-import { docxToMarkdown, pdfToMarkdown } from "./office";
+import { docxToMarkdown, meritInPdf, pdfToMarkdown } from "./office";
 import { portraitIn } from "./portrait";
 
 /** The largest file read: twenty megabytes, many times any resume. */
@@ -68,24 +68,39 @@ export function importBytes(name: string, bytes: Uint8Array): Resume {
     return restored;
   }
   let resume: Resume | null;
-  if (extension === "pdf") resume = fromMarkdown(pdfToMarkdown(bytes), name);
+  if (extension === "pdf") resume = fromMarkdown(pdfToMarkdown(bytes), name, meritInPdf(bytes));
   else if (extension === "docx") resume = fromMarkdown(docxToMarkdown(bytes), name);
   else if (extension === "md" || extension === "markdown" || extension === "txt") resume = fromMarkdown(text(), name);
   else throw new DataError("unsupported", extension);
   return resume;
 }
 
-/** A resume from Markdown, named for its file unless the file's name says nothing. */
-function fromMarkdown(source: string, fileName: string): Resume {
+/**
+ * A resume from Markdown, named for its file unless the file's name says nothing.
+ * `beside` is what the file says of itself beside its words — the app's own PDF's
+ * envelope (D32), the template, the style and the sections' shape its pages cannot
+ * carry. The words stay the words'; a field the envelope does not say falls back to
+ * what the words say.
+ */
+function fromMarkdown(source: string, fileName: string, beside?: unknown): Resume {
   const content = parseMarkdown(source);
   assertReadable(content);
-  const resume = coerceResume(content);
+  const resume = coerceResume(withEnvelope(content, beside));
   if (!resume) throw new DataError("corrupt", "no resume in the text");
   const stem = fileStem(fileName.replace(/\.[^.]*$/, ""));
   const person = resume.basics.name.trim();
   // The file is named for what it is; the resume is named for who it is about, when the file says only "resume".
   resume.name = uniqueName(person && GENERIC_NAME.test(stem) ? person : stem);
   return resume;
+}
+
+/** The words of a file, with what its envelope says beside them. The envelope's fields are taken where it names them, so a foreign or broken one costs nothing. */
+function withEnvelope(content: unknown, envelope: unknown): unknown {
+  if (content === null || typeof content !== "object" || envelope === null || typeof envelope !== "object") return content;
+  const said = envelope as Record<string, unknown>;
+  const from = content as Record<string, unknown>;
+  const basics = typeof from.basics === "object" && from.basics !== null ? (from.basics as Record<string, unknown>) : {};
+  return { ...from, template: said.template, style: said.style, sectionOrder: said.sectionOrder, hidden: said.hidden, basics: { ...basics, showAvatar: said.showAvatar } };
 }
 
 /** A file's name that says what it holds, not whose it is: `resume.pdf`, `简历.docx`, `document.md`. */

@@ -5,7 +5,8 @@
 // `Picture` for `portrait.ts` to keep.
 import { inflateRawSync, inflateSync } from "zlib";
 import { DataError } from "../domain/backup";
-import { isUrl } from "../domain/resume";
+import { isUrl, sectionOrderOf } from "../domain/resume";
+import type { Resume } from "../domain/resume";
 import { periodIn, sectionOfHeading } from "./markdown";
 import { unfilter } from "./png";
 import type { Pixels } from "./png";
@@ -711,6 +712,52 @@ function mode(values: number[]): number | null {
   for (const value of values) counts.set(Math.round(value * 2), (counts.get(Math.round(value * 2)) ?? 0) + 1);
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
   return top ? top[0] / 2 : null;
+}
+
+/** What the app's own PDF says beside its pages, so the file comes back the resume it left as. */
+const ENVELOPE_FORMAT = "merit-resume-pdf";
+const ENVELOPE_VERSION = 1;
+
+/**
+ * What a resume's pages cannot carry of itself, said beside them in the file: the template, the style, the sections'
+ * order and hiding, and whether the photo is shown. The words stay the pages' alone, so what the envelope says and what
+ * the pages say cannot fall apart; a file that loses the envelope on its way through another tool loses only these.
+ */
+export function pdfEnvelopeOf(resume: Resume): Record<string, unknown> {
+  return {
+    format: ENVELOPE_FORMAT,
+    version: ENVELOPE_VERSION,
+    template: resume.template,
+    style: resume.style,
+    sectionOrder: sectionOrderOf(resume),
+    hidden: resume.hidden,
+    showAvatar: resume.basics.showAvatar,
+  };
+}
+
+/** The envelope the app's own PDF carries in its Info dictionary, as it was written. Nothing where the file has none, or one that is not the app's. */
+export function meritInPdf(bytes: Uint8Array): Record<string, unknown> | null {
+  let objects: Map<number, { dict: string; data: Uint8Array }>;
+  try {
+    objects = pdfObjects(bytes);
+  } catch {
+    return null;
+  }
+  for (const object of objects.values()) {
+    const written = /\/Merit\s*<([0-9A-Fa-f\s]*)>/.exec(object.dict);
+    if (!written) continue;
+    const digits = written[1].replace(/\s/g, "");
+    const json = new Uint8Array(Math.floor(digits.length / 2));
+    for (let at = 0; at < json.length; at++) json[at] = parseInt(digits.slice(at * 2, at * 2 + 2), 16);
+    let read: unknown;
+    try {
+      read = JSON.parse(new TextDecoder().decode(json));
+    } catch {
+      continue;
+    }
+    if (typeof read === "object" && read !== null && (read as Record<string, unknown>).format === ENVELOPE_FORMAT) return read as Record<string, unknown>;
+  }
+  return null;
 }
 
 /** A picture a file holds: as the bytes a decoder reads back — a JPEG or a PNG — or as its pixels, where a PDF writes it unencoded. */

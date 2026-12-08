@@ -1,14 +1,14 @@
 import { expect, test } from "nsh/test";
 import { deflateSync } from "zlib";
-import { coerceResume, DataError } from "../domain/backup";
+import { DataError } from "../domain/backup";
 import { templateIds } from "../domain/resume";
 import { createSampleResume } from "../domain/sample";
 import { installTranslations } from "../i18n";
 import { layoutResume } from "../layout/compose";
 import { Measurer } from "../layout/measure";
 import { bytesOf, deflated, imageOf, pageWith, pdfOf } from "../testing/files";
-import { parseMarkdown } from "./markdown";
-import { docxToMarkdown, pdfToMarkdown, pictureInDocx, pictureInPdf } from "./office";
+import { docxToMarkdown, meritInPdf, pdfEnvelopeOf, pdfToMarkdown, pictureInDocx, pictureInPdf } from "./office";
+import { importBytes } from "./importer";
 import { exportPdf } from "./pdf";
 import { zipFiles } from "./zip";
 
@@ -170,9 +170,11 @@ test("the PDF the app writes reads back as the resume it was written from", asyn
     // A portrait needs a canvas to draw it, which a headless run does not have.
     resume.basics.avatar = "";
     const { document } = layoutResume(resume, measurer);
-    const file = await exportPdf(document.pages, measurer, resume.name);
-    const back = coerceResume({ ...parseMarkdown(pdfToMarkdown(file)), name: resume.name });
-    expect(back).not.toBeNull();
+    const file = await exportPdf(document.pages, measurer, resume.name, pdfEnvelopeOf(resume));
+    const back = importBytes("resume.pdf", file);
+    // What the pages cannot say of the resume — its template and its style — the file says beside them (D32).
+    expect(back.template).toBe(template);
+    expect(back.style).toEqual(resume.style);
     for (const module of ["work", "education", "projects", "skills", "certificates", "languages"] as const) {
       const fields = ({ id, ...rest }: { id: string }) => rest;
       expect(back?.[module].map(fields)).toEqual(resume[module].map(fields));
@@ -180,9 +182,42 @@ test("the PDF the app writes reads back as the resume it was written from", asyn
     // What a reading keeps of a photo is nothing; the rest of the header comes as it was.
     const { avatar, ...basics } = resume.basics;
     void avatar;
-    expect(back?.basics).toEqual({ ...basics, avatar: null });
-    expect(back?.summary).toEqual(resume.summary);
+    expect(back.basics).toEqual({ ...basics, avatar: null });
+    expect(back.summary).toEqual(resume.summary);
   }
+});
+
+test("the envelope carries the sections' order, the hiding and the photo's switch back, and says nothing where it is not the app's", async () => {
+  const measurer = new Measurer();
+  const resume = createSampleResume();
+  resume.template = "twocolumn";
+  // A portrait needs a canvas to draw it, which a headless run does not have.
+  resume.basics.avatar = "";
+  resume.basics.showAvatar = false;
+  resume.sectionOrder = ["skills", "work", "summary", "education", "projects", "certificates", "languages"];
+  resume.hidden = ["languages"];
+  const { document } = layoutResume(resume, measurer);
+  const file = await exportPdf(document.pages, measurer, resume.name, pdfEnvelopeOf(resume));
+  expect(meritInPdf(file)).not.toBeNull();
+  const back = importBytes("resume.pdf", file);
+  expect(back.template).toBe("twocolumn");
+  expect(back.sectionOrder).toEqual(resume.sectionOrder);
+  expect(back.hidden).toEqual(["languages"]);
+  expect(back.basics.showAvatar).toBe(false);
+  // What the hiding kept off the page is in no words: the module comes back empty, and stays hidden.
+  expect(back.languages).toEqual([]);
+  for (const module of ["work", "education", "projects", "skills", "certificates"] as const) {
+    const fields = ({ id, ...rest }: { id: string }) => rest;
+    expect(back[module].map(fields)).toEqual(resume[module].map(fields));
+  }
+  // A file that is not a PDF says nothing; nor one whose envelope is not the app's.
+  expect(meritInPdf(new Uint8Array([0, 1, 2, 3]))).toBeNull();
+  const stranger = (object: unknown) => JSON.stringify(object).split("").map((char) => char.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+  expect(
+    meritInPdf(pdfOf([{ number: 1, dict: `<< /Producer (merit) /Merit <${stranger({ format: "someone-else", version: 1 })}> >>` }])),
+  ).toBeNull();
+  // An envelope that cannot be read as its JSON says nothing either: the bytes of `\{`.
+  expect(meritInPdf(pdfOf([{ number: 1, dict: "/Producer (merit) /Merit <5c7b> >>" }]))).toBeNull();
 });
 
 test("the portrait of a PDF is the largest nearly square picture at the head of its first page", () => {

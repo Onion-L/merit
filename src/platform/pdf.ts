@@ -22,8 +22,8 @@ const IMAGE_LIMIT = 960;
 /** A synthetic slant, for an italic the app has no font of: twelve degrees. */
 const SLANT = 0.21;
 
-/** The pages as a PDF file. Rejects when a font could not be read or a picture could not be drawn. */
-export async function exportPdf(pages: readonly Page[], measurer: Measurer, title: string): Promise<Uint8Array> {
+/** The pages as a PDF file. Rejects when a font could not be read or a picture could not be drawn. `beside` is what the file says of itself beside its pages, as the app's envelope (D32). */
+export async function exportPdf(pages: readonly Page[], measurer: Measurer, title: string, beside?: unknown): Promise<Uint8Array> {
   const setter = new TypeSetter(measurer);
   await setter.load(pages.flatMap((page) => page.items.filter((item): item is TextItem => item.kind === "text")));
 
@@ -43,7 +43,7 @@ export async function exportPdf(pages: readonly Page[], measurer: Measurer, titl
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(page.width)} ${num(page.height)}] /Resources ${names.resources} 0 R /Contents ${contents} 0 R${links.length ? ` /Annots [${links.map((item) => link(item, page.height)).join(" ")}]` : ""} >>`,
     );
   });
-  pdf.set(3, `<< /Title ${textString(title)} /Producer (merit) /Creator (merit) /CreationDate (${today()}) >>`);
+  pdf.set(3, `<< /Title ${textString(title)} /Producer (merit) /Creator (merit) /CreationDate (${today()})${meritOf(beside)} >>`);
   pdf.set(2, `<< /Type /Pages /Count ${pages.length} /Kids [${pageNumbers.map((n) => `${n} 0 R`).join(" ")}] >>`);
   pdf.set(1, `<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /DisplayDocTitle true >> >>`);
   return pdf.build();
@@ -52,6 +52,14 @@ export async function exportPdf(pages: readonly Page[], measurer: Measurer, titl
 /** A number as a PDF writes it: three places at most, no trailing zeros. */
 function num(value: number): string {
   return String(Math.round(value * 1000) / 1000);
+}
+
+/** What the file says beside its pages, as one hex string the Info dictionary may hold: the JSON's bytes, two characters each, so no mark of it needs a way out of a string. Nothing when there is nothing to say. */
+function meritOf(beside: unknown): string {
+  if (typeof beside !== "object" || beside === null) return "";
+  let hex = "";
+  for (const byte of new TextEncoder().encode(JSON.stringify(beside))) hex += byte.toString(16).padStart(2, "0");
+  return ` /Merit <${hex}>`;
 }
 
 /** A color as the pages write it — `#rgb`, `#rrggbb` or `#rrggbbaa` — as red, green, blue and how opaque it is, from 0 to 1. */
