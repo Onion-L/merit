@@ -16,7 +16,8 @@ import { findResume } from "../store/library";
 import { closeExport, exportRequest } from "../shell/overlays";
 import { canWriteFiles, deliver } from "./files";
 import { canShare, offer } from "./share";
-import type { Delivery, MadeFile } from "./files";
+import type { MadeFile } from "./files";
+import { saveWithPanel, nameOfPath } from "./savePanel";
 import { exportFormats, makeExport } from "./exports";
 import type { ExportFormat } from "./exports";
 import { fileStem } from "../domain/resume";
@@ -60,15 +61,19 @@ export function ExportDialog() {
     try {
       const given = await give(await makeExport(current, format), fileStem(current.name));
       closeExport();
+      // A cancelled save panel wrote nothing: nothing to tell.
+      if (given.how === "cancelled") return;
+      const body = given.how === "downloaded" ? "export.downloadedBody" : given.how === "panel" ? "export.savedBody" : "export.doneBody";
+      const share = given.how === "exports" && canShare();
       toast({
         title: tx("export.doneTitle"),
-        detail: tx(given.how === "downloaded" ? "export.downloadedBody" : "export.doneBody", { names: given.names }),
+        detail: tx(body, { names: given.names }),
         tone: "success",
-        actionLabel: canShare() && given.paths.length > 0 ? tx("export.share") : undefined,
-        onAction: () => void offer(given.paths, current.name),
+        actionLabel: share ? tx("export.share") : undefined,
+        onAction: share ? () => void offer(given.paths, current.name) : undefined,
       });
-      // On the desktops the file is in a folder of the app's; the system's sheet is where it goes on from there.
-      if (given.how === "saved") await offer(given.paths, current.name);
+      // Where there was no save panel, the file is in the app's Exports folder; the system's sheet is where it goes on from there.
+      if (given.how === "exports") await offer(given.paths, current.name);
     } catch {
       failed.set(true);
     } finally {
@@ -154,8 +159,8 @@ export function ExportDialog() {
                     <Text class="text-[12px] leading-4 text-muted-foreground">{tx(look.description)}</Text>
                   </View>
                   {busy() === format ? (
-                    <View class="w-5 items-center justify-center">
-                      <Spinner size={15} label={tx("export.preparing")} />
+                    <View class="w-5 items-center justify-center" accessibilityLabel={tx("export.preparing")}>
+                      <Spinner size={15} />
                     </View>
                   ) : (
                     <Icon name="chevron-right" size={15} class="tint-faint-foreground group-hover:tint-muted-foreground" />
@@ -167,7 +172,8 @@ export function ExportDialog() {
                     label={tx("common.copy")}
                     iconSize={14}
                     box={28}
-                    class="mr-1"
+                    class={working ? "mr-1 opacity-40" : "mr-1"}
+                    disabled={working}
                     onPress={() => void copy(format as "markdown" | "json")}
                     testID={`export-copy-${format}`}
                   />
@@ -181,13 +187,31 @@ export function ExportDialog() {
   );
 }
 
-/** Hands the files to the user: saved in the app's folder on the desktops, offered to the browser on the web, as one when there are several. Says how they went, and by what names, which the folder may have changed. */
+/** How the files went: where the user chose, in the app's folder where there is no save panel, or to the browser. */
+type Delivery = "panel" | "exports" | "downloaded" | "cancelled";
+
+/** Hands the files to the user: to the system's save panel on the desktops, to the browser on the web as one when there are several, to the app's Exports folder where there is no save panel. Says how they went, and by what names, which the folder or the user may have changed. */
 async function give(files: MadeFile[], stem: string): Promise<{ how: Delivery; paths: string[]; names: string }> {
-  const out = !canWriteFiles() && files.length > 1 ? [zipFiles(files, `${stem}.zip`)] : files;
-  const given = await deliver(out);
-  return {
-    how: given[0]?.how ?? "downloaded",
-    paths: given.flatMap((file) => (file.path ? [file.path] : [])),
-    names: given.map((file) => file.name).join(", "),
-  };
+  if (!canWriteFiles()) {
+    const out = files.length > 1 ? [zipFiles(files, `${stem}.zip`)] : files;
+    const given = await deliver(out);
+    return {
+      how: "downloaded",
+      paths: given.flatMap((file) => (file.path ? [file.path] : [])),
+      names: given.map((file) => file.name).join(", "),
+    };
+  }
+  try {
+    const saved = await saveWithPanel(files, tx("export.saveTitle"), tx("export.saveButton"));
+    if (saved.cancelled) return { how: "cancelled", paths: [], names: "" };
+    return { how: "panel", paths: saved.paths, names: saved.paths.map(nameOfPath).join(", ") };
+  } catch {
+    // A platform without the dialog (or one that could not show it) keeps the app's own folder as the way out.
+    const given = await deliver(files);
+    return {
+      how: "exports",
+      paths: given.flatMap((file) => (file.path ? [file.path] : [])),
+      names: given.map((file) => file.name).join(", "),
+    };
+  }
 }

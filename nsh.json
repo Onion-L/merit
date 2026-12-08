@@ -69,6 +69,9 @@
       "features": [
         "share"
       ]
+    },
+    "merit-native": {
+      "path": "ext/merit-native"
     }
   }
 }

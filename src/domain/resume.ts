@@ -404,13 +404,13 @@ export function isResumeEmpty(resume: Resume): boolean {
  */
 export function sectionOrderOf(resume: Pick<Resume, "sectionOrder" | "custom">): SectionKey[] {
   const known: SectionKey[] = [...orderedModules, ...resume.custom.map((module) => module.id)];
-  const placed = resume.sectionOrder.filter((module, at) => known.includes(module) && resume.sectionOrder.indexOf(module) === at);
+  const placed = (resume.sectionOrder ?? []).filter((module, at) => known.includes(module) && (resume.sectionOrder ?? []).indexOf(module) === at);
   return [...placed, ...orderedModules.filter((module) => !placed.includes(module)), ...resume.custom.map((module) => module.id).filter((id) => !placed.includes(id))];
 }
 
 /** Whether a section is kept off the page and out of every export, whatever it holds. The head never is. */
 export function isHidden(resume: Pick<Resume, "hidden">, module: SectionKey): boolean {
-  return resume.hidden.some((hidden) => hidden === module);
+  return (resume.hidden ?? []).some((hidden) => hidden === module);
 }
 
 /** Whether a section reaches the page and the exports: it is not hidden, and it has something to show. */

@@ -671,7 +671,6 @@ function leftHTML(S: Frame, locale: Locale): string {
   <div class="brow arow" data-testid="field-basics-avatar">
     <span class="avatar" ${fb("change-avatar", "icon")} data-testid="change-avatar">${b.avatar ? `<img src="${b.avatar}" alt="">` : ic("image-plus", 16)}</span>
     ${T(copy.photo, 13, 16, { style: "flex:1;min-width:0" })}
-    ${b.avatar ? toggleHTML(b.showAvatar, false, "avatar-toggle", copy.showAvatar) : ""}
     <span class="acts-r">${b.avatar ? `<span class="small ic-only" ${fb("remove-avatar", "icon")} data-testid="remove-avatar">${ic("trash-2", 13)}</span>` : ""}<span class="small" ${fb("change-avatar-text", "small")} data-testid="change-avatar-text">${T(copy.change, 13, 16, { color: MUTED })}</span></span>
   </div>`;
   for (const [key, label] of copy.basicsRows) {

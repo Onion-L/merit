@@ -48,7 +48,7 @@ See tests for behavioral verification:
 
 ## Breaks when
 
-- A field is added to `Resume`, `Basics` or a record type without updating `emptyEntry` (or `emptyCustomRecord`), `coerceResume` in `src/domain/` and `src/editor/schema.ts`. A basics change owes the coercion the extras' four-cap too; the extras are not a `FieldDef` — the panel draws them by hand, as it draws the photo row and the photo's switch, `showAvatar`, which the coercion reads and `schema.ts` never will ([D28](../DECISION.md#d28--the-head-carries-up-to-four-label-value-entries-of-the-user-s), [D29](../DECISION.md#d29--the-head-s-photo-is-its-resume-s-to-show-and-every-template-draws-it-at-one-size)).
+- A field is added to `Resume`, `Basics` or a record type without updating `emptyEntry` (or `emptyCustomRecord`), `coerceResume` in `src/domain/` and `src/editor/schema.ts`. A basics change owes the coercion the extras' four-cap too; the extras are not a `FieldDef` — the panel draws them by hand, as it draws the photo row, while the photo's switch, `showAvatar`, is the inspector's, which the coercion reads and `schema.ts` never will ([D28](../DECISION.md#d28--the-head-carries-up-to-four-label-value-entries-of-the-user-s), [D29](../DECISION.md#d29--the-head-s-photo-is-its-resume-s-to-show-and-every-template-draws-it-at-one-size)).
 - A density's number stands outside `styleLimits`: the reader clamps it, and a résumé set in that density reads back as none.
 - `readabilityLimits` drops outside `styleLimits`: backup coercion would clamp an auto-fitted style back to inspector limits.
 - The stored shape changes without incrementing the storage key version or teaching `coerceResume` the prior shape.

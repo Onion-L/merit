@@ -1,10 +1,10 @@
 # platform
 
-The edge of the app: where files come in and go out. It is the only folder that writes files, offers the share sheet or calls the host. Starts at `src/platform/exports.ts` for the way out, and `src/platform/importer.tsx` for the way in.
+The edge of the app: where files come in and go out. It is the only folder that writes files, offers the share sheet, shows the save panel or calls the host. Starts at `src/platform/exports.ts` for the way out, and `src/platform/importer.tsx` for the way in.
 
 ## Rules of the module
 
-- **Nothing leaves the device.** A file reaches the user by being written to the app's own folder or handed to the page for a download, and goes nowhere else.
+- **Nothing leaves the device.** A file reaches the user by being written where the save panel chose, to the app's own folder, or handed to the page for a download, and goes nowhere else.
 - **What comes in is untrusted.** Every parser here reads bytes a stranger wrote. It checks its bounds, and it fails with a `DataError`, never with a hang or a crash.
 - **A file the app makes is a `MadeFile`** (`files.ts`): a name, a type, bytes. Every format produces these from one place, `makeExport`.
 
@@ -26,20 +26,23 @@ See tests for behavioral verification:
 - [PDF text extraction](../../src/platform/pdf.test.ts)
 - [portrait extraction](../../src/platform/portrait.test.ts)
 
-## Export, delivery and the web host (`exports.ts`, `exporter.tsx`, `files.ts`, `zip.ts`, `web/host.js`)
+## Export, delivery and the web host (`exports.ts`, `exporter.tsx`, `files.ts`, `savePanel.ts`, `zip.ts`, `web/host.js`)
 
-`makeExport` is in `exports.ts` and the dialog in `exporter.tsx`. `files.ts` holds `deliver`, `offer` and `uniqueFileName`. `zip.ts` holds `zipFiles`. The writing half of `markdown.ts` holds `toMarkdown`. The web host is `web/host.js`, named by `nsh.json`.
+`makeExport` is in `exports.ts` and the dialog in `exporter.tsx`. `files.ts` holds `deliver`, `offer` and `uniqueFileName`. `savePanel.ts` is the app's one import of `merit-native`, the Rust crate that shows the system's save dialog. `zip.ts` holds `zipFiles`. The writing half of `markdown.ts` holds `toMarkdown`. The web host is `web/host.js`, named by `nsh.json`.
 
 - **Every format is made in one place**, `makeExport(resume, format)`: PDF, PNG, Markdown and JSON.
 - **What goes out is what was on screen.** The PDF and the PNG come from `layoutResume` with the shared `measurer`, the same pages the preview shows (D3). The Markdown and the JSON are made from the résumé alone.
 - **The modules of the user's own go out like the built-ins** ([D27](../DECISION.md#d27--a-module-of-the-user-s-own-is-a-section-of-the-resume-in-one-of-the-two-shapes-its-sections-already-take)): the Markdown writes them in the résumé's order, under the name its user gave, and leaves the hidden and the empty out (see [Markdown round-trip](../../src/platform/markdown.test.ts)); the JSON backup carries the whole résumé (`toBackup`). The way back in reads a heading that names no built-in as a section of the user's own, as the import above says.
 - **The head's extras go out as lines of their own** ([D28](../DECISION.md#d28--the-head-carries-up-to-four-label-value-entries-of-the-user-s)): one `label：value` line a rendered pair, after the ways to reach the person, the colon the résumé's language chooses; a pair with a side empty is written nowhere. See [Markdown round-trip](../../src/platform/markdown.test.ts).
-- **Desktop delivery goes to the app's `Exports` folder, then the share sheet.** Web delivery calls `files.download` across the sandbox.
-- **Several files go to a browser as one ZIP** because a browser may prompt before allowing multiple downloads.
+- **Desktop delivery goes through the system's save panel** ([D31](../DECISION.md#d31--the-desktops-export-through-the-system-s-save-panel-in-the-app-s-own-rust)): `SavePanel.save` in `ext/merit-native` shows the platform's dialog with the first file's name and extension, then writes the files where the user chose — the first under the chosen name, a set's others beside it under their own names, numbered apart from files already there. A cancelled dialog writes nothing and says nothing.
+- **Where there is no save panel, the app's `Exports` folder is the way out**, then the share sheet as before: a platform without file dialogs (headless tests), or one that could not show the panel. Web delivery calls `files.download` across the sandbox.
+- **Several files go to a browser as one ZIP** because a browser may prompt before allowing multiple downloads. The panel writes them as separate files.
 
 See tests for behavioral verification:
 - [canvas host (PNG export, portrait resize, font loading, web list indent)](../../src/platform/exports.test.ts)
 - [delivery and archive](../../src/platform/files.test.ts)
+- [export through the save panel, and a cancelled panel](../../src/app.test.tsx)
+- the save panel's naming and file type in `ext/merit-native` (`cargo test`)
 
 ## Breaks when
 
@@ -49,13 +52,14 @@ See tests for behavioral verification:
 - Keep large byte processing bounded. The NSH test runner interrupts a JavaScript call after two seconds.
 - A format is added without a `DataProblem` kind and its two messages.
 - A host function is added to one of its two places only: the call is refused, or nothing answers it.
-- A file is written outside this folder, or a name is built from `resume.name` by hand.
+- A file is written outside this folder or outside the save panel's chosen folder, or a name is built from `resume.name` by hand.
+- TSX reaches `merit-native` from anywhere but `savePanel.ts`, or a unit test loads it.
 
 ## When to update
 
 - A font is added, removed or mapped differently; the encoding or the subsetting changes.
 - A format, a heading alias, a way of writing a time span or a way of failing is added.
 - A way a PDF's picture can be compressed or coloured is added to the portrait reader; the picture that is taken for a portrait is chosen differently, or the size a photo is kept at moves.
-- A delivery path or a host function is added or removed; the ZIP or the naming rule changes.
+- A delivery path or a host function is added or removed; the save panel's dialog, the ZIP or the naming rule changes.
 - The app's icon changes, its picture is redrawn, or a package stops taking it from `nsh.json`.
 - A field comes to hold a rich text, or the Markdown's marks change.

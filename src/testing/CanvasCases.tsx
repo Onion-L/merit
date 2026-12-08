@@ -71,6 +71,21 @@ function CanvasCases() {
     }
   };
 
+  const runPdfPicture = async () => {
+    try {
+      const resume = createResume({ name: "PDF picture fixture", template: "classic" });
+      // U+2794 is in none of the app's fonts: the PDF draws it as a picture.
+      resume.summary = [{ runs: [{ text: "A ➔ B" }] }];
+      const [file] = await makeExport(resume, "pdf");
+      const header = String.fromCharCode(...file.bytes.subarray(0, 8));
+      await Storage.setItem("pdf-picture-result", JSON.stringify({ header, length: file.bytes.length }));
+      status.set("Done");
+    } catch (error) {
+      await Storage.setItem("pdf-picture-result", JSON.stringify({ error: String(error) }));
+      status.set(String(error));
+    }
+  };
+
   const runPortrait = async () => {
     try {
       // Larger than 2× the 320px target side so `photoFrom` always takes the
@@ -106,6 +121,7 @@ function CanvasCases() {
     <View class="flex-1 flex-col gap-1 bg-background p-2 text-foreground" testID="canvas-cases">
       <View class="flex-row flex-wrap items-center gap-2">
         <View onPress={() => void runPng()} testID="make-png"><Text>Export</Text></View>
+        <View onPress={() => void runPdfPicture()} testID="make-pdf-picture"><Text>PDF picture</Text></View>
         <View onPress={() => void runPortrait()} testID="resize-portrait"><Text>Portrait</Text></View>
         <View onPress={() => void runFont()} testID="load-font"><Text>Font</Text></View>
         <View onPress={() => showPoints.set(true)} testID="show-points"><Text>Points</Text></View>

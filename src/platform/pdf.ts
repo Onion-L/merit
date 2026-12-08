@@ -268,13 +268,17 @@ class Names {
 
   /** A portrait's name in the pages, by the item that draws it. */
   image(item: ImageItem): string {
-    const key = `item:${item.src}`;
+    return this.entry(`item:${item.src}`).name;
+  }
+
+  /** The entry a picture is written under, made the first time it is asked for. */
+  private entry(key: string): Image {
     let image = this.images.get(key);
     if (!image) {
       image = { name: `Im${this.images.size + 1}`, ref: 0, width: 0, height: 0, dx: 0, dy: 0 };
       this.images.set(key, image);
     }
-    return image.name;
+    return image;
   }
 
   /** Where a picture sits beside the place it is drawn for. */
@@ -351,7 +355,7 @@ class Names {
   }
 
   private set(key: string, pixels: Pixels, width: number, height: number, dx: number, dy: number): void {
-    const image = this.images.get(key)!;
+    const image = this.entry(key);
     image.ref = writeImage(this.pdf, pixels);
     image.width = width;
     image.height = height;

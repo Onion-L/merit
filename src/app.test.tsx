@@ -762,25 +762,24 @@ test("a PDF's portrait comes in with its words as the resume's photo", async () 
   app.dispose();
 });
 
-test("the photo's switch stands in both panels, and each writes the one field", async () => {
+test("the photo's switch stands in the inspector, and hides and shows the photo", async () => {
   const app = await start();
   await app.press("text:Sam Taylor — Resume");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
-  // The photo row's and the inspector's, both live while there is a photo.
-  expect(app.shows("id:avatar-toggle")).toBe(true);
+  // One switch, in the inspector's style card: the photo row keeps only the ways to change the photo.
+  expect(app.shows("id:avatar-toggle")).toBe(false);
   expect(app.shows("id:setting-avatar")).toBe(true);
   expect(app.enabled("id:setting-avatar")).toBe(true);
-  await app.press("id:avatar-toggle");
+  await app.press("id:setting-avatar");
   await settled(app, () => saved(app)[0].basics.showAvatar === false);
   // The photo's data stays, for the switch to bring back.
   expect(saved(app)[0].basics.avatar?.startsWith("data:image/")).toBe(true);
-  // The inspector's says the same of the same field.
   await app.press("id:setting-avatar");
   await settled(app, () => saved(app)[0].basics.showAvatar === true);
   app.dispose();
 });
 
-test("without a photo the photo row has no switch and the inspector's stands dimmed", async () => {
+test("without a photo the inspector's switch stands dimmed", async () => {
   const sample = createSampleResume();
   const bare = { ...sample, id: "bare", name: "No Photo — Resume", basics: { ...sample.basics, avatar: null } };
   const app = await start({ [LIBRARY_KEY]: JSON.stringify({ version: 1, resumes: [bare] }) });
@@ -796,7 +795,7 @@ test("switching templates keeps the photo and what its resume says of showing it
   await app.press("text:Sam Taylor — Resume");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
   // Hidden first, so the switch's saying travels with the photo, not only the photo.
-  await app.press("id:avatar-toggle");
+  await app.press("id:setting-avatar");
   await settled(app, () => saved(app)[0].basics.showAvatar === false);
   await app.press("id:template-option-serif");
   await settled(app, () => saved(app)[0].template === "serif");
@@ -813,7 +812,7 @@ test("a photo picked while its switch is off comes in shown, and one undo takes 
   if (await draws(app)) return;
   await app.press("text:Sam Taylor — Resume");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
-  await app.press("id:avatar-toggle");
+  await app.press("id:setting-avatar");
   await settled(app, () => saved(app)[0].basics.showAvatar === false);
   const was = saved(app)[0].basics.avatar;
   // A photo of three bytes the test made: what the pick carries is not the point.
@@ -889,6 +888,45 @@ test("exporting says what it made, or that it could not", async () => {
     await app.waitUntil(() => !app.shows("id:export-dialog"), { timeout: 3000 });
   }
   expect(saved(app).length).toBe(1);
+});
+
+test("a desktop export goes through the save panel, and a cancelled panel writes nothing", async () => {
+  const asked: { name: string; bytes: Uint8Array }[][] = [];
+  const app = await open("../App.tsx", {
+    width: 1440,
+    height: 900,
+    platform: "macos",
+    storage: { "merit.settings.v1": CHINESE },
+    modules: {
+      "merit-native": {
+        "SavePanel.save": (_title: string, _button: string, files: { name: string; bytes: Uint8Array }[]) => {
+          asked.push(files);
+          return asked.length === 1 ? { cancelled: false, paths: files.map((file) => `/tmp/${file.name}`) } : { cancelled: true, paths: [] };
+        },
+      },
+    },
+  });
+  await app.waitUntil(() => app.shows("id:app-header") && app.texts().length > 6 && app.storage()[LIBRARY_KEY] !== undefined, { timeout: 10000 });
+  await openSample(app);
+  await app.press("id:export");
+  await app.waitUntil(() => app.shows("id:export-json"), { timeout: 3000 });
+  await app.press("id:export-json");
+  await app.waitUntil(() => app.texts().includes("Sam Taylor — Resume.json 已保存。"), { timeout: 8000 });
+  expect(app.shows("id:export-dialog")).toBe(false);
+  // A save where the user chose has no action beside it: no empty button, no share.
+  expect(app.shows("id:toast-action-1")).toBe(false);
+  expect(asked.length).toBe(1);
+  expect(asked[0][0].name).toBe("Sam Taylor — Resume.json");
+  expect(Object.keys(asked[0][0].bytes as object).length).toBeGreaterThan(100);
+  // A panel the user closes writes nothing, and the app says nothing of it.
+  await app.press("id:export");
+  await app.waitUntil(() => app.shows("id:export-json"), { timeout: 3000 });
+  await app.press("id:export-json");
+  await app.waitUntil(() => !app.shows("id:export-dialog"), { timeout: 3000 });
+  expect(asked.length).toBe(2);
+  // The first export's toast stands; the cancelled one adds none, and no failure.
+  expect(app.texts().filter((text) => text === "已导出").length).toBe(1);
+  expect(app.texts().includes("导出失败")).toBe(false);
 });
 
 test("a failed browser download can be retried with the same backup and no changes to the library", async () => {

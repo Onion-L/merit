@@ -1,7 +1,8 @@
-// How a file the app makes reaches the user: on the desktops it is written
-// to the app's Exports folder, and on the web the page offers it to the
-// browser as a download. What was saved is offered on by `share.ts`, which
-// keeps the one module the app adds to NSH's out of everything else.
+// How a file the app makes reaches the user: on the desktops through the
+// system's save panel (`savePanel.ts`, D31), else to the app's Exports
+// folder, and on the web the page offers it to the browser as a download.
+// What was saved by the fallback is offered on by `share.ts`, which keeps
+// the one module the app takes from `nsh-extra` out of everything else.
 import { host, platform } from "nsh";
 import process from "process";
 import { mkdir, readdir, writeFile } from "fs/promises";
@@ -64,10 +65,10 @@ export function uniqueFileNames(files: readonly MadeFile[], taken: readonly stri
 }
 
 /**
- * Gives the user a set of files. On the desktops each is saved in the Exports
- * folder, under a name nothing there already has: nothing is written over an
- * earlier export. On the web the browser downloads them. Rejects when a file
- * could not be written.
+ * Gives the user a set of files without a save panel: on the desktops each is
+ * written to the Exports folder, under a name nothing there already has:
+ * nothing is written over an earlier export. On the web the browser downloads
+ * them. Rejects when a file could not be written.
  */
 export async function deliver(files: readonly MadeFile[]): Promise<Given[]> {
   if (canWriteFiles()) {

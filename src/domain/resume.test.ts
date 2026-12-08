@@ -262,6 +262,24 @@ test("a backup keeps the order, the hiding and the names a resume gives its sect
   expect(rough?.sectionTitles).toEqual({ skills: "工具" });
 });
 
+test("sectionOrderOf and isHidden handle undefined sectionOrder and hidden", () => {
+  const custom = [{ id: "own-campus", kind: "text", title: "校园经历", content: emptyRich(), records: [] }];
+  // sectionOrderOf with undefined sectionOrder
+  expect(sectionOrderOf({ sectionOrder: undefined, custom })).toEqual(["summary", "work", "education", "projects", "skills", "certificates", "languages", "own-campus"]);
+  // sectionOrderOf with null sectionOrder
+  expect(sectionOrderOf({ sectionOrder: null as unknown as SectionKey[], custom })).toEqual(["summary", "work", "education", "projects", "skills", "certificates", "languages", "own-campus"]);
+  // isHidden with undefined hidden
+  expect(isHidden({ hidden: undefined }, "work")).toBe(false);
+  // isHidden with null hidden
+  expect(isHidden({ hidden: null as unknown as SectionKey[] }, "work")).toBe(false);
+  // showsSection with undefined hidden
+  const resume: Resume = {
+    ...createSampleResume(),
+    work: [],
+  };
+  expect(showsSection({ ...resume, hidden: undefined }, "work")).toBe(false);
+});
+
 test("a backup keeps the summary as it was made, and one from before the summary was a rich text reads as it meant", () => {
   const made: Resume = {
     ...createSampleResume(),

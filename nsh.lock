@@ -2,6 +2,12 @@
   "version": 2,
   "packages": [
     {
+      "name": "merit-native",
+      "version": "0.1.0",
+      "path": "ext/merit-native",
+      "module": "merit-native"
+    },
+    {
       "name": "nsh-extra",
       "version": "0.8.1",
       "source": "crates.io",

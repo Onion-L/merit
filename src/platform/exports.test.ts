@@ -39,6 +39,17 @@ test("PNG export writes a white 2× A4 image per page even in dark mode, numberi
   }
 });
 
+test("a character none of the app's fonts has is drawn as a picture, and the PDF is still written", async () => {
+  const app = await canvasHost();
+  if (!app) return;
+  await app.press("id:make-pdf-picture");
+  await app.waitUntil(() => app.storage()["pdf-picture-result"] !== undefined, { timeout: 10000 });
+  const result = JSON.parse(app.storage()["pdf-picture-result"]) as { header?: string; length?: number; error?: string };
+  expect(result.error).toBeUndefined();
+  expect(result.header).toBe("%PDF-1.7");
+  expect(result.length).toBeGreaterThan(1000);
+});
+
 test("a portrait redrawn on a real canvas is 320 pixels on its long side", async () => {
   const app = await canvasHost();
   if (!app) return;

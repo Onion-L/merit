@@ -27,7 +27,7 @@ import type editWith from "./edit";
 import { sectionDrag } from "./reorder";
 import type { SectionDrag } from "./reorder";
 import { RichTextField } from "./RichTextField";
-import { Button, Count, Dialog, DropdownMenu, FieldControl, Icon, IconButton, SegmentedControl, TextField, Toggle, toast } from "../ui";
+import { Button, Count, Dialog, DropdownMenu, FieldControl, Icon, IconButton, SegmentedControl, TextField, toast } from "../ui";
 import type { IconName, MenuEntry } from "../ui";
 import { motion } from "../ui/motion";
 
@@ -599,10 +599,6 @@ function Basics(props: { state: EditorState; edit: Edit }) {
             </If>
           </BaseButton>
           <Text class="min-w-0 flex-1 truncate text-[13px] text-foreground">{tx("field.photo")}</Text>
-          {/* The switch the page draws the photo by, beside the ways to change it: there is none to switch while the head keeps no photo. */}
-          <If when={basics().avatar}>
-            <Toggle checked={basics().showAvatar} onChange={(show) => edit.showAvatar(show)} accessibilityLabel={tx("field.showAvatar")} testID="avatar-toggle" class="mr-1" />
-          </If>
           <View class="flex-row items-center gap-0.5">
             <If when={basics().avatar}>
               <SmallAction icon="trash-2" label={tx("field.removeAvatar")} onPress={() => edit.basics("avatar", null)} testID="remove-avatar" />

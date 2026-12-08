@@ -60,7 +60,7 @@ function Card(props: { item: Shown }) {
     await motion.play("fadeOutDown");
     dismiss(item.id);
   };
-  setTimeout(() => void leave(), item.duration ?? (item.onAction ? 7500 : 4500));
+  setTimeout(() => void leave(), item.duration ?? (item.onAction && item.actionLabel ? 7500 : 4500));
   const look = toneIcon[item.tone ?? "info"];
   return (
     <View
@@ -73,7 +73,7 @@ function Card(props: { item: Shown }) {
         <Text class="text-xs font-medium text-foreground">{item.title}</Text>
         {item.detail ? <Text class="text-[11.5px] leading-4 text-muted-foreground">{item.detail}</Text> : null}
       </View>
-      {item.onAction ? (
+      {item.onAction && item.actionLabel ? (
         <BaseButton
           class={`rounded-(--radius) bg-primary px-2.5 py-1 ${feedback} active:scale-95`}
           onPress={() => {

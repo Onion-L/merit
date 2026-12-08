@@ -1,0 +1,12 @@
+[package]
+name = "merit-native"
+version = "0.1.0"
+edition = "2024"
+keywords = ["nshm"]
+
+[lib]
+name = "merit_native"
+path = "src/lib.rs"
+
+[dependencies]
+nsh-core = "0.8.1"
