@@ -7,7 +7,7 @@
 // grip to another place.
 import { Button as BaseButton, Collapsible, Select } from "nsh/base";
 import { Image, LayoutAnimation, Picker, Scroll, Text, View, effect, signal, untracked } from "nsh";
-import type { Accessor, JSX, ScrollRef } from "nsh";
+import type { Accessor, JSX, ScrollRef, ViewRef } from "nsh";
 import { customModuleOf, dateStyleOf, EXTRAS_LIMIT, formatMonth, isHidden, isProficiency, proficiencies, sectionOrderOf } from "../domain/resume";
 import type { CustomKind, CustomModule, Entry, Extra, ListModule, OrderedModule, SectionKey } from "../domain/resume";
 import { moduleTitle, moduleTitleIn, tx } from "../i18n";
@@ -40,6 +40,13 @@ interface Tools {
   state: EditorState;
   edit: Edit;
   drag: SectionDrag;
+  follow: Follow;
+}
+
+/** A request to bring a part of the panel into view, and the way the part that answers it says it is there. */
+interface Follow {
+  target: Accessor<string | null>;
+  arrived: () => void;
 }
 
 /** Where the line that marks a dragged section's place is drawn: above the section it goes before, or below the last one. */
@@ -118,15 +125,23 @@ function Card(props: { dim?: boolean; children?: JSX.Element }) {
 }
 
 /** A section's title row: what folds it, how many records it holds, and, for a section the user has a hand in, what hides it, names it again and drags it. */
-function Section(props: { id: string; icon: IconName; title: string; count: number; folded: Accessor<boolean>; onToggle: () => void; children?: JSX.Element; section?: SectionKey; tools?: Tools; landing?: Landing }) {
+function Section(props: { id: string; icon: IconName; title: string; count: number; folded: Accessor<boolean>; onToggle: () => void; children?: JSX.Element; section?: SectionKey; tools?: Tools; landing?: Landing; follow?: Follow }) {
   const { section, tools } = props;
   // A section after the head comes with what works on it; the head comes with neither.
   const mine = section !== undefined && tools !== undefined ? { section, tools } : null;
   const hidden = () => mine !== null && isHidden(mine.tools.state.resume(), mine.section);
   const naming = () => mine !== null && mine.tools.state.renaming() === mine.section;
   const dragged = () => mine !== null && mine.tools.drag.module() === mine.section;
+  // A request names this section: it brings itself into view once it is laid out.
+  const follow = props.follow ?? (mine !== null ? mine.tools.follow : undefined);
+  let root: ViewRef | undefined;
+  effect(() => {
+    if (!root || !follow || follow.target() !== props.id) return;
+    follow.arrived();
+    root.reveal({ vertical: "start" });
+  });
   return (
-    <Collapsible open={!props.folded()} reveal revealSpring={motion.fold} class="relative flex-col gap-1 pb-3" content={props.children}>
+    <Collapsible open={!props.folded()} reveal revealSpring={motion.fold} class="relative flex-col gap-1 pb-3" content={props.children} ref={(node) => (root = node ?? undefined)}>
       <If when={props.landing?.ringed === true}>
         <View class="pointer-events-none absolute -left-1 -right-1 -top-1 bottom-2 rounded-2xl border-[1.5px] border-primary" testID="section-ring" />
       </If>
@@ -343,9 +358,16 @@ function LevelInput(props: { value: string; onChange: (value: string) => void; a
 }
 
 /** One record of a section: a row that opens into its fields, and a menu on its grip (to move it, to take it away). A record of a module of the user's own comes with its section's key, its fields being one shape between them. */
-function EntryRow(props: { def: ModuleDef; section: SectionKey; entry: RecordSignal; position: Accessor<number>; total: Accessor<number>; state: EditorState; edit: Edit; onLayout: (id: string, y: number) => void; divider: boolean }) {
+function EntryRow(props: { def: ModuleDef; section: SectionKey; entry: RecordSignal; position: Accessor<number>; total: Accessor<number>; state: EditorState; edit: Edit; follow: Follow; divider: boolean }) {
   const { def, entry, state, edit } = props;
   const id = () => entry().id;
+  // A request names this record: it brings itself into view once it is laid out, its fields open.
+  let root: ViewRef | undefined;
+  effect(() => {
+    if (!root || props.follow.target() !== id()) return;
+    props.follow.arrived();
+    root.reveal({ vertical: "start" });
+  });
   const history = () => historyOf(state.resume().id);
   const value = (key: string) => {
     const field = entry()[key];
@@ -371,7 +393,7 @@ function EntryRow(props: { def: ModuleDef; section: SectionKey; entry: RecordSig
   return (
     <View
       class={`flex-col ${props.divider ? "border-b border-card-border" : ""}`}
-      onLayout={(e) => props.onLayout(id(), e.bounds.origin.y + e.bounds.size.height / 2)}
+      ref={(node) => (root = node ?? undefined)}
       testID={`entry-${id()}`}
     >
       <Collapsible open={open()} reveal revealSpring={motion.fold} class="flex-col" content={<View class="flex-col gap-2.5 px-3 pb-3">{form()}</View>}>
@@ -474,7 +496,7 @@ function EntryRow(props: { def: ModuleDef; section: SectionKey; entry: RecordSig
 }
 
 /** A section that holds any number of records: a list module's own shape of record, or a module of the user's own at its key. The key is the row's: the panel draws one of these a section. */
-function ListSection(props: { def: ModuleDef; section: SectionKey; tools: Tools; landing: Landing; onLayout: (id: string, y: number) => void }) {
+function ListSection(props: { def: ModuleDef; section: SectionKey; tools: Tools; landing: Landing }) {
   const { def, tools } = props;
   const { state, edit } = tools;
   const section = props.section;
@@ -492,7 +514,7 @@ function ListSection(props: { def: ModuleDef; section: SectionKey; tools: Tools;
       <Card dim={isHidden(state.resume(), section)}>
         <Each of={list()} key={(entry) => entry.id}>
           {(entry, index) => (
-            <EntryRow def={def} section={section} entry={entry as RecordSignal} position={index} total={() => list().length} state={state} edit={edit} onLayout={props.onLayout} divider />
+            <EntryRow def={def} section={section} entry={entry as RecordSignal} position={index} total={() => list().length} state={state} edit={edit} follow={tools.follow} divider />
           )}
         </Each>
         <AddRow label={addLabel()} onPress={add} testID={`add-${section}`} />
@@ -576,13 +598,13 @@ function ExtraRow(props: { extra: Accessor<Entry<Extra>>; position: Accessor<num
 }
 
 /** Who the person is: the photo, and how to reach them, a row each. The head is always first and always shown, so its title offers nothing but folding. */
-function Basics(props: { state: EditorState; edit: Edit }) {
+function Basics(props: { state: EditorState; edit: Edit; follow: Follow }) {
   const { state, edit } = props;
   const basics = () => state.resume().basics;
   const focus = () => state.lit.set(blockOf("basics"));
   const folded = () => isFolded(state, "basics");
   return (
-    <Section icon="user" title={tx("module.basics")} count={0} folded={folded} onToggle={() => foldSection(state, "basics", !folded())} id="basics">
+    <Section icon="user" title={tx("module.basics")} count={0} folded={folded} onToggle={() => foldSection(state, "basics", !folded())} id="basics" follow={props.follow}>
       <Card>
         <View class="h-11 flex-row items-center gap-2.5 border-b border-card-border pl-3 pr-2" testID="field-basics-avatar">
           <BaseButton
@@ -702,7 +724,7 @@ function OwnSection(props: { module: Accessor<SectionKey>; tools: Tools; landing
 }
 
 /** A section after the head, in the place the resume gives it: a module of the user's own among the built-ins. */
-function OrderedSection(props: { module: Accessor<SectionKey>; tools: Tools; landing: Landing; onLayout: (id: string, y: number) => void }) {
+function OrderedSection(props: { module: Accessor<SectionKey>; tools: Tools; landing: Landing }) {
   const module = () => props.module();
   const own = () => customModuleOf(props.tools.state.resume(), module());
   const list = () => {
@@ -714,11 +736,11 @@ function OrderedSection(props: { module: Accessor<SectionKey>; tools: Tools; lan
       when={own() === undefined}
       else={
         <If when={own()!.kind === "list"} else={<OwnSection module={props.module} tools={props.tools} landing={props.landing} />}>
-          <ListSection def={customListDef()} section={module()} tools={props.tools} landing={props.landing} onLayout={props.onLayout} />
+          <ListSection def={customListDef()} section={module()} tools={props.tools} landing={props.landing} />
         </If>
       }
     >
-      <If when={module() === "summary"} else={<ListSection def={moduleDef(list())} section={module()} tools={props.tools} landing={props.landing} onLayout={props.onLayout} />}>
+      <If when={module() === "summary"} else={<ListSection def={moduleDef(list())} section={module()} tools={props.tools} landing={props.landing} />}>
         <Summary tools={props.tools} landing={props.landing} />
       </If>
     </If>
@@ -821,11 +843,12 @@ function AddModuleDialog(props: { state: EditorState; edit: Edit }) {
 
 export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
   const { state, edit } = props;
-  // Where each record's row is in the scrolling content, as the rows report it.
-  const places = new Map<string, number>();
   let scroll: ScrollRef | undefined;
   // Where the list is scrolled to now, so that a drag can scroll it further.
   let scrolled = 0;
+  // The part of the panel a request on the page names: the section or record that answers it brings itself into view.
+  const targetKey = signal<string | null>(null);
+  const follow: Follow = { target: targetKey, arrived: () => targetKey.set(null) };
   /** The sections after the head, in the order the resume shows them. */
   const order = () => sectionOrderOf(state.resume());
   const drag = sectionDrag({
@@ -836,7 +859,7 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
     },
     scrollBy: (by) => scroll?.scrollTo({ y: scrolled + by, animated: false }),
   });
-  const tools: Tools = { state, edit, drag };
+  const tools: Tools = { state, edit, drag, follow };
   /** Where the line that marks a dragged section's place is, for the section `module`: above the one it goes before, or, at the end, below the last one that is not the dragged one. */
   const lineOf = (module: SectionKey): Line => {
     if (!drag.moves()) return null;
@@ -852,17 +875,16 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
 
   // Follow the reveal request only. Tracking the folding or expansion state
   // here would rerun the effect on its own writes.
-  const targetKey = signal<string | null>(null);
   effect(() => {
     const ask = state.toFields();
-    if (!ask || !scroll) return;
+    if (!ask) return;
     foldSection(state, ask.ref.module, false);
     const entryId = ask.ref.entryId;
     if (entryId !== undefined) {
       untracked(() => state.expanded.set({ ...state.expanded(), [ask.ref.module]: entryId }));
       state.bulletFocus.set({ entryId, nonce: ask.nonce });
     }
-    // Set the target key; it will be scrolled to once the position is recorded via onLayout.
+    // The row or section it names brings itself into view once it is laid out.
     targetKey.set(ask.ref.entryId ?? ask.ref.module);
   });
 
@@ -878,16 +900,9 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
         }}
         testID="fields-scroll"
       >
-        <Basics state={state} edit={edit} />
+        <Basics state={state} edit={edit} follow={follow} />
         <Each of={order()} key={(section) => section}>
-          {(section) => <OrderedSection module={section} tools={tools} landing={landingOf(section())} onLayout={(id, y) => {
-            places.set(id, y);
-            // If this is the target item being revealed, scroll to it now.
-            if (id === targetKey() && scroll) {
-              scroll.scrollTo({ y: Math.max(0, y - 200), animated: true });
-              targetKey.set(null);
-            }
-          }} />}
+          {(section) => <OrderedSection module={section} tools={tools} landing={landingOf(section())} />}
         </Each>
         {/* A module of the user's own is made here, at the end of the sections it will join. */}
         <AddRow label={tx("editor.addModule")} onPress={() => state.addingModule.set(true)} testID="add-module" />

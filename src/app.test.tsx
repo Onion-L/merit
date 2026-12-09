@@ -988,6 +988,13 @@ function above(app: App, first: string, second: string): boolean {
   return a !== null && b !== null && a.y < b.y;
 }
 
+/** Whether what `id` names stands inside the box what `container` names draws, on the screen as it is. */
+function within(app: App, id: string, container: string): boolean {
+  const box = app.layout(`id:${container}`);
+  const inner = app.layout(`id:${id}`);
+  return box !== null && inner !== null && inner.y >= box.y - 1 && inner.y < box.y + box.height;
+}
+
 test("a section is dragged by its title to another place: the page, the panel and what is saved follow, and the move can be taken back", async () => {
   const app = await start();
   await openSample(app);
@@ -1928,6 +1935,11 @@ test("clicking an entry in the preview scrolls the fields panel to that entry", 
   // After clicking, the section should expand and the entry should be visible and open.
   await app.waitUntil(() => app.shows(`id:entry-${secondEntryId}`), { timeout: 3000 });
   await app.waitUntil(() => app.shows(`id:input-${secondEntryId}-company`), { timeout: 3000 });
+  // The panel is scrolled to the record, not merely showing it in its content.
+  await app.waitUntil(() => within(app, `entry-${secondEntryId}`, "fields-scroll"), { timeout: 3000 });
+  // A section pressed on the page comes into view too.
+  await app.press("id:block-summary-section");
+  await app.waitUntil(() => within(app, "section-summary", "fields-scroll"), { timeout: 3000 });
 });
 
 test("page status updates live, keeps the inspector uncluttered, shows a sparse-page banner below 30% fill, fits onto one page, and undoes in one step", async () => {
