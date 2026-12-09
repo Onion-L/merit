@@ -11,8 +11,8 @@ export const motion = {
   slow: 300,
   /** Popups and sheets: out a little past where they stop, and settle. */
   spring: { stiffness: 520, damping: 34 },
-  /** A section folding: it stops where it is going, and does not spring past it. */
-  fold: { stiffness: 180, damping: 27, mass: 1 },
+  /** A section folding: quick and firm, stopping where it goes. */
+  fold: { stiffness: 1000, damping: 63, mass: 1 },
   /** Layout: views moving to new places. */
   layoutSpring: { type: "spring", stiffness: 520, damping: 36, mass: 1 } as const,
 } as const;
