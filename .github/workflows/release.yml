@@ -22,11 +22,11 @@ permissions:
 jobs:
   release-macos:
     name: Package & release macOS DMG
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 60
     env:
       NSH_VERSION: v0.8.1
-      APP_BUNDLE: merit.app
+      APP_BUNDLE: Merit.app
       LATEST_DMG: Merit-macos-universal.dmg
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -191,6 +191,7 @@ jobs:
           ARGS=(
             --target macos
             --arch universal
+            --name Merit
             --app-version "$APP_VERSION"
             --build "$GITHUB_RUN_NUMBER"
             -o dist/app
@@ -202,13 +203,18 @@ jobs:
           nsh package "${ARGS[@]}"
 
           APP_PATH="dist/app/$APP_BUNDLE"
-          ARCHS="$(lipo -archs "$APP_PATH/Contents/MacOS/merit")"
+          ARCHS="$(lipo -archs "$APP_PATH/Contents/MacOS/Merit")"
           echo "Packaged architectures: $ARCHS"
           if [[ "$ARCHS" != *"arm64"* ]] || [[ "$ARCHS" != *"x86_64"* ]]; then
             echo "::error::Expected universal binary (arm64 + x86_64), got: $ARCHS"
             exit 1
           fi
-          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+
+          if [ "$SIGN_MODE" = "signed" ]; then
+            .github/macos/inject-icon.sh "$APP_PATH" "$SIGN_IDENTITY"
+          else
+            .github/macos/inject-icon.sh "$APP_PATH"
+          fi
 
       - name: Notarize app bundle, build DMG, and notarize DMG
         shell: bash
@@ -256,18 +262,10 @@ jobs:
             rm -f "$APP_NOTARY_ZIP"
           fi
 
-          DMG_STAGE="$RUNNER_TEMP/dmg-stage"
-          rm -rf "$DMG_STAGE"
-          mkdir -p "$DMG_STAGE"
-          cp -R "$APP_PATH" "$DMG_STAGE/"
-          ln -s /Applications "$DMG_STAGE/Applications"
-
-          hdiutil create \
-            -volname "Merit" \
-            -srcfolder "$DMG_STAGE" \
-            -ov \
-            -format UDZO \
-            "$VERSIONED_DMG"
+          if ! command -v uv >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install uv
+          fi
+          .github/dmg/build.sh "$APP_PATH" "$VERSIONED_DMG" "Merit"
           hdiutil verify "$VERSIONED_DMG"
 
           if [ "$SIGN_MODE" = "signed" ]; then
