@@ -22,8 +22,8 @@ permissions:
 jobs:
   release-macos:
     name: Package & release macOS DMG
-    runs-on: macos-26
-    timeout-minutes: 45
+    runs-on: macos-latest
+    timeout-minutes: 60
     env:
       NSH_VERSION: v0.8.1
       APP_BUNDLE: merit.app
