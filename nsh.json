@@ -1,7 +1,7 @@
 {
   "name": "merit",
   "id": "dev.onionl.merit",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "icon": "assets/icon.png",
   "web": {
     "host": "web/host.js"
