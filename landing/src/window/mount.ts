@@ -75,7 +75,8 @@ function start(host: HTMLElement, initialLocale: Locale): WindowMount {
   const override: { template?: TemplateId; density?: Density; style?: Partial<ResumeStyle>; accent?: string; font?: string; zoom?: "fit" | number; lit?: BlockRef | null } = {};
   const ZOOM_STEPS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2] as const;
   const engine = meritEngine();
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // At a phone's scale a half-written sample reads as a broken page, so it opens on the finished résumé too.
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches || host.clientWidth < NARROW.below;
   let lastSig: Frame["sig"] | null = null;
   let playing = false;
   let started = 0;
@@ -211,7 +212,7 @@ function start(host: HTMLElement, initialLocale: Locale): WindowMount {
     frame = requestAnimationFrame(tick);
   };
 
-  if (reduced) {
+  if (still) {
     /* nothing moves: the finished résumé stands there from the first frame */
     shown = engine.duration;
     draw(engine.seek(engine.duration, override));

@@ -1,6 +1,5 @@
 // What the page says in Simplified Chinese and English, apart from the app's own UI strings inside the window.
 import type { Locale } from "./i18n";
-import type { TemplateId } from "./window/types";
 
 export interface PageContent {
   name: string;
@@ -10,13 +9,8 @@ export interface PageContent {
   languageSwitchLabel: string;
   pillars: { title: string; text: string }[];
   templates: {
-    title: string;
-    tag: string;
-    lead: string;
-    lines: Record<TemplateId, string>;
     pick: string;
     accent: string;
-    accentNote: string;
     sampleLabel: string;
     sampleZh: string;
     sampleEn: string;
@@ -31,10 +25,8 @@ export interface PageContent {
     ariaLabel: string;
     titleLine1: string;
     titleLine2: string;
-    note: string;
   };
   footer: {
-    privacy: string;
     github: string;
   };
 }
@@ -64,24 +56,8 @@ export const contentByLocale: Record<Locale, PageContent> = {
     ],
 
     templates: {
-      title: "一套内容，九种版式。",
-      tag: "模板与样式",
-      lead: "每套模板都预设了协调的字体与强调色。点击任意模板缩略图，实时查看同一份简历在不同版式下的 A4 排版效果。",
-      /** What each template is, in a line, keyed as the app names its templates (`window/templates.ts`). */
-      lines: {
-        classic: "单栏结构搭配利落的横线分隔，传统耐看，适配绝大多数求职场景。",
-        serif: "衬线字体配合居中抬头，气质沉稳克制，读起来舒展从容。",
-        twocolumn: "侧栏归纳技能与语言，主栏聚焦经历与教育，一页能容纳更多信息。",
-        swiss: "粗体标题配醒目的强调色横线，结构一目了然，利落而有秩序。",
-        minimal: "去掉多余分隔线，以更轻盈的字重与充足留白拉开层次，让视线聚焦内容本身。",
-        timeline: "用一条纵向时间轴串联起每段履历，职业发展脉络清晰直观。",
-        "compact-career": "单栏高密度、页眉分明，一页装下更多内容，适合应届生与常规岗位。",
-        "modern-header": "页眉强调清晰，正文单栏流畅，兼顾辨识度与投递系统解析。",
-        "asymmetric-sidebar": "左窄栏放联系与技能，右主栏聚焦经历，内容不多也显得饱满。",
-      },
       pick: "选择模板",
       accent: "强调色",
-      accentNote: "应用内还支持输入任意 #HEX 色值自定义。",
       sampleLabel: "简历样本",
       sampleZh: "中文简历",
       sampleEn: "English",
@@ -131,11 +107,9 @@ export const contentByLocale: Record<Locale, PageContent> = {
       /** The ask, in two halves: one line where there is room for it, two on a phone. */
       titleLine1: "无需注册，",
       titleLine2: "打开就能写。",
-      note: "不联网、免登录，下载即可在本地开始编写你的第一份简历。",
     },
 
     footer: {
-      privacy: "Merit 坚持本地优先：无账号体系、无后端服务、不收集任何个人数据。",
       github: "GitHub",
     },
   },
@@ -163,23 +137,8 @@ export const contentByLocale: Record<Locale, PageContent> = {
     ],
 
     templates: {
-      title: "One resume, nine distinct layouts.",
-      tag: "Templates & Style",
-      lead: "Each template comes with a paired typeface and accent color. Pick any thumbnail to see the same content reflow on A4.",
-      lines: {
-        classic: "Single column with crisp horizontal rules — clean, familiar, and dependable for any application.",
-        serif: "Serif typography and a centered header — quiet, poised, and effortless to read.",
-        twocolumn: "Skills and languages in a side column, experience in the main column — fits more onto a single page.",
-        swiss: "Bold section headings anchored by accent rules — direct, structured, and crisp.",
-        minimal: "No divider rules; lighter weights and generous whitespace let the words carry the page.",
-        timeline: "A vertical rail linking each milestone with a clear chronological flow.",
-        "compact-career": "A dense single column under a clear head — fits more of a first résumé on one page.",
-        "modern-header": "A clear head over an even, single flow — distinct, and steady for systems that parse.",
-        "asymmetric-sidebar": "Contacts and skills in a narrow column beside your experience — a full page, however little is in it.",
-      },
       pick: "Choose a template",
       accent: "Accent",
-      accentNote: "Enter any custom #HEX color inside the app.",
       sampleLabel: "Sample resume",
       sampleZh: "Chinese",
       sampleEn: "English",
@@ -227,11 +186,9 @@ export const contentByLocale: Record<Locale, PageContent> = {
       ariaLabel: "Download Merit",
       titleLine1: "No account needed. ",
       titleLine2: "Just open and write.",
-      note: "Offline and private — download Merit and start writing locally.",
     },
 
     footer: {
-      privacy: "Merit is strictly local-first: no accounts, no backend, and zero data collection.",
       github: "GitHub",
     },
   },

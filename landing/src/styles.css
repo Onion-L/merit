@@ -86,17 +86,48 @@
       opacity 700ms var(--ease-out-soft),
       translate 700ms var(--ease-out-soft);
   }
-  /* a template's page arriving in its frame */
-  @keyframes page-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
+  /* The next page is clipped by the scroll position, with a crisp line at the seam. */
+  .template-next {
+    position: absolute;
+    inset: 0;
+    will-change: clip-path;
+  }
+  .template-wipe {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 2;
+    width: 2px;
+    pointer-events: none;
+    background: rgb(19 34 59 / 0.42);
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5), 0 0 12px rgb(19 34 59 / 0.12);
+    transform: translateX(-50%);
+    will-change: left, opacity;
+  }
+  /* Compact stages also fit a short phone viewport. */
+  @media (max-width: 639px) and (max-height: 740px) {
+    .template-scroll-stage {
+      padding-top: 8px !important;
+      padding-bottom: 8px !important;
     }
   }
-  .page-in {
-    animation: page-in 320ms var(--ease-out-soft) both;
+  @media (min-width: 640px) and (max-width: 1023px) {
+    .template-scroll-stage {
+      padding-top: 64px !important;
+      padding-bottom: 8px !important;
+    }
+    .template-preview {
+      max-width: 46svh !important;
+    }
+  }
+  @media (min-width: 1024px) and (max-height: 820px) {
+    .template-scroll-stage {
+      padding-top: 12px !important;
+      padding-bottom: 12px !important;
+    }
+    .template-preview {
+      max-width: 50svh !important;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     [data-revealed="waiting"],
@@ -105,8 +136,17 @@
       translate: none;
       transition: none;
     }
-    .page-in {
-      animation: none;
+    .template-scroll-track {
+      height: auto !important;
+    }
+    .template-scroll-stage {
+      position: relative !important;
+      min-height: auto !important;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) and (max-width: 1023px) {
+    .template-scroll-stage {
+      padding-top: 64px !important;
     }
   }
 }

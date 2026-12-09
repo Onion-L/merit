@@ -37,7 +37,6 @@ export function DownloadCta() {
             <span className="block sm:inline">{content.cta.titleLine1}</span>
             <span className="block sm:inline">{content.cta.titleLine2}</span>
           </h2>
-          <p className="mt-4 max-w-[460px] text-[16px] leading-[1.65] text-ink-soft">{content.cta.note}</p>
           <DownloadButton size="large" className="mt-8 max-sm:w-full max-sm:max-w-[320px]" />
           <p className="mt-4 text-[13px] leading-[1.5] text-ink-muted">{meta.requirement}</p>
         </Reveal>
