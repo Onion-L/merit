@@ -7,7 +7,7 @@
 // grip to another place.
 import { Button as BaseButton, Collapsible, Select } from "nsh/base";
 import { Image, LayoutAnimation, Picker, Scroll, Text, View, effect, signal, untracked } from "nsh";
-import type { Accessor, JSX, ScrollRef, ViewRef } from "nsh";
+import type { Accessor, JSX, PanEvent, ScrollRef, ViewRef } from "nsh";
 import { customModuleOf, dateStyleOf, EXTRAS_LIMIT, formatMonth, isHidden, isProficiency, proficiencies, sectionOrderOf } from "../domain/resume";
 import type { CustomKind, CustomModule, Entry, Extra, ListModule, OrderedModule, SectionKey } from "../domain/resume";
 import { moduleTitle, moduleTitleIn, tx } from "../i18n";
@@ -24,9 +24,8 @@ import { basicFields, customListDef, fieldsOf, hasPeriod, moduleDef } from "./sc
 import type { FieldDef, FieldKind, ModuleDef } from "./schema";
 import { Field, LineInput, PeriodInput, problemOf } from "./inputs";
 import type editWith from "./edit";
-import { sectionDrag } from "./reorder";
-import type { SectionDrag } from "./reorder";
-import { RichTextField } from "./RichTextField";
+import { listDrag, recordLine } from "./reorder";
+import type { ListDrag } from "./reorder";import { RichTextField } from "./RichTextField";
 import { Button, Count, Dialog, DropdownMenu, FieldControl, Icon, IconButton, SegmentedControl, TextField, toast } from "../ui";
 import type { IconName, MenuEntry } from "../ui";
 import { motion } from "../ui/motion";
@@ -39,8 +38,16 @@ type RecordSignal = Accessor<AnyRecord>;
 interface Tools {
   state: EditorState;
   edit: Edit;
-  drag: SectionDrag;
+  drag: ListDrag<SectionKey>;
+  records: RecordDrag;
   follow: Follow;
+}
+
+/** What drags the records of a section: the one list being dragged in, and the grip a row's handle takes. */
+interface RecordDrag {
+  drag: ListDrag<string>;
+  section: Accessor<string | null>;
+  grip: (section: string, id: string) => { onPanStart: (e: PanEvent) => void; onPanEnd: (e: PanEvent) => void };
 }
 
 /** A request to bring a part of the panel into view, and the way the part that answers it says it is there. */
@@ -52,7 +59,7 @@ interface Follow {
 /** Where the line that marks a dragged section's place is drawn: above the section it goes before, or below the last one. */
 type Line = "above" | "below" | null;
 
-/** What a drag marks a section with: the line where the dragged one lands beside it, or the ring around the block it comes after. */
+/** What a drag marks a section or record with: the line where the dragged one lands beside it, or the ring around the block it comes after. */
 interface Landing {
   line: Line;
   ringed: boolean;
@@ -131,7 +138,7 @@ function Section(props: { id: string; icon: IconName; title: string; count: numb
   const mine = section !== undefined && tools !== undefined ? { section, tools } : null;
   const hidden = () => mine !== null && isHidden(mine.tools.state.resume(), mine.section);
   const naming = () => mine !== null && mine.tools.state.renaming() === mine.section;
-  const dragged = () => mine !== null && mine.tools.drag.module() === mine.section;
+  const dragged = () => mine !== null && mine.tools.drag.key() === mine.section;
   // A request names this section: it brings itself into view once it is laid out.
   const follow = props.follow ?? (mine !== null ? mine.tools.follow : undefined);
   let root: ViewRef | undefined;
@@ -151,7 +158,7 @@ function Section(props: { id: string; icon: IconName; title: string; count: numb
       <If when={props.landing?.line === "below"}>
         <View class="pointer-events-none absolute bottom-1 left-0 right-0 h-0.5 rounded-full bg-primary" testID="section-line" />
       </If>
-      <View class="group h-9 flex-row items-center gap-1 rounded-md px-1 transition duration-100 hover:bg-accent" classList={{ "opacity-40": dragged() }} testID={`section-${props.id}`} ref={mine ? mine.tools.drag.title(mine.section) : undefined}>
+      <View class="group h-9 flex-row items-center gap-1 rounded-md px-1 transition duration-100 hover:bg-accent" classList={{ "opacity-40": dragged() }} testID={`section-${props.id}`} ref={mine ? mine.tools.drag.row(mine.section) : undefined}>
         <BaseButton
           class={`flex-row items-center gap-1.5 self-stretch rounded-md px-1 transition duration-100 active:scale-[0.99] ${naming() ? "" : "min-w-0 flex-1"}`}
           onPress={props.onToggle}
@@ -288,24 +295,55 @@ function SectionName(props: { mine: { section: SectionKey; tools: Tools } }) {
 function FloatingTitle(props: { tools: Tools }) {
   const { state, drag } = props.tools;
   const name = () => {
-    const section = drag.module();
+    const section = drag.key();
     return section === null ? "" : nameOf(state, section);
   };
   const count = () => {
-    const section = drag.module();
+    const section = drag.key();
     return section === null ? 0 : countOf(state, section);
   };
   return (
-    <If when={drag.module() !== null}>
+    <If when={drag.key() !== null}>
       <View class="pointer-events-none absolute left-3 right-3" style={{ top: drag.top() + drag.travel() }} testID="section-ghost">
         <View class="h-9 flex-row items-center gap-1.5 rounded-lg border border-border bg-surface px-3 shadow-menu">
-          <If when={drag.module() !== null}>
-            <Icon name={iconOf(state, drag.module() ?? "summary")} size={14} class="tint-muted-foreground" />
+          <If when={drag.key() !== null}>
+            <Icon name={iconOf(state, drag.key() ?? "summary")} size={14} class="tint-muted-foreground" />
             <Text class="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">{name()}</Text>
             <If when={count() > 0}>
               <Count n={count()} />
             </If>
           </If>
+        </View>
+      </View>
+    </If>
+  );
+}
+
+/** The row of a record being dragged, lifted off the list and following the pointer. */
+function FloatingRecord(props: { tools: Tools }) {
+  const { state } = props.tools;
+  const recordDrag = props.tools.records;
+  const entry = (): AnyRecord | undefined => {
+    const section = recordDrag.section();
+    const id = recordDrag.drag.key();
+    return section === null || id === null ? undefined : records(state, section).find((one) => one.id === id);
+  };
+  const def = (): ModuleDef | null => {
+    const section = recordDrag.section();
+    if (section === null) return null;
+    return customModuleOf(state.resume(), section) ? customListDef() : moduleDef(section as ListModule);
+  };
+  return (
+    <If when={entry() !== undefined}>
+      <View class="pointer-events-none absolute left-3 right-3" style={{ top: recordDrag.drag.top() + recordDrag.drag.travel() }} testID="record-ghost">
+        <View class="h-[55px] flex-row items-center gap-2.5 rounded-lg border border-border bg-surface px-3 shadow-menu">
+          <View class="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
+          <View class="min-w-0 flex-1 flex-col justify-center gap-0.5">
+            <Text class="max-w-full truncate text-[13px] font-medium leading-[17px] text-foreground">{titleOf(entry()!) || tx(def()!.entryName)}</Text>
+            <If when={subtitleOf(def()!, entry()!) !== ""}>
+              <Text class="max-w-full truncate text-[11px] leading-[15px] text-muted-foreground">{subtitleOf(def()!, entry()!)}</Text>
+            </If>
+          </View>
         </View>
       </View>
     </If>
@@ -357,8 +395,8 @@ function LevelInput(props: { value: string; onChange: (value: string) => void; a
   );
 }
 
-/** One record of a section: a row that opens into its fields, and a menu on its grip (to move it, to take it away). A record of a module of the user's own comes with its section's key, its fields being one shape between them. */
-function EntryRow(props: { def: ModuleDef; section: SectionKey; entry: RecordSignal; position: Accessor<number>; total: Accessor<number>; state: EditorState; edit: Edit; follow: Follow; divider: boolean }) {
+/** One record of a section: a row that opens into its fields, and a grip that drags it to another place, with the way to take it away beside. A record of a module of the user's own comes with its section's key, its fields being one shape between them. */
+function EntryRow(props: { def: ModuleDef; section: SectionKey; entry: RecordSignal; state: EditorState; edit: Edit; records: RecordDrag; follow: Follow; landing: Landing; divider: boolean }) {
   const { def, entry, state, edit } = props;
   const id = () => entry().id;
   // A request names this record: it brings itself into view once it is laid out, its fields open.
@@ -379,25 +417,25 @@ function EntryRow(props: { def: ModuleDef; section: SectionKey; entry: RecordSig
   // The record being written is the one lit on the page.
   const focus = () => state.lit.set(blockOf(props.section, id()));
   const lit = () => sameBlock(state.lit(), blockOf(props.section, id()));
+  const dragged = () => props.records.drag.key() === id();
   const set = (key: string, next: string | boolean) => edit.field(props.section, id(), key, next);
-  const menu = (): MenuEntry[] => [
-    { id: "up", label: tx("common.moveUp"), icon: "arrow-up", disabled: props.position() === 0 },
-    { id: "down", label: tx("common.moveDown"), icon: "arrow-down", disabled: props.position() === props.total() - 1 },
-    { id: "remove", label: tx("common.remove"), icon: "trash-2", destructive: true, separated: true },
-  ];
-  const onMenu = (action: string) => {
-    if (action === "up") edit.move(props.section, id(), -1);
-    else if (action === "down") edit.move(props.section, id(), 1);
-    else if (action === "remove") edit.remove(props.section, id());
-  };
   return (
     <View
-      class={`flex-col ${props.divider ? "border-b border-card-border" : ""}`}
-      ref={(node) => (root = node ?? undefined)}
+      class={`relative flex-col ${props.divider ? "border-b border-card-border" : ""}`}
+      ref={(node) => {
+        root = node ?? undefined;
+        if (node) props.records.drag.row(id())(node);
+      }}
       testID={`entry-${id()}`}
     >
+      <If when={props.landing.line === "above"}>
+        <View class="pointer-events-none absolute inset-x-0 -top-[1.5px] h-0.5 rounded-full bg-primary" testID="entry-line" />
+      </If>
+      <If when={props.landing.line === "below"}>
+        <View class="pointer-events-none absolute inset-x-0 -bottom-[1.5px] h-0.5 rounded-full bg-primary" testID="entry-line" />
+      </If>
       <Collapsible open={open()} reveal revealSpring={motion.fold} class="flex-col" content={<View class="flex-col gap-2.5 px-3 pb-3">{form()}</View>}>
-        <View class="flex-row items-center gap-2.5 py-2.5 pl-3 pr-2">
+        <View class="group flex-row items-center gap-2.5 py-2.5 pl-3 pr-2" classList={{ "opacity-40": dragged() }}>
           <View class="size-1.5 shrink-0 rounded-full" classList={{ "bg-info": lit(), "bg-muted-foreground": !lit() }} />
           <BaseButton
             class="min-w-0 flex-1 flex-col items-start justify-center gap-0.5 transition duration-100"
@@ -412,15 +450,21 @@ function EntryRow(props: { def: ModuleDef; section: SectionKey; entry: RecordSig
               <Text class="max-w-full truncate text-[11px] leading-[15px] text-muted-foreground">{subtitleOf(def, entry())}</Text>
             </If>
           </BaseButton>
-          <DropdownMenu
-            testID={`entry-${id()}-menu`}
-            label={tx("editor.entryActions", { module: tx(def.entryName) })}
-            icon="grip-vertical"
-            iconOnly
-            class="opacity-60 hover:opacity-100"
-            items={menu()}
-            onSelect={onMenu}
-          />
+          <View class="flex-row items-center gap-0.5">
+            <IconButton
+              icon="trash-2"
+              iconSize={14}
+              box={24}
+              onPress={() => edit.remove(props.section, id())}
+              label={tx("editor.removeEntry")}
+              tooltip={tx("editor.removeEntry")}
+              class="opacity-0 transition-opacity duration-100 group-hover:opacity-100 focus-within:opacity-100"
+              testID={`entry-${id()}-remove`}
+            />
+            <View class="opacity-60 transition-opacity duration-100 hover:opacity-100" {...props.records.grip(props.section, id())}>
+              <IconButton icon="grip-vertical" iconSize={14} box={24} label={tx("editor.dragEntry")} tooltip={tx("editor.dragEntry")} testID={`entry-${id()}-grip`} />
+            </View>
+          </View>
         </View>
       </Collapsible>
     </View>
@@ -509,12 +553,14 @@ function ListSection(props: { def: ModuleDef; section: SectionKey; tools: Tools;
   };
   const list = () => records(state, section);
   const folded = () => isFolded(state, section);
+  /** Where the line that marks a dragged record's place is drawn, for the record `id`: above the one it goes before, or, at the end, below the last one that is not the dragged one. */
+  const lineOf = (id: string): Line => recordLine(list().map((entry) => entry.id), section, tools.records.section(), tools.records.drag.key(), tools.records.drag.before(), id);
   return (
     <Section icon={def.icon} title={nameOf(state, section)} count={list().length} folded={folded} onToggle={() => foldSection(state, section, !folded())} id={section} section={section} tools={tools} landing={props.landing}>
       <Card dim={isHidden(state.resume(), section)}>
         <Each of={list()} key={(entry) => entry.id}>
-          {(entry, index) => (
-            <EntryRow def={def} section={section} entry={entry as RecordSignal} position={index} total={() => list().length} state={state} edit={edit} follow={tools.follow} divider />
+          {(entry) => (
+            <EntryRow def={def} section={section} entry={entry as RecordSignal} state={state} edit={edit} records={tools.records} follow={tools.follow} landing={{ line: lineOf(entry().id), ringed: false }} divider />
           )}
         </Each>
         <AddRow label={addLabel()} onPress={add} testID={`add-${section}`} />
@@ -851,7 +897,7 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
   const follow: Follow = { target: targetKey, arrived: () => targetKey.set(null) };
   /** The sections after the head, in the order the resume shows them. */
   const order = () => sectionOrderOf(state.resume());
-  const drag = sectionDrag({
+  const drag = listDrag<SectionKey>({
     order,
     move: (module, before) => {
       LayoutAnimation.configureNext({ duration: motion.base, create: motion.layoutSpring, update: motion.layoutSpring });
@@ -859,13 +905,43 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
     },
     scrollBy: (by) => scroll?.scrollTo({ y: scrolled + by, animated: false }),
   });
-  const tools: Tools = { state, edit, drag, follow };
+  // The records of one section at a time, dragged by their grips: the section under the drag tells the list what it holds.
+  const recordSection = signal<string | null>(null);
+  const movedRecords = listDrag<string>({
+    order: () => {
+      const section = recordSection();
+      return section === null ? [] : records(state, section).map((entry) => entry.id);
+    },
+    move: (id, before) => {
+      const section = recordSection();
+      if (section !== null) edit.moveBefore(section, id, before ?? undefined);
+    },
+    scrollBy: (by) => scroll?.scrollTo({ y: scrolled + by, animated: false }),
+  });
+  const recordDrag: RecordDrag = {
+    drag: movedRecords,
+    section: recordSection,
+    grip: (section, id) => {
+      const grip = movedRecords.grip(id);
+      return {
+        onPanStart: (e) => {
+          recordSection.set(section);
+          grip.onPanStart(e);
+        },
+        onPanEnd: (e) => {
+          grip.onPanEnd(e);
+          recordSection.set(null);
+        },
+      };
+    },
+  };
+  const tools: Tools = { state, edit, drag, records: recordDrag, follow };
   /** Where the line that marks a dragged section's place is, for the section `module`: above the one it goes before, or, at the end, below the last one that is not the dragged one. */
   const lineOf = (module: SectionKey): Line => {
     if (!drag.moves()) return null;
     const list = order();
     if (drag.before() === module) return "above";
-    return drag.before() === null && list[list.length - 1] === module && drag.module() !== module ? "below" : null;
+    return drag.before() === null && list[list.length - 1] === module && drag.key() !== module ? "below" : null;
   };
   /** What the drag marks the section `module` with: the line above the one the dragged section goes before, or below the last one at the end; or the ring around the block it comes after. */
   const landingOf = (module: SectionKey): Landing => ({
@@ -889,7 +965,13 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
   });
 
   return (
-    <View class="relative min-h-0 flex-1 flex-col bg-sidebar" testID="fields-panel" onMouseMove={(e) => drag.move(e.pagePosition.y)} ref={drag.panel}>
+    <View class="relative min-h-0 flex-1 flex-col bg-sidebar" testID="fields-panel" onMouseMove={(e) => {
+      drag.move(e.pagePosition.y);
+      movedRecords.move(e.pagePosition.y);
+    }} ref={(node) => {
+      drag.panel(node);
+      movedRecords.panel(node);
+    }}>
       <Scroll
         ref={(node) => (scroll = node)}
         class="flex-1"
@@ -897,6 +979,7 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
         onScroll={(e) => {
           scrolled = e.offset.y;
           drag.scrolled();
+          movedRecords.scrolled();
         }}
         testID="fields-scroll"
       >
@@ -908,6 +991,7 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
         <AddRow label={tx("editor.addModule")} onPress={() => state.addingModule.set(true)} testID="add-module" />
       </Scroll>
       <FloatingTitle tools={tools} />
+      <FloatingRecord tools={tools} />
       <AddModuleDialog state={state} edit={edit} />
     </View>
   );

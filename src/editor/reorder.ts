@@ -1,15 +1,15 @@
-// A section moved by dragging its title. The drag is a pan on the title's
-// grip: a floating title follows the pointer, a line marks the place the
-// section will take and the section it comes after is ringed, and when the
-// pointer lets go the section moves there, in one edit. While the pointer
-// rests at the top or the bottom of the list, the list scrolls by itself.
+// A list moved by dragging an item's grip: a section by its title, a record
+// by its row. The drag is a pan on the grip: a floating copy of the item
+// follows the pointer, a line marks the place the item will take and the one
+// it comes after is ringed, and when the pointer lets go the item moves
+// there, in one edit. While the pointer rests at the top or the bottom of the
+// list, the list scrolls by itself.
 import { signal } from "nsh";
 import type { Accessor, PanEvent, ViewRef } from "nsh";
-import type { SectionKey } from "../domain/resume";
 
-/** Where a title is on the page, in its points. */
-interface Place {
-  module: SectionKey;
+/** Where a dragged item is on the page, in its points. */
+interface Place<K extends string> {
+  key: K;
   top: number;
   height: number;
 }
@@ -21,45 +21,58 @@ const STEP = 8;
 /** How often it scrolls, in milliseconds. */
 const TICK = 30;
 
-export interface SectionDrag {
-  /** The section being dragged, or `null` when none is. */
-  module: Accessor<SectionKey | null>;
-  /** The section the dragged one goes before, as the pointer is: `null` at the end. */
-  before: Accessor<SectionKey | null>;
-  /** The section the dragged one comes after, as the pointer is, once that is another than the one it does now: its block is ringed, being the one under the pointer. `null` at the top, or while the section keeps its place. */
-  landsAfter: Accessor<SectionKey | null>;
-  /** Whether letting go now moves the section to another place than its own. */
+/**
+ * Where the line that marks a dragged record's place is drawn for the row `id` of `section`: above the one it goes
+ * before, below the last one where it goes to the end, and nowhere in a section the drag is not in — every section's
+ * last row is at the end of a list — or beside the place it already has.
+ */
+export function recordLine(ids: readonly string[], section: string, dragged: string | null, moving: string | null, before: string | null, id: string): "above" | "below" | null {
+  if (dragged !== section || moving === null) return null;
+  const at = ids.indexOf(moving);
+  if (before === (at === -1 ? null : (ids[at + 1] ?? null))) return null;
+  if (before === id) return "above";
+  return before === null && ids[ids.length - 1] === id && moving !== id ? "below" : null;
+}
+
+export interface ListDrag<K extends string> {
+  /** The item being dragged, or `null` when none is. */
+  key: Accessor<K | null>;
+  /** The item the dragged one goes before, as the pointer is: `null` at the end. */
+  before: Accessor<K | null>;
+  /** The item the dragged one comes after, as the pointer is, once that is another than the one it does now: its box is ringed, being the one under the pointer. `null` at the top, or while the item keeps its place. */
+  landsAfter: Accessor<K | null>;
+  /** Whether letting go now moves the item to another place than its own. */
   moves: Accessor<boolean>;
-  /** How far down the panel the floating title sits before it follows the pointer. */
+  /** How far down the panel the floating copy sits before it follows the pointer. */
   top: Accessor<number>;
-  /** How far the floating title has travelled down with the pointer since: it is drawn at `top` and this. */
+  /** How far the floating copy has travelled down with the pointer since: it is drawn at `top` and this. */
   travel: Accessor<number>;
-  /** What a title's grip takes: the pan that drags its section. */
-  grip: (module: SectionKey) => { onPanStart: (e: PanEvent) => void; onPanEnd: (e: PanEvent) => void };
+  /** What an item's grip takes: the pan that drags it. */
+  grip: (key: K) => { onPanStart: (e: PanEvent) => void; onPanEnd: (e: PanEvent) => void };
   /** The pointer moved over the panel, at `pageY` of the page. */
   move: (pageY: number) => void;
   /** The panel's ref: where its edges are. */
   panel: (node: ViewRef) => void;
-  /** A title's ref: where it is. */
-  title: (module: SectionKey) => (node: ViewRef) => void;
-  /** The list scrolled while a section is dragged. */
+  /** An item's ref: where it is. */
+  row: (key: K) => (node: ViewRef) => void;
+  /** The list scrolled while an item is dragged. */
   scrolled: () => void;
 }
 
 /**
- * The drag of one section at a time, for the panel that shows `order` and moves a section through `move`.
+ * The drag of one item at a time, for the panel that shows `order` and moves an item through `move`.
  * `scrollBy` scrolls the list by that many points, down or up.
  */
-export function sectionDrag(options: { order: Accessor<SectionKey[]>; move: (module: SectionKey, before: SectionKey | null) => void; scrollBy: (by: number) => void }): SectionDrag {
-  const module = signal<SectionKey | null>(null);
-  const before = signal<SectionKey | null>(null);
-  const landsAfter = signal<SectionKey | null>(null);
+export function listDrag<K extends string>(options: { order: Accessor<K[]>; move: (key: K, before: K | null) => void; scrollBy: (by: number) => void }): ListDrag<K> {
+  const key = signal<K | null>(null);
+  const before = signal<K | null>(null);
+  const landsAfter = signal<K | null>(null);
   const top = signal(0);
   const travel = signal(0);
-  const titles = new Map<SectionKey, ViewRef>();
-  const titleRefs = new Map<SectionKey, (node: ViewRef) => void>();
+  const rows = new Map<K, ViewRef>();
+  const rowRefs = new Map<K, (node: ViewRef) => void>();
   let panel: ViewRef | undefined;
-  let places: Place[] = [];
+  let places: Place<K>[] = [];
   let panelTop = 0;
   let panelBottom = 0;
   /** Where the pointer last was, as the panel heard it; `null` while it was only heard by the pan. */
@@ -70,7 +83,7 @@ export function sectionDrag(options: { order: Accessor<SectionKey[]>; move: (mod
   // Each drag has a number of its own: what a drag measured is dropped once it is over or another began.
   let drag = 0;
 
-  /** Where the panel's edges and every title are, as they lie now. */
+  /** Where the panel's edges and every row are, as they lie now. */
   const measure = async (): Promise<void> => {
     const own = drag;
     const frame = await panel?.measure();
@@ -78,42 +91,42 @@ export function sectionDrag(options: { order: Accessor<SectionKey[]>; move: (mod
     const { height } = frame.bounds.size;
     panelTop = frame.pagePosition.y;
     panelBottom = panelTop + height;
-    const found = await Promise.all(options.order().map(async (section) => ({ section, frame: await titles.get(section)?.measure() })));
+    const found = await Promise.all(options.order().map(async (item) => ({ key: item, frame: await rows.get(item)?.measure() })));
     if (own !== drag) return;
-    places = found.flatMap(({ section, frame: at }) => (at ? [{ module: section, top: at.pagePosition.y, height: at.bounds.size.height }] : [])).sort((a, b) => a.top - b.top);
-    const under = module();
-    const mine = places.find((place) => place.module === under);
+    places = found.flatMap(({ key: item, frame: at }) => (at ? [{ key: item, top: at.pagePosition.y, height: at.bounds.size.height }] : [])).sort((a, b) => a.top - b.top);
+    const under = key();
+    const mine = places.find((place) => place.key === under);
     if (under !== null && mine) top.set(mine.top - panelTop);
     follow();
   };
 
-  /** The section that comes after `section` in the list. */
-  const after = (section: SectionKey): SectionKey | null => {
+  /** The item that comes after `item` in the list. */
+  const after = (item: K): K | null => {
     const order = options.order();
-    return order[order.indexOf(section) + 1] ?? null;
+    return order[order.indexOf(item) + 1] ?? null;
   };
 
   /**
-   * The section the dragged one goes before, from where the pointer is: the first other whose title's middle is
-   * below it; at the end, none. Until the titles are measured there is no place but the section's own.
+   * The item the dragged one goes before, from where the pointer is: the first other whose middle is
+   * below it; at the end, none. Until the rows are measured there is no place but the item's own.
    */
-  const placeAt = (pageY: number): SectionKey | null => {
-    const under = module();
+  const placeAt = (pageY: number): K | null => {
+    const under = key();
     if (places.length === 0 || under === null) return under === null ? null : after(under);
-    const over = places.find((place) => place.module !== under && pageY < place.top + place.height / 2);
-    return over?.module ?? null;
+    const over = places.find((place) => place.key !== under && pageY < place.top + place.height / 2);
+    return over?.key ?? null;
   };
 
   /**
-   * Where the dragged one lands is said from `place`, the section it goes
+   * Where the dragged one lands is said from `place`, the item it goes
    * before: the line is drawn from it, and so is the ring, which goes around
-   * the block it comes after. That block may be long, and the line at its end
+   * the item it comes after. That item may be long, and the line at its end
    * out of sight, where the pointer is not; the ring is where the pointer is.
    */
-  const mark = (place: SectionKey | null): void => {
+  const mark = (place: K | null): void => {
     before.set(place);
-    const under = module();
-    const others = options.order().filter((section) => section !== under);
+    const under = key();
+    const others = options.order().filter((item) => item !== under);
     const moved = under !== null && place !== after(under);
     landsAfter.set(moved ? ((place === null ? others[others.length - 1] : others[others.indexOf(place) - 1]) ?? null) : null);
   };
@@ -130,29 +143,29 @@ export function sectionDrag(options: { order: Accessor<SectionKey[]>; move: (mod
     else if (pointer < panelTop + EDGE) options.scrollBy(-STEP);
   };
 
-  /** The drag of `section` begins where the pointer went down. */
-  const begin = (section: SectionKey) => (e: PanEvent): void => {
+  /** The drag of `item` begins where the pointer went down. */
+  const begin = (item: K) => (e: PanEvent): void => {
     drag += 1;
     pointer = e.origin.y;
     origin = e.origin.y;
     travel.set(0);
-    module.set(section);
-    mark(after(section));
+    key.set(item);
+    mark(after(item));
     void measure();
     clock = setInterval(tick, TICK);
   };
 
   /** A pan cancels the grip's press at the start. Only the pan reports where the pointer let go. */
   const end = (e: PanEvent): void => {
-    const under = module();
+    const under = key();
     if (under === null) return;
     clearInterval(clock);
-    // Pointer moves drive the floating title. The pan provides the release position even when the last pointer move was missed.
+    // Pointer moves drive the floating copy. The pan provides the release position even when the last pointer move was missed.
     const place = placeAt(e.origin.y + e.translation.y);
     const goes = place !== after(under);
     // The drag is over: what it still has to measure is dropped.
     drag += 1;
-    module.set(null);
+    key.set(null);
     before.set(null);
     landsAfter.set(null);
     pointer = null;
@@ -161,19 +174,19 @@ export function sectionDrag(options: { order: Accessor<SectionKey[]>; move: (mod
   };
 
   return {
-    module,
+    key,
     before,
     landsAfter,
-    // Letting go moves the section when the place is another than the one after its own.
+    // Letting go moves the item when the place is another than the one after its own.
     moves: () => {
-      const under = module();
+      const under = key();
       return under !== null && before() !== after(under);
     },
     top,
     travel,
-    grip: (section) => ({ onPanStart: begin(section), onPanEnd: end }),
+    grip: (item) => ({ onPanStart: begin(item), onPanEnd: end }),
     move: (pageY) => {
-      if (module() === null) return;
+      if (key() === null) return;
       pointer = pageY;
       travel.set(pageY - origin);
       follow();
@@ -181,15 +194,15 @@ export function sectionDrag(options: { order: Accessor<SectionKey[]>; move: (mod
     panel: (node) => {
       panel = node;
     },
-    title: (section) => {
-      const known = titleRefs.get(section);
+    row: (item) => {
+      const known = rowRefs.get(item);
       if (known) return known;
-      const ref = (node: ViewRef) => titles.set(section, node);
-      titleRefs.set(section, ref);
+      const ref = (node: ViewRef) => rows.set(item, node);
+      rowRefs.set(item, ref);
       return ref;
     },
     scrolled: () => {
-      if (module() === null) return;
+      if (key() === null) return;
       void measure().then(follow);
     },
   };

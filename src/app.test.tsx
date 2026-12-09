@@ -337,10 +337,11 @@ test("a record is added, written, moved and removed, and an empty one stays off 
   await app.type(`id:input-${id}-school`, "Test University");
   await settled(app, () => saved(app)[0].education.some((entry) => entry.id === id && entry.school === "Test University"));
   expect(app.texts()).toContain("Test University");
-  // Moved up, then off the resume.
-  await choose(app, `id:entry-${id}-menu`, "up");
+  // Dragged above the record before it, then off the resume by the row's own button.
+  const beforeId = saved(app)[0].education[before - 1].id;
+  await dragEntryBefore(app, id, beforeId);
   await settled(app, () => saved(app)[0].education[before - 1].id === id);
-  await choose(app, `id:entry-${id}-menu`, "remove");
+  await app.press(`id:entry-${id}-remove`);
   await settled(app, () => saved(app)[0].education.length === before);
   expect(app.texts()).not.toContain("Test University");
   // Taken back: the record is there again.
@@ -979,6 +980,13 @@ test("a failed browser download can be retried with the same backup and no chang
 async function openSample(app: App) {
   await app.press("text:Sam Taylor — Resume");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+}
+
+/** Drags a record's grip in the fields panel up to just inside the top of the record `before`, which puts it before that one. */
+async function dragEntryBefore(app: App, id: string, before: string) {
+  const grip = app.layout(`id:entry-${id}-grip`)!;
+  const row = app.layout(`id:entry-${before}`)!;
+  await app.drag(`id:entry-${id}-grip`, { y: row.y + 4 - (grip.y + grip.height / 2) });
 }
 
 /** Whether what `first` names stands above what `second` names, on the screen as it is. */
@@ -2337,10 +2345,10 @@ test("a list module of the user's own keeps records like a work section's: added
   // Its time has a 至今 of its own, as a job still going on has.
   await app.press(`id:period-${made}-current`);
   await settled(app, () => records()[1].current === true);
-  // Moved up above 国奖, then taken out again.
-  await choose(app, `id:entry-${made}-menu`, "up");
+  // Dragged up above 国奖, then taken out again by the row's own button.
+  await dragEntryBefore(app, made, records()[0].id);
   await settled(app, () => records()[0].id === made);
-  await choose(app, `id:entry-${made}-menu`, "remove");
+  await app.press(`id:entry-${made}-remove`);
   await settled(app, () => records().length === 1);
   expect(records()[0].name).toBe("国奖");
 });

@@ -139,17 +139,18 @@ const edit = (resumeId: string) => {
         if (!records) return resume;
         return withRecords(resume, module, records.filter((entry) => entry.id !== id));
       }, undefined),
-    /** A record moved one place up (`-1`) or down (`1`) in its section. */
-    move: (module: string, id: string, direction: -1 | 1) =>
+    /** A record moved before the one at `before`, or to the end when given none: the order the section shows from then on. */
+    moveBefore: (module: string, id: string, before?: string) =>
       change((resume) => {
         const records = recordsOf(resume, module);
         if (!records) return resume;
         const at = records.findIndex((entry) => entry.id === id);
-        const to = at + direction;
-        if (at === -1 || to < 0 || to >= records.length) return resume;
-        const next = [...records];
-        [next[at], next[to]] = [next[to], next[at]];
-        return withRecords(resume, module, next);
+        if (at === -1) return resume;
+        const rest = records.filter((entry) => entry.id !== id);
+        const to = before ? rest.findIndex((entry) => entry.id === before) : -1;
+        const next = to === -1 ? [...rest, records[at]] : [...rest.slice(0, to), records[at], ...rest.slice(to)];
+        // A place beside the one it already had is no change, and no step of the history.
+        return next.every((entry, index) => entry === records[index]) ? resume : withRecords(resume, module, next);
       }, undefined),
     /**
      * What is said of a record beyond its lines — a description, a note — as its field holds it now, a point at a time. `apart` says the

@@ -180,8 +180,8 @@ test("the records of a module of the user's own are added, written, moved and ta
   edit.field(id, second, "name", "国奖");
   edit.points(id, second, "description", bulletRich(["全国一等奖"]), false);
   expect(records()[0]).toEqual({ id: second, name: "国奖", role: "", start: "", end: "", current: false, description: bulletRich(["全国一等奖"]) });
-  // Moved down, the two swap; taken out, one is left.
-  edit.move(id, second, 1);
+  // Moved to the end, the two swap; taken out, one is left.
+  edit.moveBefore(id, second);
   expect(records().map((record) => record.id)).toEqual([first, second]);
   edit.remove(id, first);
   expect(records().map((record) => record.id)).toEqual([second]);
@@ -198,6 +198,29 @@ test("the records of a module of the user's own are added, written, moved and ta
   const job = edit.add("work");
   expect(resume().work.at(-1)?.id).toBe(job);
   expect(records().map((record) => record.id)).toEqual([second, first]);
+});
+
+test("a record moved before another, or to the end, takes that place in one step, and a place beside its own is no step", async () => {
+  await device("moved");
+  const edit = editWith("moved");
+  const resume = () => library().find((one) => one.id === "moved")!;
+  const ids = () => resume().work.map((entry) => entry.id);
+  const [first, second] = ids();
+  const third = edit.add("work");
+  expect(ids()).toEqual([first, second, third]);
+  // Before the second, the third comes between the two, in one step.
+  edit.moveBefore("work", third, second);
+  expect(ids()).toEqual([first, third, second]);
+  undo("moved");
+  expect(ids()).toEqual([first, second, third]);
+  // Beside the place it already has, nothing moves and no step is taken: the last undo is the one that added it.
+  edit.moveBefore("work", first, second);
+  expect(ids()).toEqual([first, second, third]);
+  undo("moved");
+  expect(ids()).toEqual([first, second]);
+  // Given none, it goes to the end.
+  edit.moveBefore("work", first);
+  expect(ids()).toEqual([second, first]);
 });
 
 test("the head's extras are added, written, moved and taken out like a record's, each a step of its own, and the head carries no more than four", async () => {

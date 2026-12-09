@@ -69,6 +69,8 @@ export const zh = {
   "editor.entryActions": "%{module}的操作",
   "editor.resizePanel": "内容栏宽度",
   "editor.dragSection": "拖动调整顺序",
+  "editor.dragEntry": "拖动调整顺序",
+  "editor.removeEntry": "移除这条记录",
   "editor.hideSection": "隐藏%{module}",
   "editor.showSection": "显示%{module}",
   "editor.sectionHidden": "已隐藏",

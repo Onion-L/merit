@@ -4,7 +4,7 @@ import { expect, test } from "nsh/test";
 import type { PanEvent, ViewRef } from "nsh";
 import { orderedModules } from "../domain/resume";
 import type { SectionKey } from "../domain/resume";
-import { sectionDrag } from "./reorder";
+import { listDrag, recordLine } from "./reorder";
 
 /** A view of `height` points at `top` of the page, as `measure` says of it. */
 const ref = (top: number, height: number): ViewRef =>
@@ -27,13 +27,13 @@ const laid = () => new Promise<void>((done) => setTimeout(done, 0));
 function listed() {
   const moves: [SectionKey, SectionKey | null][] = [];
   const scrolls: number[] = [];
-  const drag = sectionDrag({
+  const drag = listDrag({
     order: () => [...orderedModules],
     move: (module, before) => moves.push([module, before]),
     scrollBy: (by) => scrolls.push(by),
   });
   drag.panel(ref(TOP, BOTTOM - TOP));
-  orderedModules.forEach((module, at) => drag.title(module)(ref(TOP + 36 * at, 36)));
+  orderedModules.forEach((module, at) => drag.row(module)(ref(TOP + 36 * at, 36)));
   return { drag, moves, scrolls };
 }
 
@@ -44,7 +44,7 @@ test("as a drag begins the section is over its own place: nothing is marked, and
   await laid();
   await laid();
   // The floating title sits over the title it came from, and has not travelled.
-  expect(drag.module()).toBe("work");
+  expect(drag.key()).toBe("work");
   expect(drag.top()).toBe(36);
   expect(drag.travel()).toBe(0);
   expect(drag.before()).toBe("education");
@@ -52,7 +52,7 @@ test("as a drag begins the section is over its own place: nothing is marked, and
   expect(drag.moves()).toBe(false);
   grip.onPanEnd(pan(middle(1), 0));
   expect(moves).toEqual([]);
-  expect(drag.module()).toBe(null);
+  expect(drag.key()).toBe(null);
 });
 
 test("dragged past the middle of the next title, the section comes after that one, whose block is ringed, and the line is before the one after it", async () => {
@@ -92,7 +92,7 @@ test("dragged to the end of the list, the section comes after the last one, whic
   expect(moves).toEqual([["skills", null]]);
 });
 
-test("a second drag starts at its own title, and release uses the pan even without a pointer move", async () => {
+test("a second drag starts at its own row, and release uses the pan even without a pointer move", async () => {
   const { drag, moves } = listed();
   const first = drag.grip("work");
   first.onPanStart(pan(middle(1), 0));
@@ -107,7 +107,7 @@ test("a second drag starts at its own title, and release uses the pan even witho
   second.onPanStart(pan(middle(2), 0));
   await laid();
   await laid();
-  expect(drag.module()).toBe("education");
+  expect(drag.key()).toBe("education");
   expect(drag.top()).toBe(72);
   expect(drag.travel()).toBe(0);
   expect(drag.moves()).toBe(false);
@@ -154,7 +154,7 @@ test("a drag the system cancelled moves nothing, and what it marked is dropped",
   expect(drag.landsAfter()).toBe("education");
   grip.onPanEnd(pan(middle(1), 46, true));
   expect(moves).toEqual([]);
-  expect(drag.module()).toBe(null);
+  expect(drag.key()).toBe(null);
   expect(drag.landsAfter()).toBe(null);
   expect(drag.moves()).toBe(false);
 });
@@ -193,4 +193,18 @@ test("while the pointer rests at an edge of the list, the list scrolls by itself
   const count = scrolls.length;
   await new Promise<void>((done) => setTimeout(done, 80));
   expect(scrolls.length).toBe(count);
+});
+
+test("a record's line is drawn in the section being dragged alone, under its last row at the end", () => {
+  const work = ["first", "second"];
+  // Over its own place, the record marks nothing.
+  expect(recordLine(work, "work", "work", "first", "second", "second")).toBe(null);
+  // At the end, the line is below the last row that is not the dragged one.
+  expect(recordLine(work, "work", "work", "first", null, "second")).toBe("below");
+  // Before the one above it, the line is above that row.
+  expect(recordLine(work, "work", "work", "second", "first", "first")).toBe("above");
+  // Every section's last row hears no `before` at the end: only the section being dragged shows the line.
+  expect(recordLine(["first", "second"], "education", "work", "first", null, "second")).toBe(null);
+  // With nothing dragged, nothing is marked.
+  expect(recordLine(work, "work", null, null, null, "second")).toBe(null);
 });

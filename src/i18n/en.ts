@@ -71,6 +71,8 @@ export const en: Record<MessageKey, string> = {
   "editor.entryActions": "Actions for this %{module}",
   "editor.resizePanel": "Fields panel width",
   "editor.dragSection": "Drag to reorder",
+  "editor.dragEntry": "Drag to reorder",
+  "editor.removeEntry": "Remove this record",
   "editor.hideSection": "Hide %{module}",
   "editor.showSection": "Show %{module}",
   "editor.sectionHidden": "Hidden",
