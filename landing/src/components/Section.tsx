@@ -5,12 +5,12 @@ import { Reveal } from "./Reveal";
 
 export function SectionHeading({ title, tag, lead }: { title: string; tag: string; lead?: string }) {
   return (
-    <Reveal className="mb-12 md:mb-16">
-      <div className="flex items-end justify-between gap-6 border-b border-ink/20 pb-3.5">
-        <h2 className="text-[26px] leading-[1.22] font-semibold tracking-[-0.02em] text-ink-deep md:text-[34px]">{title}</h2>
-        <span className="shrink-0 pb-0.5 text-[13px] leading-none font-normal tracking-[0.01em] text-ink-muted">{tag}</span>
+    <Reveal className="mb-12 max-sm:mb-9 md:mb-16">
+      <div className="flex items-end justify-between gap-6 border-b border-ink/20 pb-3.5 max-sm:flex-col max-sm:items-start max-sm:gap-2 max-sm:pb-4">
+        <h2 className="text-[26px] leading-[1.22] font-semibold tracking-[-0.02em] text-ink-deep max-sm:text-[28px] max-sm:leading-[1.25] md:text-[34px]">{title}</h2>
+        <span className="shrink-0 pb-0.5 text-[13px] leading-none font-normal tracking-[0.01em] text-ink-muted max-sm:pb-0">{tag}</span>
       </div>
-      {lead && <p className="mt-6 max-w-[660px] text-[16.5px] leading-[1.65] text-ink-soft">{lead}</p>}
+      {lead && <p className="mt-6 max-w-[660px] text-[16.5px] leading-[1.65] text-ink-soft max-sm:mt-5 max-sm:text-[16px] max-sm:leading-[1.7]">{lead}</p>}
     </Reveal>
   );
 }

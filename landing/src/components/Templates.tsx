@@ -16,6 +16,7 @@ export function Templates() {
   const { templates: t } = getContent(locale);
   const templateNames = TEMPLATE_NAMES[locale];
   const pages = useRef<Pages | null>(null);
+  const preview = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const [sampleLang, setSampleLang] = useState<"zh" | "en">(locale);
   const [thumbs, setThumbs] = useState<Record<TemplateId, string> | null>(null);
@@ -57,18 +58,24 @@ export function Templates() {
     setPage(pages.current.resumePage(pages.current.sampleIn(choice, accent ?? undefined, sampleLang)));
   }, [ready, choice, accent, sampleLang]);
 
+  const showPreview = () => {
+    if (!matchMedia("(max-width: 639px)").matches) return;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    requestAnimationFrame(() => preview.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" }));
+  };
   const pick = (id: TemplateId) => {
     setChoice(id);
     setAccent(pages.current?.sampleIn(id, undefined, sampleLang).style.accent ?? null); // a template comes with its own accent
+    showPreview();
   };
   const chosen = (hex: string): boolean => accent?.toLowerCase() === hex.toLowerCase();
 
   return (
-    <Section id="templates">
+    <Section id="templates" className="max-sm:py-16">
       <SectionHeading title={t.title} tag={t.tag} lead={t.lead} />
-      <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-14">
+      <div className="grid grid-cols-1 gap-12 max-sm:gap-10 lg:grid-cols-12 lg:gap-14">
         <Reveal className="order-2 lg:order-1 lg:col-span-6">
-          <div className="mx-auto w-full max-w-[500px]">
+          <div ref={preview} className="mx-auto w-full max-w-[500px]">
             <div key={`${choice}:${accent ?? ""}:${sampleLang}`} className="page-in rounded-[3px] shadow-sheet">
               <ResumePage markup={page} />
             </div>
@@ -91,8 +98,11 @@ export function Templates() {
                     key={lang}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setSampleLang(lang)}
-                    className={`cursor-pointer rounded-full px-3 py-1 leading-none transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2554b8] ${
+                    onClick={() => {
+                      setSampleLang(lang);
+                      showPreview();
+                    }}
+                    className={`cursor-pointer rounded-full px-3 py-1 leading-none transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2554b8] max-sm:min-h-11 max-sm:px-4 ${
                       active ? "bg-white font-medium text-ink-deep shadow-xs" : "text-ink-muted hover:text-ink-soft"
                     }`}
                   >
@@ -102,7 +112,7 @@ export function Templates() {
               })}
             </div>
           </div>
-          <div role="group" aria-label={t.pick} className="mx-auto grid max-w-[560px] grid-cols-3 gap-x-3 gap-y-7 sm:gap-x-6 lg:mx-0 lg:max-w-none lg:gap-y-8">
+          <div role="group" aria-label={t.pick} className="mx-auto grid max-w-[560px] grid-cols-3 gap-x-3 gap-y-7 max-sm:-mx-6 max-sm:flex max-sm:max-w-none max-sm:snap-x max-sm:scroll-px-6 max-sm:gap-4 max-sm:overflow-x-auto max-sm:px-6 max-sm:pt-1 max-sm:pb-4 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden sm:gap-x-6 lg:mx-0 lg:max-w-none lg:gap-y-8">
             {TEMPLATE_IDS.map((id) => {
               const on = choice === id;
               return (
@@ -111,7 +121,7 @@ export function Templates() {
                   type="button"
                   aria-pressed={on}
                   onClick={() => pick(id)}
-                  className="group flex cursor-pointer flex-col items-center gap-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2554b8]"
+                  className="group flex cursor-pointer flex-col items-center gap-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2554b8] max-sm:shrink-0 max-sm:snap-start"
                 >
                   <span
                     className={`block rounded-[9px] p-[5px] transition-shadow duration-200 ease-(--ease-out-soft) ${
@@ -129,9 +139,9 @@ export function Templates() {
               );
             })}
           </div>
-          <div className="mt-10 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-ink/10 pt-7">
-            <span className="text-[13.5px] font-medium text-ink-soft">{t.accent}</span>
-            <div role="group" aria-label={t.accent} className="flex flex-wrap items-center gap-[11px]">
+          <div className="mt-10 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-ink/10 pt-7 max-sm:mt-6 max-sm:gap-x-2 max-sm:pt-6">
+            <span className="text-[13.5px] font-medium text-ink-soft max-sm:w-full">{t.accent}</span>
+            <div role="group" aria-label={t.accent} className="flex flex-wrap items-center gap-[11px] max-sm:gap-1">
               {ACCENTS.map(([id, hex]) => (
                 <button
                   key={id}
@@ -139,15 +149,19 @@ export function Templates() {
                   title={`#${hex.slice(1).toUpperCase()}`}
                   aria-label={`#${hex.slice(1).toUpperCase()}`}
                   aria-pressed={chosen(hex)}
-                  onClick={() => setAccent(hex)}
-                  className={`size-5 cursor-pointer rounded-full transition-shadow duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2554b8] ${
-                    chosen(hex) ? "shadow-[0_0_0_2px_var(--color-white),0_0_0_3.5px_var(--color-ink)]" : "shadow-[0_0_0_1px_rgb(19_34_59/0.12)] hover:shadow-[0_0_0_1px_rgb(19_34_59/0.12),0_0_0_3px_rgb(19_34_59/0.12)]"
+                  onClick={() => {
+                    setAccent(hex);
+                    showPreview();
+                  }}
+                  className={`grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-shadow duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2554b8] sm:size-5 ${
+                    chosen(hex) ? "shadow-[0_0_0_2px_var(--color-white),0_0_0_3.5px_var(--color-ink)]" : "hover:shadow-[0_0_0_3px_rgb(19_34_59/0.12)]"
                   }`}
-                  style={{ backgroundColor: hex }}
-                />
+                >
+                  <span className="size-5 rounded-full shadow-[0_0_0_1px_rgb(19_34_59/0.12)]" style={{ backgroundColor: hex }} />
+                </button>
               ))}
             </div>
-            <span className="text-[13px] text-ink-muted">{t.accentNote}</span>
+            <span className="text-[13px] text-ink-muted max-sm:w-full max-sm:pl-1">{t.accentNote}</span>
           </div>
         </Reveal>
       </div>

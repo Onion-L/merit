@@ -22,7 +22,7 @@ export function DownloadCta() {
         />
         <div className="absolute inset-0 bg-radial-[72%_80%_at_50%_50%] from-white/45 via-white/15 to-transparent" />
       </div>
-      <div className="relative mx-auto flex w-full max-w-[1200px] flex-col items-center px-6 py-24 text-center md:px-10 md:py-36">
+      <div className="relative mx-auto flex w-full max-w-[1200px] flex-col items-center px-6 py-24 text-center max-sm:px-5 max-sm:py-20 md:px-10 md:py-36">
         <Reveal className="flex max-w-[600px] flex-col items-center">
           <img
             src="/icon-108.png"
@@ -38,7 +38,7 @@ export function DownloadCta() {
             <span className="block sm:inline">{content.cta.titleLine2}</span>
           </h2>
           <p className="mt-4 max-w-[460px] text-[16px] leading-[1.65] text-ink-soft">{content.cta.note}</p>
-          <DownloadButton size="large" className="mt-8" />
+          <DownloadButton size="large" className="mt-8 max-sm:w-full max-sm:max-w-[320px]" />
           <p className="mt-4 text-[13px] leading-[1.5] text-ink-muted">{meta.requirement}</p>
         </Reveal>
       </div>

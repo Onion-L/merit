@@ -29,7 +29,7 @@ export function LanguageToggle({ size = "md" }: { size?: "sm" | "md" }) {
               aria-label={opt.label}
               aria-pressed={active}
               onClick={() => setLocale(opt.id)}
-              className={`cursor-pointer rounded px-0.5 py-0.5 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2554b8] ${
+              className={`cursor-pointer rounded px-0.5 py-0.5 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2554b8] max-sm:flex max-sm:min-h-11 max-sm:min-w-11 max-sm:items-center max-sm:justify-center ${
                 active ? "font-medium text-ink-soft" : "text-ink-muted/75 hover:text-ink-deep"
               }`}
             >

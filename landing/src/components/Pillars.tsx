@@ -9,8 +9,8 @@ export function Pillars() {
   const content = getContent(locale);
 
   return (
-    <Section className="pt-14 pb-6 md:pt-20 md:pb-8">
-      <ul className="grid gap-10 border-t border-ink/20 pt-10 lg:grid-cols-3 lg:gap-0 lg:pt-12">
+    <Section className="pt-14 pb-6 max-sm:px-5 max-sm:pt-12 max-sm:pb-4 md:pt-20 md:pb-8">
+      <ul className="grid gap-10 border-t border-ink/20 pt-10 max-sm:gap-8 max-sm:pt-8 lg:grid-cols-3 lg:gap-0 lg:pt-12">
         {content.pillars.map((pillar, i) => (
           <li key={i} className={`${i > 0 ? "lg:border-l lg:border-ink/10 lg:pl-10" : ""} ${i < 2 ? "lg:pr-10" : ""}`}>
             <Reveal delay={i * 90}>
