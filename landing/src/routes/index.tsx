@@ -26,6 +26,7 @@ export const Route = createFileRoute("/")({
         { property: "og:image:alt", content: meta.title },
         { property: "og:locale", content: meta.ogLocale },
       ],
+      links: [{ rel: "canonical", href: pageUrl }],
     };
   },
   component: Home,

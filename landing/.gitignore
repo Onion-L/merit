@@ -1,5 +1,7 @@
 node_modules
 dist
 .tanstack
+.wrangler
+.dev.vars
 .DS_Store
 .env

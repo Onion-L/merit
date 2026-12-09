@@ -2,7 +2,7 @@
 
 ## What this is
 
-The site of Merit: one page, in Simplified Chinese, that shows the app writing a résumé and then says what is worth knowing about it. It is a web project of its own inside the app's repository ([D24](../docs/DECISION.md#d24--the-landing-page-is-a-web-project-of-its-own-under-landing-whose-window-is-a-picture-of-the-app)): TanStack Start on Vite, Tailwind 4, run by `bun`. It is tied to no host: where it is deployed has not been decided, and a host adds its own adapter when it is chosen. The app itself is described in [../AGENTS.md](../AGENTS.md).
+The site of Merit: one page, in Simplified Chinese, that shows the app writing a résumé and then says what is worth knowing about it. It is a web project of its own inside the app's repository ([D24](../docs/DECISION.md#d24--the-landing-page-is-a-web-project-of-its-own-under-landing-whose-window-is-a-picture-of-the-app)): TanStack Start on Vite, Tailwind 4, run by `bun`, deployed as a Cloudflare Worker ([D33](../docs/DECISION.md#d33--the-landing-page-is-hosted-on-cloudflare-workers)). The app itself is described in [../AGENTS.md](../AGENTS.md).
 
 The window in the first screen is not the app. It is a drawing of the app's editor, with a port of the app's layout (`src/window/`), brought over by hand and kept true by measuring it against the app: the app's own modules import `nsh`, so they cannot be imported here.
 
@@ -16,6 +16,7 @@ Run in `landing/`, with `bun`. The app's `nsh check` and `nsh test` do not check
 | Check | `bun run check`: `tsc --noEmit`, then `oxlint` |
 | All tests | `bun test` |
 | Build, serve it | `bun run build`, then `bun run preview -- --port 4322` |
+| Deploy | `bun run build`, then `bunx wrangler deploy` (Cloudflare Worker `merit`) |
 | Icons | `bun scripts/icons.ts` writes `src/window/icons.ts` from the app's `assets/icons` |
 | Share image | With the site being served, `bun scripts/og.mjs <url>` writes `public/og.jpg`: again whenever the first screen's look changes |
 

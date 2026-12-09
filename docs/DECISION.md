@@ -38,6 +38,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - D30 · Three more templates: two one-column looks and a second side-column arrangement
 - D31 · The desktops export through the system's save panel, in the app's own Rust
 - D32 · A PDF of the app's own says its template and its sections' shape beside its pages, and takes them back
+- D33 · The landing page is hosted on Cloudflare Workers
 
 ## When to add
 
@@ -320,6 +321,7 @@ Read the entry for an area before proposing to change how it works. A proposal t
   - Two toolchains in one repository. The app's rules in [AGENTS.md](../AGENTS.md) hold for the app; [landing/AGENTS.md](../landing/AGENTS.md) holds the site's.
   - The ported layout is a copy of `src/layout`. `compose.ts` reads the runtime for its messages, which the landing cannot import, so it is brought over by hand: a change there is not followed here by itself. `landing/AGENTS.md` says how to bring it and how to compare the window with the app again.
   - How the app's host snaps a page's text to the screen is NSH's, not in the app's source. The window follows what was read off the app by measurement, at the zoom it shows (a page in view whole), and at 110% and 125% for a frame that brings the page closer.
+  - 2026-12-09: Cloudflare Workers was chosen for hosting (`merit.onionl.dev`), recorded in D33.
 
 ### D25 · A density is read off the style's numbers, not kept beside them
 
@@ -407,3 +409,13 @@ Read the entry for an area before proposing to change how it works. A proposal t
 - **Why**: content stays in one place, the pages' words, so the envelope and the words cannot fall apart — the envelope carries only what the words cannot carry. The key sits in the Info dictionary every PDF has and every reader ignores keys it does not know, so an employer's reader sees nothing and a file that passes through another tool keeps or loses it whole. `coerceResume` already clamps and validates every field the envelope names, so the reading edge needs no new guard.
 - **Alternatives**: the whole backup inside the key (set aside: the words would live in two places, and an old envelope could stand over new words). A PDF embedded-file attachment holding the backup (set aside: more code, and attachments are stripped more often than the Info dictionary). Invisible text on the page (set aside: the app's own reader would read it as words). Nothing (set aside: the user asked for the way back).
 - **Consequences**: a PDF the app exports imports back as the résumé it left as, template, style, order, hiding and the photo's switch with it ([the round-trip tests](../src/platform/office.test.ts)); the envelope adds about a kilobyte. A file re-saved or printed by another tool may lose the key and reads as before — the words are not lost with it. A résumé whose built-in sections have names of the user's still brings those headings back as sections of the user's own (D27): the envelope does not remap headings, which `parseMarkdown` matches by its own table. The envelope is the résumé's shape, not a new format: no `DataProblem` kind, no version of storage, and `BACKUP_VERSION` stands.
+
+### D33 · The landing page is hosted on Cloudflare Workers
+
+- **Status**: active.
+- **When**: 2026-12-09, when the user deployed the site at `https://merit.onionl.dev` and brought the Cloudflare setup into `landing/`.
+- **Context**: D24 left `landing/` unattached to a host until one was chosen. The site was deployed live as a Cloudflare Worker at `merit.onionl.dev`.
+- **Decision**: `landing/` deploys to Cloudflare Workers (`merit` in `landing/wrangler.jsonc`, `main` set to `@tanstack/react-start/server-entry` with `nodejs_compat`). `landing/vite.config.ts` loads `cloudflare({ viteEnvironment: { name: "ssr" } })` as its first plugin from `@cloudflare/vite-plugin` pinned to `1.72.1`, with `wrangler` in `devDependencies`.
+- **Why**: TanStack Start on Vite builds and previews cleanly for Cloudflare Workers through `@cloudflare/vite-plugin`. Pinning `@cloudflare/vite-plugin` to `1.72.1` (1.x) matches the tested plugin and `wrangler.jsonc` setup and avoids breaking configuration format changes in 2.x.
+- **Alternatives**: Keeping `landing/` without a host adapter (set aside: the site is now live on Cloudflare Workers and needs reproducible builds and `wrangler deploy` from the repository). Upgrading `@cloudflare/vite-plugin` to 2.x (set aside: 2.x introduces a different configuration format).
+- **Consequences**: `landing/package.json` and `landing/bun.lock` include `@cloudflare/vite-plugin@1.72.1` and `wrangler` as `devDependencies`. `bun run build` prepares the Worker output and `bunx wrangler deploy` publishes updates to `merit.onionl.dev`. [landing/AGENTS.md](../landing/AGENTS.md) records the deploy command and `.wrangler` stays ignored.
