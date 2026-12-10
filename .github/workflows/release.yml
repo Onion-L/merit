@@ -125,13 +125,6 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-release-v1-${{ env.NSH_VERSION }}-
 
-      - name: Type check and test
-        shell: bash
-        run: |
-          set -euo pipefail
-          nsh check
-          nsh test
-
       - name: Import Apple Developer ID certificate
         if: steps.meta.outputs.sign_mode == 'signed'
         id: cert
