@@ -22,7 +22,11 @@ permissions:
 jobs:
   release-macos:
     name: Package & release macOS DMG
-    runs-on: macos-15
+    # The runner's Xcode decides the SDK the app is linked against, and AppKit
+    # picks the window controls by that SDK: macOS 15 gives the older glossy
+    # traffic lights, macOS 26 the current flat ones. `latest` is macOS 26
+    # today; anything older here brings the old controls back.
+    runs-on: macos-latest
     timeout-minutes: 60
     env:
       NSH_VERSION: v0.8.1
