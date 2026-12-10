@@ -810,7 +810,42 @@ test("lines break where a reader expects", () => {
   expect(end.x + end.width).toBeGreaterThan(140);
 });
 
-test("CJK text wraps between characters and a Latin word keeps its inner punctuation",  () => {
+test("a word wider than the column is broken between its characters, and every piece stays in the column", () => {
+  const measure = new BoldIsWider(1);
+  const column = { family: "Inter, sans-serif", size: 12, lineHeight: 16, color: "#111", width: 120 };
+  const ref = { module: "test" };
+  const link = "https://example.com/a-rather-long-path/without-any-space/that-cannot-fit-a-line";
+  const laid = wrap(measure, [{ text: link }], column, { ref });
+  expect(laid.length > 1).toBe(true);
+  for (const line of laid) expect(line.width).toBeLessThanOrEqual(column.width + 0.5);
+  // Not a character is lost: the pieces are the address, whole, read down the column.
+  expect(laid.map((line) => line.parts.map((part) => part.text).join("")).join("")).toBe(link);
+  // Words that fit keep their own shape: the same line lays the whole address on one line when there is room for it.
+  expect(wrap(measure, [{ text: link }], { ...column, width: 800 }, { ref }).length).toBe(1);
+});
+
+test("an address longer than the column is broken where it stands, never run past the page", () => {
+  const long = "https://example.com/" + "a-rather-long-segment-of-an-address/".repeat(12);
+  const sample = createSampleResume();
+  const resume: Resume = {
+    ...sample,
+    basics: { ...sample.basics, website: long },
+    summary: plainRich(`Find the work at ${long}`),
+    projects: [{ id: "link-long", name: "Long link", role: "Author", link: long, start: "2024-01", end: "2024-06", description: emptyRich() }],
+  };
+  const { document } = layoutResume(resume, measurer);
+  for (const page of document.pages) {
+    for (const item of page.items) {
+      if (item.kind === "fill") continue;
+      const name = `${item.kind} ${item.kind === "text" ? item.text.slice(0, 24) : ""}`;
+      expect(itemOverflows(item, document, resume.style.margin) ? `${name} overflows the page` : "inside").toBe("inside");
+    }
+  }
+  // Every character of the address is on the page, in the order it was written.
+  expect(document.pages.flatMap((page) => page.items).some((item) => item.kind === "text" && item.text.includes("a-rather-long-segment-of-an-address/"))).toBe(true);
+});
+
+test("CJK text wraps between characters and a Latin word keeps its inner punctuation", () => {
   const measure = new BoldIsWider(1);
   const column = { family: "Inter, sans-serif", size: 12, lineHeight: 16, color: "#111", width: 36 };
   const ref = { module: "test" };

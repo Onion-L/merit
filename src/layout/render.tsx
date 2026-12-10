@@ -45,13 +45,13 @@ function Portrait(props: { item: () => ImageItem }) {
 function Writing(props: { item: () => TextItem; dark: boolean }) {
   const item = props.item;
   const face = () => item().face;
+  // The line is drawn as wide as its own words: the width the flow gave it is where it wrapped, not a box to cut it to.
   return (
     <Text
       class="absolute whitespace-nowrap"
       style={{
         left: item().x,
         top: item().y,
-        width: item().width + 2,
         height: item().height,
         fontFamily: face().family,
         fontSize: face().size,

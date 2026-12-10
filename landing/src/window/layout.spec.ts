@@ -22,6 +22,21 @@ describe("the page's layout", () => {
     expect([pages[0]!.width, pages[0]!.height]).toEqual([A4.width, A4.height]);
   });
 
+  test("an address longer than the column is broken where it stands, never run past the page", () => {
+    const long = "https://example.com/" + "a-rather-long-segment-of-an-address/".repeat(12);
+    const resume = { ...SAMPLE, basics: { ...SAMPLE.basics, website: long } };
+    const { pages } = layoutResume(resume);
+    const margin = resume.style.margin;
+    for (const page of pages) {
+      for (const item of page.items) {
+        if (item.kind === "fill") continue;
+        expect(item.x + item.width <= page.width - margin + 0.5).toBe(true);
+      }
+    }
+    // Every character is still on the page, in the order it was written.
+    expect(pages.flatMap((page) => page.items).some((item) => item.kind === "text" && item.text.includes("a-rather-long-segment-of-an-address/"))).toBe(true);
+  });
+
   test("the Chinese sample fits on one A4 page across all templates with Chinese headings", () => {
     for (const id of TEMPLATES) {
       const { pages } = layoutResume(asTemplate(id, SAMPLE_ZH));

@@ -309,9 +309,38 @@ export function wrap(measurer: Measurer, runs: Run[], column: ColumnStyle & { wi
         if (token.space && line.length === 0) continue;
       }
     }
-    line.push(token);
-    width += token.width;
+    // A word wider than the room it has — a URL, a code name — is broken between its characters: a page keeps all its words.
+    let word = token;
+    while (word.text.length > 1) {
+      const available = room(lines.length) - (lines.length === 0 ? endRoom : 0);
+      if (width + word.width <= available + 0.01) break;
+      if (line.length > 0) {
+        emit();
+        continue;
+      }
+      const take = longestPrefix(measurer, word.text, resolved[word.run].face, available);
+      const piece = word.text.slice(0, take);
+      const pieceWidth = measurer.width(piece, resolved[word.run].face);
+      line.push({ ...word, text: piece, width: pieceWidth, space: false });
+      width += pieceWidth;
+      emit();
+      word = { ...word, text: word.text.slice(take), width: measurer.width(word.text.slice(take), resolved[word.run].face) };
+    }
+    line.push(word);
+    width += word.width;
   }
   emit();
   return lines;
+}
+
+/** How many characters of `text` fit `room` in `face`: one, even when not even one does, so a word always moves a line at a time. */
+function longestPrefix(measurer: Measurer, text: string, face: Face, room: number): number {
+  let low = 1;
+  let high = text.length;
+  while (low < high) {
+    const take = Math.ceil((low + high) / 2);
+    if (measurer.width(text.slice(0, take), face) <= room + 0.01) low = take;
+    else high = take - 1;
+  }
+  return low;
 }

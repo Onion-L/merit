@@ -308,11 +308,41 @@ function wrap(runs: KitRun[], column: Column, options: ParaOptions): Line[] {
         if (token.space && line.length === 0) continue;
       }
     }
-    line.push(token);
-    width += token.width;
+    // A word wider than the room it has — a URL, a code name — is broken between its characters: a page keeps all its words.
+    let word = token;
+    while (word.text.length > 1) {
+      const available = room(lines.length) - (lines.length === 0 ? endRoom : 0);
+      if (width + word.width <= available + 0.01) break;
+      if (line.length > 0) {
+        emit();
+        continue;
+      }
+      const face = resolved[word.run]!.face;
+      const take = longestPrefix(word.text, face, available);
+      const piece = word.text.slice(0, take);
+      const pieceWidth = measure(piece, face);
+      line.push({ ...word, text: piece, width: pieceWidth, space: false });
+      width += pieceWidth;
+      emit();
+      word = { ...word, text: word.text.slice(take), width: measure(word.text.slice(take), face) };
+    }
+    line.push(word);
+    width += word.width;
   }
   emit();
   return lines;
+}
+
+/** How many characters of `text` fit `room` in `face`: one, even when not even one does, so a word always moves a line at a time. */
+function longestPrefix(text: string, face: Face, room: number): number {
+  let low = 1;
+  let high = text.length;
+  while (low < high) {
+    const take = Math.ceil((low + high) / 2);
+    if (measure(text.slice(0, take), face) <= room + 0.01) low = take;
+    else high = take - 1;
+  }
+  return low;
 }
 
 class Group {
