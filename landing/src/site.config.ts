@@ -11,6 +11,11 @@ export const site = {
   },
 };
 
+/** The page's address in each language: the root for Simplified Chinese, `?lang=en` for English. */
+export function pageUrl(locale: Locale): string {
+  return locale === "en" ? `${site.url}/?lang=en` : `${site.url}/`;
+}
+
 export const siteMeta: Record<Locale, { title: string; description: string; requirement: string; ogLocale: string; htmlLang: string }> = {
   zh: {
     title: "Merit — 专注内容与排版的 Mac 本地简历编辑器",
@@ -27,3 +32,23 @@ export const siteMeta: Record<Locale, { title: string; description: string; requ
     htmlLang: "en",
   },
 };
+
+/** What a search engine reads of the app, in the language the page is in. */
+export function structuredData(locale: Locale): Record<string, unknown> {
+  const meta = siteMeta[locale];
+  return {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "Merit",
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "macOS 14 or later",
+    description: meta.description,
+    inLanguage: meta.htmlLang,
+    url: pageUrl(locale),
+    downloadUrl: site.download.mac,
+    image: `${site.url}/og.jpg`,
+    screenshot: `${site.url}/og.jpg`,
+    sameAs: [site.github],
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  };
+}
