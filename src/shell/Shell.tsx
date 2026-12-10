@@ -38,7 +38,7 @@ function Screens() {
   );
 }
 
-/** Saves before the app leaves, however it leaves: a quit, or the window's close. */
+/** Saves before the window hides or the app quits; the Dock brings the same window back. */
 function saveBeforeLeaving() {
   effect(() => {
     if (!isAvailable) return;
@@ -49,12 +49,12 @@ function saveBeforeLeaving() {
       }),
     ];
     const window = currentWindow();
+    stops.push(Application.on("reopen", () => window.focus()));
     window.set({ closeOnPress: false });
     stops.push(
       window.on("closePress", async () => {
         await saveNow();
-        window.set({ closeOnPress: true });
-        window.close();
+        window.hide();
       }),
     );
     return () => stops.forEach((stop) => stop());

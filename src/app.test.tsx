@@ -212,7 +212,7 @@ test("turning auto-save on in the settings writes what was waiting", async () =>
   await settled(app, () => saved(app)[0]?.basics.name.endsWith(" II"));
 });
 
-test("the window's close saves what was kept, and the app leaves with the window", async () => {
+test("the window's close saves what was kept and hides it until the Dock asks for it again", async () => {
   const app = await start({ "merit.settings.v1": BY_HAND });
   await app.press("text:Sam Taylor — Resume");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
@@ -229,9 +229,19 @@ test("the window's close saves what was kept, and the app leaves with the window
   }
   // What was kept is written before the window goes.
   await settled(app, () => saved(app)[0]?.basics.name === "Sam Taylor II");
-  // The app goes with its last window, as it does on every platform since NSH 0.8.0 (D22).
+  await app.waitUntil(() => window.state()?.visible === false, { timeout: 5000 });
+  try {
+    await app.reopen();
+  } catch (error) {
+    // A real host verifies the close; only the headless harness can ask for the Dock's reopen.
+    if ((error as { code?: string })?.code === "ERR_NSH_TEST_UNSUPPORTED") return;
+    throw error;
+  }
+  expect(app.quit()).toBe(false);
+  await app.waitUntil(() => window.state()?.visible === true, { timeout: 5000 });
+  expect(app.value("id:input-basics-name")).toBe("Sam Taylor II");
+  await app.quitRequest();
   await app.waitUntil(() => app.quit(), { timeout: 5000 });
-  expect(window.state()).toBe(null);
 });
 
 test("a change in the form shows on the page at once, can be taken back, and is saved by itself", async () => {

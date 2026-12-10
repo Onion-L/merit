@@ -21,7 +21,7 @@ See tests for behavioral verification:
 ## Shell and actions (`src/shell/`)
 
 - **Header**: one `48pt` row (`HEADER_ROW` in `AppHeader.tsx`, [D14](../DECISION.md#d14--the-header-is-one-row)) backed by a desktop `TitleBar` layer so the window remains draggable around controls.
-- **Unsaved changes and exit**: `closeTab` (`actions.ts`) prompts before closing a dirty tab ([D18](../DECISION.md#d18--a-tab-with-changes-not-written-asks-before-it-closes)), whereas `closeResume` (`session.ts`) assumes confirmation or deletion already occurred. `saveBeforeLeaving` flushes unwritten changes on quit or window close.
+- **Unsaved changes and exit**: `closeTab` (`actions.ts`) prompts before closing a dirty tab ([D18](../DECISION.md#d18--a-tab-with-changes-not-written-asks-before-it-closes)), whereas `closeResume` (`session.ts`) assumes confirmation or deletion already occurred. `saveBeforeLeaving` owns the distinction between a window's close (the app stays available from the Dock) and an explicit quit. Keeping the window alive preserves its editor state; see the [app tests](../../src/app.test.tsx) for the save and lifecycle behavior.
 - **Feedback**: user-initiated library actions call the store, preserve unique names via `uniqueName`, mark destructive actions explicitly, and report outcomes via `toast`.
 
 ## Editor and fields (`src/editor/`)
