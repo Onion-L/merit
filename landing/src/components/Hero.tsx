@@ -1,5 +1,6 @@
 // The first screen: what this is, the one thing to do, and the app writing a résumé. Its measures are in the
 // viewport's own units, so it is one composition at every size: the window keeps its share of the width.
+import { useEffect, useRef } from "react";
 import { getContent } from "../content";
 import { useLocale } from "../i18n";
 import { AppWindow } from "./AppWindow";
@@ -9,16 +10,31 @@ import { LanguageToggle } from "./LanguageToggle";
 export function Hero() {
   const { locale } = useLocale();
   const content = getContent(locale);
+  const bgRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const img = bgRef.current;
+      if (img) img.style.transform = `translateY(${window.scrollY * 0.3}px)`;
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { window.removeEventListener("scroll", onScroll); cancelAnimationFrame(raf); };
+  }, []);
 
   return (
     <section aria-label={content.name} className="relative flex w-full flex-col overflow-hidden bg-frost text-ink sm:min-h-dvh">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
         <img
+          ref={bgRef}
           src="/hero-bg.webp"
           alt=""
           width={2880}
           height={1800}
-          className="absolute inset-0 block size-full select-none object-cover object-center [-webkit-user-drag:none]"
+          className="absolute inset-0 block size-full select-none object-cover object-center [-webkit-user-drag:none] will-change-transform"
         />
       </div>
       <div className="relative z-2 mx-auto flex w-full max-w-[1280px] flex-1 flex-col justify-start px-10 pt-[clamp(68px,10vh,108px)] pb-[clamp(44px,6vh,68px)] max-[900px]:px-5 max-sm:pt-[76px] max-sm:pb-14">
