@@ -25,12 +25,14 @@ export const SAMPLE: Resume = {
     entry({ id: "e2", school: "Eastfield College", degree: "Bachelor", field: "Software Engineering", start: "2015-09", end: "2019-06", notes: [{ runs: [] }] }),
   ],
   projects: [],
-  skills: [
-    entry({ id: "s1", name: "TypeScript, React, Node.js", level: "Frontend" }),
-    entry({ id: "s2", name: "Python, FastAPI, PostgreSQL", level: "Backend" }),
-    entry({ id: "s3", name: "Figma, design systems, accessibility", level: "Design" }),
-    entry({ id: "s4", name: "Git, CI/CD, end-to-end testing", level: "Tooling" }),
-  ],
+  skills: plain(
+    [
+      "TypeScript, React, Node.js — frontend",
+      "Python, FastAPI, PostgreSQL — backend",
+      "Figma, design systems, accessibility — design",
+      "Git, CI/CD, end-to-end testing — tooling",
+    ].join("\n"),
+  ),
   certificates: [
     entry({ id: "c1", name: "Cloud Developer Certificate", issuer: "Example Cloud", date: "2024-06" }),
     entry({ id: "c2", name: "Accessibility Specialist", issuer: "Example Institute", date: "2023-11" }),
@@ -94,12 +96,14 @@ export const SAMPLE_ZH: Resume = {
     entry({ id: "e2", school: "西溪学院", degree: "学士", field: "软件工程", start: "2015-09", end: "2019-06", notes: [{ runs: [] }] }),
   ],
   projects: [],
-  skills: [
-    entry({ id: "s1", name: "TypeScript、React、Node.js", level: "前端" }),
-    entry({ id: "s2", name: "Python、FastAPI、PostgreSQL", level: "后端" }),
-    entry({ id: "s3", name: "Figma、设计系统、无障碍", level: "设计" }),
-    entry({ id: "s4", name: "Git、CI/CD、端到端测试", level: "工程" }),
-  ],
+  skills: plain(
+    [
+      "TypeScript、React、Node.js — 前端",
+      "Python、FastAPI、PostgreSQL — 后端",
+      "Figma、设计系统、无障碍 — 设计",
+      "Git、CI/CD、端到端测试 — 工程",
+    ].join("\n"),
+  ),
   certificates: [
     entry({ id: "c1", name: "云原生应用开发认证", issuer: "示例云学院", date: "2024-06" }),
     entry({ id: "c2", name: "Web 无障碍专项认证", issuer: "示例标准研究院", date: "2023-11" }),

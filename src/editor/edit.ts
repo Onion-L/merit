@@ -23,8 +23,6 @@ function blank(module: ListModule): { id: string } {
       return emptyEntry("education");
     case "projects":
       return emptyEntry("projects");
-    case "skills":
-      return emptyEntry("skills");
     case "certificates":
       return emptyEntry("certificates");
     case "languages":
@@ -100,6 +98,8 @@ const edit = (resumeId: string) => {
      * changed — a switch of format, a list made or unmade — which is a step of its own in the history, so that one undo takes back one switch.
      */
     summary: (text: RichText, apart = false) => change((resume) => ({ ...resume, summary: text }), apart ? undefined : "summary"),
+    /** What the person knows, as its field holds it now. `apart` as the summary's is: only what is made of the words changed (D21). */
+    skills: (text: RichText, apart = false) => change((resume) => ({ ...resume, skills: text }), apart ? undefined : "skills"),
     /** A step back through this resume's changes while one of its fields still has the focus: the history the header's buttons step through. */
     undo: (): boolean => undo(resumeId),
     /** A step forward again. */

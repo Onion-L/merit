@@ -22,7 +22,7 @@ export interface RichBlock {
 export type RichText = RichBlock[];
 
 /** The modules that hold any number of records. */
-export type ListModule = "work" | "education" | "projects" | "skills" | "certificates" | "languages";
+export type ListModule = "work" | "education" | "projects" | "certificates" | "languages";
 
 /** One record of a list module: its id, every field one of the modules reads (those its own does not read stay empty), and what the animation keeps on it. */
 export interface Entry {
@@ -94,7 +94,8 @@ export interface Resume {
   work: Entry[];
   education: Entry[];
   projects: Entry[];
-  skills: Entry[];
+  /** What the person knows: one text, as the summary is. */
+  skills: RichText;
   certificates: Entry[];
   languages: Entry[];
   /** The sections after the head, in the order the résumé shows them. */

@@ -115,7 +115,14 @@ export function toMarkdown(resume: Resume, language: "zh" | "en" = dateStyleOf(r
         out.push(...bullets(project.description));
       }
     },
-    skills: () => list("skills", (entry) => [clean(entry.name), clean(entry.level)].filter(Boolean).join(" — ")),
+    skills: () => {
+      // One text, as the summary is: a bullet for a point, a paragraph for a line, in the marks Markdown writes.
+      const lines = resume.skills
+        .filter((block) => block.runs.some((run) => run.text.trim() !== ""))
+        .map((block) => (block.bullet ? `${"  ".repeat(block.level ?? 0)}- ${blockAsMarkdown(block, "  ".repeat((block.level ?? 0) + 1))}` : blockAsMarkdown(block)));
+      if (lines.length === 0) return;
+      out.push("", title("skills", 2), "", lines.join("\n\n"));
+    },
     certificates: () =>
       list("certificates", (entry) => {
         const when = entry.date.trim() ? month(entry.date, language) : "";
@@ -124,7 +131,7 @@ export function toMarkdown(resume: Resume, language: "zh" | "en" = dateStyleOf(r
     languages: () => list("languages", (entry) => [clean(entry.name), clean(entry.proficiency)].filter(Boolean).join(" — ")),
   };
   /** A list of single lines, one bullet a record. */
-  function list<M extends "skills" | "certificates" | "languages">(module: M, line: (entry: Resume[M][number]) => string) {
+  function list<M extends "certificates" | "languages">(module: M, line: (entry: Resume[M][number]) => string) {
     const entries = filled(module);
     if (entries.length === 0) return;
     out.push("", title(module, 2), ...entries.map((entry) => `- ${line(entry)}`).filter((text) => text !== "- "));
@@ -299,9 +306,14 @@ function levelOf(text: string): string {
 }
 
 /** Where a list has no record heading, its bullets belong to one record started for them. */
-/** Whether a section is a list of single lines: skills, certificates, languages. */
-function simple(module: string): module is "skills" | "certificates" | "languages" {
-  return module === "skills" || module === "certificates" || module === "languages";
+/** Whether a section is a list of single lines: certificates, languages. */
+function simple(module: string): module is "certificates" | "languages" {
+  return module === "certificates" || module === "languages";
+}
+
+/** Whether a section is one rich text: its lines are paragraphs, as the summary's are, and its bullets are points. */
+function textual(module: string | null): module is "summary" | "skills" {
+  return module === "summary" || module === "skills";
 }
 
 /**
@@ -466,7 +478,13 @@ export function parseMarkdown(source: string): Partial<Resume> {
     const runs = markdownRuns(marked);
     if (runs.some((run) => run.text.trim() !== "")) summary.push({ runs });
   };
-  const lists: Record<ListModule, Record<string, unknown>[]> = { work: [], education: [], projects: [], skills: [], certificates: [], languages: [] };
+  const lists: Record<ListModule, Record<string, unknown>[]> = { work: [], education: [], projects: [], certificates: [], languages: [] };
+  const skillsRich: RichBlock[] = [];
+  /** A line of the skills text: a paragraph, or a point of a list, with its marks read as written. */
+  const know = (marked: string, bullet: boolean, level = 0) => {
+    const runs = markdownRuns(marked);
+    if (runs.some((run) => run.text.trim() !== "")) skillsRich.push({ runs, ...(bullet ? { bullet: true, level } : {}) });
+  };
   let module: string | null = null;
   let record: Record<string, unknown> | null = null;
   // Whether the line before was a heading made into a list's entry, which the line under it completes.
@@ -490,11 +508,10 @@ export function parseMarkdown(source: string): Partial<Resume> {
   const entry = (item: string) => {
     // "Skill — level" is cut at the dash and nowhere else, so a skill that is itself a list ("Git, CI/CD") stays whole;
     // a certificate at its first comma or dot, or at a dash where that is what was written, with either language's marks.
-    const cut = module === "skills" || module === "languages" ? /\s*[—–]\s*/ : /\s*[,，]\s*|\s*[—–·•]\s*/;
+    const cut = module === "languages" ? /\s*[—–]\s*/ : /\s*[,，]\s*|\s*[—–·•]\s*/;
     const [head, ...rest] = item.split(cut);
     const tail = rest.join(", ").trim();
-    if (module === "skills") lists.skills.push({ id: uid(), name: head, level: tail });
-    else if (module === "languages") lists.languages.push({ id: uid(), name: head, proficiency: levelOf(tail) });
+    if (module === "languages") lists.languages.push({ id: uid(), name: head, proficiency: levelOf(tail) });
     else lists.certificates.push({ id: uid(), name: head.trim(), ...givenBy(tail) });
   };
 
@@ -537,10 +554,11 @@ export function parseMarkdown(source: string): Partial<Resume> {
       continue;
     }
     // A record's heading may say when it was, as a text PDF writes one: "Company, Role · 2020 – 2022". It is read as the line it stands for.
-    const dated = heading !== null && module !== null && !simple(module) && timeIn(bare) !== null;
+    const dated = heading !== null && module !== null && !simple(module) && !textual(module) && timeIn(bare) !== null;
     if (heading && !dated) {
       if (module === null) basics.title ||= bare;
       else if (module === "summary") say(heading[2].replace(/__/g, "").trim());
+      else if (module === "skills") know(heading[2].replace(/__/g, "").trim(), false);
       // A list of single lines reads a heading as one of its lines, as it reads a bullet.
       else if (simple(module)) {
         entry(bare);
@@ -556,8 +574,15 @@ export function parseMarkdown(source: string): Partial<Resume> {
       record = null;
       continue;
     }
+    const bullet = heading ? null : /^[-*•]\s+([\s\S]*)$/.exec(line);
     if (module === "summary") {
       say(line.replace(/^[*-]\s+/, ""));
+      continue;
+    }
+    if (module === "skills") {
+      // Every line is a block of the text, a bullet a point, its depth kept as a point's is.
+      const depth = (/^\s*/.exec(raw)?.[0] ?? "").replace(/\t/g, "  ").length;
+      know(bullet ? bullet[1] : line, bullet !== null, bullet !== null && skillsRich.at(-1)?.bullet === true && depth >= 2 ? 1 : 0);
       continue;
     }
     if (module === null) {
@@ -589,14 +614,12 @@ export function parseMarkdown(source: string): Partial<Resume> {
       }
       continue;
     }
-    const bullet = heading ? null : /^[-*•]\s+([\s\S]*)$/.exec(line);
     const body = (bullet ? bullet[1] : bare).replace(/\*/g, "").trim();
     if (simple(module)) {
       // A list a sidebar writes as a name on one line and the rest under it: the line under the heading is the entry's other part.
       const last = lists[module][lists[module].length - 1] as Record<string, unknown> | undefined;
       if (afterHeading && !bullet && body.length <= 40 && last) {
-        if (module === "skills" && !last.level) last.level = body;
-        else if (module === "languages" && !last.proficiency) last.proficiency = levelOf(body);
+        if (module === "languages" && !last.proficiency) last.proficiency = levelOf(body);
         else if (module === "certificates" && !last.issuer && !last.date) Object.assign(last, givenBy(body));
         else entry(body);
       } else entry(body);
@@ -700,7 +723,7 @@ export function parseMarkdown(source: string): Partial<Resume> {
     work: placed("work") as unknown as Resume["work"],
     education: placed("education") as unknown as Resume["education"],
     projects: placed("projects") as unknown as Resume["projects"],
-    skills: lists.skills as unknown as Resume["skills"],
+    skills: tidyRich(skillsRich),
     certificates: lists.certificates as unknown as Resume["certificates"],
     languages: lists.languages as unknown as Resume["languages"],
     // The sections of the user's own, shaped by their own reader; the importer reads them back through `coerceResume`, as the rest.
@@ -717,11 +740,13 @@ export function assertReadable(content: Partial<Resume>): void {
     typeof value === "string" ? value.trim() !== "" : Array.isArray(value) ? value.length > 0 : value !== null && value !== undefined;
   // A summary is kept as blocks, one of them even where nothing is written: what has nothing in it is nothing.
   const said = content.summary === undefined ? undefined : richEmpty(content.summary) ? undefined : content.summary;
+  // Skills is one text too: its blocks are not records, and one with nothing written in it is nothing.
+  const knows = content.skills === undefined ? undefined : richEmpty(content.skills) ? undefined : content.skills;
   // A section of the user's own is words like any section's: one with something to show keeps the file a resume, asked as
   // `isModuleEmpty` asks one — a text by its words, a list by its records.
   const own = (content.custom ?? []).some((module) => (module.kind === "text" ? !richEmpty(module.content) : module.records.some((record) => !isEntryEmpty(null, record))));
   if (
-    ![content.basics?.name, said, content.work, content.education, content.projects, content.skills, content.certificates, content.languages].some(something) &&
+    ![content.basics?.name, said, knows, content.work, content.education, content.projects, content.certificates, content.languages].some(something) &&
     !own
   ) {
     throw new DataError("scanned");

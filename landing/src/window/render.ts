@@ -76,6 +76,7 @@ const WIN_COPY: Record<Locale, {
   inspectorHint: string;
   present: string;
   summaryPlaceholder: string;
+  skillsPlaceholder: string;
   addEntry: (module: string) => string;
   addModule: string;
   optionalSuffix: string;
@@ -126,6 +127,7 @@ const WIN_COPY: Record<Locale, {
     inspectorHint: "改动即时反映在 A4 预览上。",
     present: "至今",
     summaryPlaceholder: "几句话介绍你的背景和优势",
+    skillsPlaceholder: "分类与技能，一行一条",
     addEntry: (m) => `添加${({ work: "工作经历", education: "教育经历", projects: "项目经历", skills: "技能", certificates: "证书", languages: "语言" } as Record<string, string>)[m] ?? m}`,
     addModule: "添加模块",
     optionalSuffix: " · 可选",
@@ -176,6 +178,7 @@ const WIN_COPY: Record<Locale, {
     inspectorHint: "Changes show on the A4 preview as you make them.",
     present: "Present",
     summaryPlaceholder: "A few lines about your background and strengths",
+    skillsPlaceholder: "Skills by category, one line each",
     addEntry: (m) => `Add ${({ work: "experience", education: "education", projects: "project", skills: "skill", certificates: "certificate", languages: "language" } as Record<string, string>)[m] ?? m}`,
     addModule: "Add module",
     optionalSuffix: " · Optional",
@@ -534,7 +537,7 @@ function sectionTitleHTML(S: Frame, module: string, tools: boolean, count: numbe
 function subtitleOf(module: string, entry: Entry, locale: Locale): string {
   const w = WIN_COPY[locale];
   const value = (key: string): string => String(entry[key as keyof Entry] ?? "").trim();
-  const what = module === "education" ? value("degree") || value("field") : module === "certificates" ? value("issuer") : module === "skills" ? value("level") : module === "languages" ? w.proficiency[value("proficiency")] ?? value("proficiency") : value("role");
+  const what = module === "education" ? value("degree") || value("field") : module === "certificates" ? value("issuer") : module === "languages" ? w.proficiency[value("proficiency")] ?? value("proficiency") : value("role");
   const month = (text: string): string => (/^\d{4}-\d{2}$/.test(text) ? `${text.slice(0, 4)}.${Number(text.slice(5))}` : "");
   const when = module === "work" || module === "education" ? [month(value("start")), entry.current ? w.present : month(value("end"))].filter(Boolean).join(" – ") : "";
   return [what, when].filter(Boolean).join(" · ");
@@ -544,24 +547,23 @@ function richCaret(x: number, y: number): string {
   return `<span class="rcaret" data-testid="rich-editor-caret" style="left:${n(x)}px;top:${n(y + 2)}px;"></span>`;
 }
 /** The summary, written as a rich editor shows it. */
-function summaryHTML(S: Frame, locale: Locale): string {
-  const w = WIN_COPY[locale];
-  const text = S.resume.summary.map((para) => para.runs.map((run) => run.text).join("")).join("\n");
-  const focused = S.focus?.kind === "rich" && S.focus.module === "summary";
+function richCardHTML(S: Frame, locale: Locale, module: "summary" | "skills", placeholder: string): string {
+  const text = (module === "summary" ? S.resume.summary : S.resume.skills).map((para) => para.runs.map((run) => run.text).join("")).join("\n");
+  const focused = S.focus?.kind === "rich" && S.focus.module === module;
   const lines = wrapRich(text, 236);
   const height = Math.max(96, 20 + lines.length * 16);
   let body = "";
-  if (text === "") body = wrapRich(w.summaryPlaceholder, 236).map((line) => `<div class="ln">${richLine(line, MUTED)}</div>`).join("");
+  if (text === "") body = wrapRich(placeholder, 236).map((line) => `<div class="ln">${richLine(line, MUTED)}</div>`).join("");
   else body = lines.map((line) => `<div class="ln">${richLine(line)}</div>`).join("");
   let caret = "";
   if (focused && S.caret) caret = richCaret(12 + textWidth(lines.at(-1)!, 12), 10 + (lines.length - 1) * 16);
-  const tool = (name: string, id: string): string => `<span class="tb" ${fb(`input-summary-${id}`, "tool")} data-testid="input-summary-${id}">${ic(name, 14)}</span>`;
-  const litCard = S.lit?.module === "summary" && !S.lit.entryId;
-  return `<div class="sec" data-testid="section-wrap-summary">
-  ${sectionTitleHTML(S, "summary", true, 0, locale)}
+  const tool = (name: string, id: string): string => `<span class="tb" ${fb(`input-${module}-${id}`, "tool")} data-testid="input-${module}-${id}">${ic(name, 14)}</span>`;
+  const litCard = S.lit?.module === module && !S.lit.entryId;
+  return `<div class="sec" data-testid="section-wrap-${module}">
+  ${sectionTitleHTML(S, module, true, 0, locale)}
   <div class="card${litCard ? " lit" : ""}">
-    <div class="toolbar" data-testid="input-summary-toolbar">${tool("bold", "bold")}${tool("italic", "italic")}${tool("underline", "underline")}${tool("link", "link")}${tool("remove-formatting", "clear")}<span class="sp"></span>${tool("undo-2", "undo")}${tool("redo-2", "redo")}</div>
-    <div class="rich" data-h="input-summary" data-testid="input-summary" style="height:${height}px;">${body}${caret}</div>
+    <div class="toolbar" data-testid="input-${module}-toolbar">${tool("bold", "bold")}${tool("italic", "italic")}${tool("underline", "underline")}${tool("link", "link")}${tool("remove-formatting", "clear")}<span class="sp"></span>${tool("undo-2", "undo")}${tool("redo-2", "redo")}</div>
+    <div class="rich" data-h="input-${module}" data-testid="input-${module}" style="height:${height}px;">${body}${caret}</div>
   </div>
 </div>`;
 }
@@ -696,10 +698,11 @@ function leftHTML(S: Frame, locale: Locale): string {
 /** The sections after the head, and at their foot the quiet row that makes a module of the user's own — a picture of the app's panel, in the window's own words. */
 export function fieldsPanelHTML(S: Frame, locale: Locale): string {
   const R = S.resume;
-  let out = summaryHTML(S, locale);
+  let out = "";
   for (const m of R.sectionOrder) {
-    if (m === "summary") continue;
-    out += `<div class="sec" data-testid="section-wrap-${m}">${sectionTitleHTML(S, m, true, R[m as ListModule].length, locale)}<div class="card">${R[m as ListModule].map((e) => entryHTML(S, m, e, locale)).join("")}${addRow(S, m, locale)}</div></div>`;
+    if (m === "summary") out += richCardHTML(S, locale, "summary", WIN_COPY[locale].summaryPlaceholder);
+    else if (m === "skills") out += richCardHTML(S, locale, "skills", WIN_COPY[locale].skillsPlaceholder);
+    else out += `<div class="sec" data-testid="section-wrap-${m}">${sectionTitleHTML(S, m, true, R[m as ListModule].length, locale)}<div class="card">${R[m as ListModule].map((e) => entryHTML(S, m, e, locale)).join("")}${addRow(S, m, locale)}</div></div>`;
   }
   out += `<div class="add" data-testid="add-module">${ic("plus", 14)}${T(WIN_COPY[locale].addModule, 13, 16, { color: MUTED })}</div>`;
   return out;

@@ -580,8 +580,8 @@ function projectSection(flow: Flow, kit: Kit, look: Look, open: Open, entryGap: 
   });
 }
 
-/** A list of single lines (skills, languages): one group, so that a page's edge never leaves its heading with one line. */
-function listOfPoints(flow: Flow, kit: Kit, look: Look, open: Open, module: "skills" | "languages", line: (ref: BlockRef) => Run[] | null, refs: { ref: BlockRef }[]): void {
+/** A list of single lines (languages): one group, so that a page's edge never leaves its heading with one line. */
+function listOfPoints(flow: Flow, kit: Kit, look: Look, open: Open, module: "languages", line: (ref: BlockRef) => Run[] | null, refs: { ref: BlockRef }[]): void {
   open(module, { module });
   flow.group({ ref: { module }, top: 7, breakable: true }, (group) => {
     let at = 0;
@@ -593,15 +593,22 @@ function listOfPoints(flow: Flow, kit: Kit, look: Look, open: Open, module: "ski
   });
 }
 
+/** A rich text as a column sets it: a paragraph, or a point of a list, for each of its blocks that has words in it. */
+function richBlocks(group: Group, kit: Kit, look: Look, rich: RichText, ref: BlockRef): void {
+  let shown = 0;
+  for (const block of rich) {
+    if (block.runs.every((run) => run.text.trim() === "")) continue;
+    const top = shown++ === 0 ? 0 : 1;
+    if (block.bullet) point(group, kit, richRuns(kit, block), ref, look.mark, paper.muted, top, { level: block.level });
+    else group.para(richRuns(kit, block), { ref, top });
+  }
+}
+
+/** What the person knows: one text, a paragraph or a point for each of its blocks, as the summary is. */
 function skillSection(flow: Flow, kit: Kit, look: Look, open: Open): void {
-  const refs = kit.resume.skills.filter((entry) => !isEntryEmpty("skills", entry)).map((entry) => ({ ref: { module: "skills", entryId: entry.id } as BlockRef }));
-  listOfPoints(flow, kit, look, open, "skills", (ref) => {
-    const entry = kit.resume.skills.find((candidate) => candidate.id === ref.entryId);
-    if (!entry) return null;
-    const runs = [kit.run(entry.name)];
-    if (entry.level.trim()) runs.push(kit.run(`  —  ${entry.level.trim()}`, { color: paper.muted }));
-    return runs;
-  }, refs);
+  const ref: BlockRef = { module: "skills" };
+  open("skills", ref);
+  flow.group({ ref, top: 6, breakable: true }, (group) => richBlocks(group, kit, look, kit.resume.skills, ref));
 }
 
 function languageSection(flow: Flow, kit: Kit, look: Look, open: Open): void {
@@ -633,7 +640,6 @@ const recordSections: Record<ListModule, (flow: Flow, kit: Kit, look: Look, open
   work: workSection,
   education: educationSection,
   projects: projectSection,
-  skills: (flow, kit, look, open) => skillSection(flow, kit, look, open),
   certificates: certificateSection,
   languages: (flow, kit, look, open) => languageSection(flow, kit, look, open),
 };
@@ -671,6 +677,10 @@ function section(flow: Flow, kit: Kit, look: Look, open: Open, module: SectionKe
     summary(flow, kit, look, open);
     return;
   }
+  if (module === "skills") {
+    skillSection(flow, kit, look, open);
+    return;
+  }
   const own = customModuleOf(kit.resume, module);
   if (own) {
     customSection(flow, kit, look, open, own, look.entryGap);
@@ -701,7 +711,7 @@ function barHeading(flow: Flow, kit: Kit, module: SectionKey, top: number): void
 }
 
 /** The sections the two-column template sets in its side column: what the person knows. The others — a module of the user's own among them — go in the main column. */
-const beside = ["skills", "languages", "certificates"] as const satisfies readonly OrderedModule[];
+const beside = ["languages", "certificates"] as const satisfies readonly OrderedModule[];
 const isBeside = (module: SectionKey): module is (typeof beside)[number] => (beside as readonly SectionKey[]).includes(module);
 
 /** The two-column template: who the person is and what they know beside what they did. */
@@ -743,16 +753,22 @@ function twoColumns(kit: Kit, margin: number, width: number): Item[][] {
     });
   };
   const known: Record<(typeof beside)[number], () => void> = {
-    skills: () => named("skills", (entry) => entry.level),
     languages: () => named("languages", (entry) => kit.level(entry.proficiency)),
     certificates: () => named("certificates", (entry) => [entry.issuer.trim(), kit.date(entry.date)].filter(Boolean).join(" · ")),
+  };
+  // Skills is a text: its heading, then its paragraphs and points.
+  const sideSkills = () => {
+    sideHeading("skills", { module: "skills" });
+    side.group({ ref: { module: "skills" }, top: 6, breakable: true }, (group) => richBlocks(group, kit, classic, resume.skills, { module: "skills" }));
   };
   // The main column opens with the name and the title, before any section: the head is always first, however the sections are ordered.
   main.para([kit.run(resume.basics.name, { scale: 1.9, weight: 700, tracking: -0.2 })], { ref: basics, lineHeight: kit.lineHeight * 1.9 }, { keepWithNext: true });
   if (resume.basics.title.trim()) main.para([kit.run(resume.basics.title, { scale: 1.1, weight: 500, color: kit.accent })], { ref: basics, top: 2 }, { keepWithNext: true });
   for (const module of order) {
     // The main column's sections are drawn through `section`, which draws nothing the page is not to show; the side column's are asked that here.
-    if (!isBeside(module)) section(main, kit, { ...classic, photo: null, entryGap: 6 }, (named) => barHeading(main, kit, named, gap), module);
+    if (module === "skills") {
+      if (showsSection(resume, module)) sideSkills();
+    } else if (!isBeside(module)) section(main, kit, { ...classic, photo: null, entryGap: 6 }, (named) => barHeading(main, kit, named, gap), module);
     else if (showsSection(resume, module)) known[module]();
   }
 
@@ -769,7 +785,7 @@ function twoColumns(kit: Kit, margin: number, width: number): Item[][] {
 }
 
 /** The sections the asymmetric template sets in its narrow column: what the person knows. Its certificates and everything else it says — a module of the user's own among them — go in the main column. */
-const narrow = ["skills", "languages"] as const satisfies readonly OrderedModule[];
+const narrow = ["languages"] as const satisfies readonly OrderedModule[];
 const isNarrow = (module: SectionKey): module is (typeof narrow)[number] => (narrow as readonly SectionKey[]).includes(module);
 
 /**
@@ -826,15 +842,26 @@ function sidebar(kit: Kit, margin: number, width: number): Item[][] {
     });
   };
   const known: Record<(typeof narrow)[number], () => void> = {
-    skills: () => carded("skills", (entry) => entry.level),
     languages: () => carded("languages", (entry) => kit.level(entry.proficiency)),
+  };
+  // Skills is a text of its own on a card, as the summary is a text in the main column.
+  const sideSkills = () => {
+    card(gap, { module: "skills" }, (inner) => {
+      const ref: BlockRef = { module: "skills" };
+      inner.para([kit.run(kit.sectionName("skills"), { scale: 1.05, weight: 700, color: kit.accent })], { ref });
+      inner.rule({ ref, thickness: 1.2, color: kit.accent, width: 22 });
+      inner.gap(4);
+      richBlocks(inner, kit, classic, resume.skills, ref);
+    });
   };
   // The main column opens with the name and the title, before any section: the head is always first, however the sections are ordered.
   main.para([kit.run(resume.basics.name, { scale: 1.9, weight: 700, tracking: -0.2 })], { ref: basics, lineHeight: kit.lineHeight * 1.9 }, { keepWithNext: true });
   if (resume.basics.title.trim()) main.para([kit.run(resume.basics.title, { scale: 1.1, weight: 500, color: kit.accent })], { ref: basics, top: 2 }, { keepWithNext: true });
   for (const module of order) {
     // The main column's sections are drawn through `section`, which draws nothing the page is not to show; the narrow column's are asked that here.
-    if (!isNarrow(module)) section(main, kit, { ...classic, photo: null, entryGap: 6 }, (named) => barHeading(main, kit, named, gap), module);
+    if (module === "skills") {
+      if (showsSection(resume, module)) sideSkills();
+    } else if (!isNarrow(module)) section(main, kit, { ...classic, photo: null, entryGap: 6 }, (named) => barHeading(main, kit, named, gap), module);
     else if (showsSection(resume, module)) known[module]();
   }
 

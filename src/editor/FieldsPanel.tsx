@@ -79,7 +79,9 @@ const titleOf = (entry: AnyRecord) => String(entry.company ?? entry.school ?? en
 const iconOf = (state: EditorState, module: SectionKey): IconName => {
   const own = customModuleOf(state.resume(), module);
   if (own) return own.kind === "list" ? "list" : "file-text";
-  return module === "summary" ? "align-left" : moduleDef(module as ListModule).icon;
+  if (module === "summary") return "align-left";
+  if (module === "skills") return "sparkles";
+  return moduleDef(module as ListModule).icon;
 };
 /** What a section is called in the panel: the name its user gave a built-in, a module of the user's own by its own title, else its own in the language shown. */
 const nameOf = (state: EditorState, module: SectionKey): string => {
@@ -90,7 +92,8 @@ const nameOf = (state: EditorState, module: SectionKey): string => {
 const countOf = (state: EditorState, module: SectionKey): number => {
   const own = customModuleOf(state.resume(), module);
   if (own) return own.kind === "list" ? own.records.length : 0;
-  return module === "summary" ? 0 : (state.resume()[module as ListModule]?.length ?? 0);
+  if (module === "summary" || module === "skills") return 0;
+  return state.resume()[module as ListModule]?.length ?? 0;
 };
 
 /** A record's second line: what it was, and when. */
@@ -101,11 +104,9 @@ function subtitleOf(def: ModuleDef, entry: AnyRecord): string {
       ? value("degree") || value("field")
       : def.module === "certificates"
         ? value("issuer")
-        : def.module === "skills"
-          ? value("level")
-          : def.module === "languages"
-            ? levelTitle(value("proficiency"))
-            : value("role");
+        : def.module === "languages"
+          ? levelTitle(value("proficiency"))
+          : value("role");
   const when = hasPeriod(def.module) ? periodOf(entry, uiLanguage()) : "";
   return [what, when].filter((part) => part !== "").join(" · ");
 }
@@ -737,6 +738,30 @@ function Summary(props: { tools: Tools; landing: Landing }) {
   );
 }
 
+/** What the person knows: one text, with the list a description has, rather than a record a line. */
+function Skills(props: { tools: Tools; landing: Landing }) {
+  const { state, edit } = props.tools;
+  const folded = () => isFolded(state, "skills");
+  const history = () => historyOf(state.resume().id);
+  return (
+    <Section icon="sparkles" title={nameOf(state, "skills")} count={0} folded={folded} onToggle={() => foldSection(state, "skills", !folded())} id="skills" section="skills" tools={props.tools} landing={props.landing}>
+      <Card dim={isHidden(state.resume(), "skills")}>
+        <RichTextField
+          value={() => state.resume().skills}
+          onChange={(next, apart) => edit.skills(next, apart)}
+          placeholder={tx("field.skillsPlaceholder")}
+          minHeight={96}
+          points
+          onFocus={() => state.lit.set(blockOf("skills"))}
+          history={{ undo: () => edit.undo(), redo: () => edit.redo(), canUndo: () => history().canUndo, canRedo: () => history().canRedo }}
+          accessibilityLabel={tx("module.skills")}
+          testID="input-skills"
+        />
+      </Card>
+    </Section>
+  );
+}
+
 /** A text module of the user's own: a card of its own words, as the summary is. Its records' section is a `ListSection` at its key. */
 function OwnSection(props: { module: Accessor<SectionKey>; tools: Tools; landing: Landing }) {
   const { tools } = props;
@@ -773,10 +798,6 @@ function OwnSection(props: { module: Accessor<SectionKey>; tools: Tools; landing
 function OrderedSection(props: { module: Accessor<SectionKey>; tools: Tools; landing: Landing }) {
   const module = () => props.module();
   const own = () => customModuleOf(props.tools.state.resume(), module());
-  const list = () => {
-    const section = module();
-    return section !== "summary" ? (section as ListModule) : "work";
-  };
   return (
     <If
       when={own() === undefined}
@@ -786,7 +807,14 @@ function OrderedSection(props: { module: Accessor<SectionKey>; tools: Tools; lan
         </If>
       }
     >
-      <If when={module() === "summary"} else={<ListSection def={moduleDef(list())} section={module()} tools={props.tools} landing={props.landing} />}>
+      <If
+        when={module() === "summary"}
+        else={
+          <If when={module() === "skills"} else={<ListSection def={moduleDef(module() as ListModule)} section={module()} tools={props.tools} landing={props.landing} />}>
+            <Skills tools={props.tools} landing={props.landing} />
+          </If>
+        }
+      >
         <Summary tools={props.tools} landing={props.landing} />
       </If>
     </If>

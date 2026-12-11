@@ -75,16 +75,6 @@ export const modules: readonly ModuleDef[] = [
     ],
   },
   {
-    module: "skills",
-    icon: "sparkles",
-    name: "module.skills",
-    entryName: "module.entry.skills",
-    fields: [
-      { key: "name", label: "field.skillName", kind: "text" },
-      { key: "level", label: "field.skillLevel", kind: "text", optional: true },
-    ],
-  },
-  {
     module: "certificates",
     icon: "award",
     name: "module.certificates",

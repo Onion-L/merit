@@ -584,8 +584,8 @@ export function meritEngine() {
   }, 100, setBlur());
   hidePointer();
   wait(470);
-  const rest = [...SAMPLE.work.slice(1), ...SAMPLE.education, ...SAMPLE.skills, ...SAMPLE.certificates, ...SAMPLE.languages];
-  const moduleOf = (id: string): ListModule => (id[0] === "w" ? "work" : id[0] === "e" ? "education" : id[0] === "s" ? "skills" : id[0] === "c" ? "certificates" : "languages");
+  const rest = [...SAMPLE.work.slice(1), ...SAMPLE.education, ...SAMPLE.certificates, ...SAMPLE.languages];
+  const moduleOf = (id: string): ListModule => (id[0] === "w" ? "work" : id[0] === "e" ? "education" : id[0] === "c" ? "certificates" : "languages");
   scrollTo(980, 11 * 150, 0);
   rest.forEach((sample) => {
     const at = now,
@@ -598,6 +598,14 @@ export function meritEngine() {
     });
     wait(150);
   });
+  // Skills is one text: it arrives as the block it is.
+  step((S) => {
+    S.resume.skills = SAMPLE.skills;
+    S.edits++;
+    S.flash = "section-skills";
+    S.flashAt = now;
+  });
+  wait(150);
   wait(250);
   mark("settle");
   scrollTo(0, 720);
@@ -628,7 +636,7 @@ export function meritEngine() {
       presentSig += p.toFixed(3) + ",";
       revealSig += revealOf(e, t);
     }
-    for (const m of ["education", "skills", "certificates", "languages"] as const) for (const e of S.resume[m]) revealSig += revealOf(e, t);
+    for (const m of ["education", "certificates", "languages"] as const) for (const e of S.resume[m]) revealSig += revealOf(e, t);
     function revealOf(e: Entry, t: number): string {
       // An entry the person added arrives under the layout spring: its room grows a little past its size, its ink fades in.
       const l = e._revealAt === undefined || t - e._revealAt > 520 ? 1 : layoutSpring(t - e._revealAt - 20);

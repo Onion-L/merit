@@ -3,6 +3,7 @@
 // indentation.
 import { OffscreenCanvas, Storage, Text, View, mount, platform, signal } from "nsh";
 import "../ui/fonts";
+import { plainRich } from "../domain/rich";
 import { createResume } from "../domain/resume";
 import { RichTextField } from "../editor/RichTextField";
 import { installTranslations } from "../i18n";
@@ -62,7 +63,7 @@ function CanvasCases() {
       const resume = createResume({ name: "PNG fixture", template: "classic" });
       resume.basics.name = "Sam Taylor";
       const single = (await makeExport(resume, "png")).map(inspectPng);
-      resume.skills = Array.from({ length: 60 }, (_, index) => ({ id: `skill-${index}`, name: `Skill ${index + 1}`, level: "" }));
+      resume.skills = plainRich(Array.from({ length: 60 }, (_, index) => `Skill ${index + 1}`).join("\n"));
       const multiple = (await makeExport(resume, "png")).map(inspectPng);
       await Storage.setItem("png-export-result", JSON.stringify({ single, multiple }));
       status.set("Done");

@@ -172,7 +172,8 @@ test("a resume with missing or bad fields keeps what can be read", () => {
   expect(resume.education[0].notes).toEqual([{ runs: [{ text: "Honours\nClass of 2020" }], bullet: true, level: 0 }]);
   expect(resume.education[1].notes).toEqual(emptyRich());
   expect(resume.work[0].id.length > 0).toBe(true);
-  expect(resume.skills).toEqual([]);
+  // Skills that are not records are read as the text they say.
+  expect(resume.skills).toEqual([{ runs: [{ text: "not a list" }] }]);
   expect(resume.style.fontSize).toBe(14);
   expect(resume.style.lineHeight).toBe(1.4);
   expect(resume.style.accent).toBe("#1F1F1F");
@@ -239,7 +240,7 @@ test("a hidden section reaches neither the page nor an export, whatever it holds
   expect(showsSection(hidden, "work")).toBe(false);
   expect(showsSection(hidden, "education")).toBe(true);
   // What has nothing in it is off the page as before.
-  expect(showsSection({ ...sample, skills: [] }, "skills")).toBe(false);
+  expect(showsSection({ ...sample, skills: emptyRich() }, "skills")).toBe(false);
   expect(isHidden(hidden, "basics")).toBe(false);
 });
 
@@ -337,7 +338,8 @@ test("a resume from before the new fields reads back whole, needing no hand on i
   expect(back.work[0].description).toEqual(bulletRich(["做过一些事", "学过一些东西"]));
   expect(back.education[0].notes).toEqual([{ runs: [{ text: "光荣榜\n2023届" }], bullet: true, level: 0 }]);
   expect(back.projects[0].description).toEqual(bulletRich(["一个人做的"]));
-  expect(back.skills.map((skill) => [skill.name, skill.level])).toEqual([["TypeScript", "熟练"]]);
+  // Skills from before were records of a name and a level: one line each, the level after a dash.
+  expect(back.skills).toEqual(bulletRich(["TypeScript — 熟练"]));
   // The resume starts its sections as one starts them, nothing of its own to order or to hide.
   expect(back.custom).toEqual([]);
   expect(back.sectionOrder).toEqual([...orderedModules]);

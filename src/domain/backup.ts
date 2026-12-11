@@ -54,6 +54,20 @@ const points = (value: unknown): RichText => {
 };
 
 /**
+ * Skills as a file or the saved library holds them: a rich text now, and, in a
+ * file from before, records of a name and a level — a point each, the level
+ * after a dash, as the page printed them.
+ */
+const skillsOf = (value: unknown): RichText => {
+  // A record is an object with fields; a block of a text keeps its words in `runs`.
+  if (Array.isArray(value) && value.some((item) => isObject(item) && !Array.isArray(item.runs))) {
+    const lines = value.filter(isObject).map((fields) => [text(fields.name).trim(), text(fields.level).trim()].filter(Boolean).join(" — "));
+    return bulletRich(lines);
+  }
+  return rich(value);
+};
+
+/**
  * A module's records: each with its id, or a new one where the file lost it
  * or gives one twice (two records that share an id would be edited as one).
  */
@@ -176,7 +190,7 @@ export function coerceResume(value: unknown): Resume | null {
       end: text(f.end),
       description: points(f.description),
     })),
-    skills: records(value.skills, (f) => ({ name: text(f.name), level: text(f.level) })),
+    skills: skillsOf(value.skills),
     certificates: records(value.certificates, (f) => ({ name: text(f.name), issuer: text(f.issuer), date: text(f.date) })),
     languages: records(value.languages, (f) => ({ name: text(f.name), proficiency: text(f.proficiency) })),
     custom,

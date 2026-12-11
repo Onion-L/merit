@@ -2,7 +2,7 @@
 
 ## What this is
 
-merit is a local-first résumé editor: create or import a résumé, edit its eight fixed modules (the summary and a record's points can be set in bold, in italic, underlined or linked), choose a template and a style, see it laid out on A4 pages, and export a PDF, PNG, Markdown or a JSON backup. The UI is Simplified Chinese and English. Nothing leaves the device: there are no accounts, no backend and no network use.
+merit is a local-first résumé editor: create or import a résumé, edit its eight fixed modules (the summary, the skills and a record's points can be set in bold, in italic, underlined or linked), choose a template and a style, see it laid out on A4 pages, and export a PDF, PNG, Markdown or a JSON backup. The UI is Simplified Chinese and English. Nothing leaves the device: there are no accounts, no backend and no network use.
 
 It is an NSH (Native Shell) 0.8.1 app: TSX and Tailwind classes over signals, in a QuickJS sandbox, rendered natively (AppKit on macOS, HTML on the web) from one code base. The app has no `package.json` and no npm dependency. Nothing is imported from outside `src/` except `nsh`, `nsh/base`, `nsh/desktop`, `nsh/i18n`, `nsh/test`, `nsh-extra`, `merit-native` and `process`, `fs/promises`, `zlib`. `nsh-extra` is an NSH module the app depends on for one thing, `Share` (D22); `merit-native` is the app's own Rust crate under `ext/merit-native`, for the system's save panel (D31). `nsh.json`'s `dependencies` and `nsh.lock` say which.
 

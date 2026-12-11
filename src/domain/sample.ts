@@ -68,12 +68,14 @@ export function createSampleResume(now = Date.now()): Resume {
       entry({ school: "Eastfield College", degree: "Bachelor", field: "Software Engineering", start: "2015-09", end: "2019-06", notes: emptyRich() }),
     ],
     projects: [],
-    skills: [
-      entry({ name: "TypeScript, React, Node.js", level: "Frontend" }),
-      entry({ name: "Python, FastAPI, PostgreSQL", level: "Backend" }),
-      entry({ name: "Figma, design systems, accessibility", level: "Design" }),
-      entry({ name: "Git, CI/CD, end-to-end testing", level: "Tooling" }),
-    ],
+    skills: plainRich(
+      [
+        "TypeScript, React, Node.js — frontend",
+        "Python, FastAPI, PostgreSQL — backend",
+        "Figma, design systems, accessibility — design",
+        "Git, CI/CD, end-to-end testing — tooling",
+      ].join("\n"),
+    ),
     certificates: [
       entry({ name: "Cloud Developer Certificate", issuer: "Example Cloud", date: "2024-06" }),
       entry({ name: "Accessibility Specialist", issuer: "Example Institute", date: "2023-11" }),

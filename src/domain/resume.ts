@@ -99,11 +99,6 @@ export interface Project {
   description: RichText;
 }
 
-export interface Skill {
-  name: string;
-  level: string;
-}
-
 export interface Certificate {
   name: string;
   issuer: string;
@@ -145,12 +140,12 @@ export interface CustomModule {
 /** One record of a module that holds several: an id, so lists keep each record's identity, and its fields. */
 export type Entry<T> = T & { id: string };
 
-/** The modules that hold any number of records. */
-export const listModules = ["work", "education", "projects", "skills", "certificates", "languages"] as const;
+/** The modules that hold any number of records. Skills is a rich text of its own, as the summary is. */
+export const listModules = ["work", "education", "projects", "certificates", "languages"] as const;
 export type ListModule = (typeof listModules)[number];
 
 /** The sections whose place the user sets: every one but the head, which is always first. A resume starts with them in this order. */
-export const orderedModules = ["summary", ...listModules] as const;
+export const orderedModules = ["summary", "work", "education", "projects", "skills", "certificates", "languages"] as const;
 export type OrderedModule = (typeof orderedModules)[number];
 
 /** Every module of the resume, in the order a resume starts in. */
@@ -173,7 +168,8 @@ export interface Resume {
   work: Entry<Work>[];
   education: Entry<Education>[];
   projects: Entry<Project>[];
-  skills: Entry<Skill>[];
+  /** What the person knows: paragraphs of words that may be set as any rich text is (D21). */
+  skills: RichText;
   certificates: Entry<Certificate>[];
   languages: Entry<Language>[];
   /** The modules of the user's own: a text in paragraphs, or records like work's. Their place on the page is the resume's `sectionOrder`, like every section's (D27). */
@@ -302,7 +298,6 @@ export const emptyBasics = (): Basics => ({ name: "", title: "", email: "", phon
 export function emptyEntry(module: "work"): Entry<Work>;
 export function emptyEntry(module: "education"): Entry<Education>;
 export function emptyEntry(module: "projects"): Entry<Project>;
-export function emptyEntry(module: "skills"): Entry<Skill>;
 export function emptyEntry(module: "certificates"): Entry<Certificate>;
 export function emptyEntry(module: "languages"): Entry<Language>;
 // The overloads above give each module its own record type.
@@ -314,8 +309,6 @@ export function emptyEntry(module: ListModule): Entry<any> {
       return { id: uid(), school: "", degree: "", field: "", start: "", end: "", notes: emptyRich() };
     case "projects":
       return { id: uid(), name: "", role: "", link: "", start: "", end: "", description: emptyRich() };
-    case "skills":
-      return { id: uid(), name: "", level: "" };
     case "certificates":
       return { id: uid(), name: "", issuer: "", date: "" };
     case "languages":
@@ -339,7 +332,7 @@ export function createResume(options: { name: string; template: TemplateId; styl
     work: [],
     education: [],
     projects: [],
-    skills: [],
+    skills: emptyRich(),
     certificates: [],
     languages: [],
     custom: [],
@@ -387,6 +380,8 @@ export function isModuleEmpty(resume: Resume, module: SectionKey): boolean {
     }
     case "summary":
       return richEmpty(resume.summary);
+    case "skills":
+      return richEmpty(resume.skills);
     default:
       return resume[module as ListModule].every((entry) => isEntryEmpty(module as ListModule, entry));
   }

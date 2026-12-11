@@ -608,7 +608,7 @@ test("every record keeps at least two lines on each page it reaches", () => {
 });
 
 test("a list longer than a page continues from the top of each page, and none of it falls off the page", () => {
-  const resume: Resume = { ...createSampleResume(), work: [], education: [], certificates: [], languages: [], skills: Array.from({ length: 90 }, (_, index) => ({ id: `skill-${index}`, name: `Skill number ${index + 1}`, level: "" })) };
+  const resume: Resume = { ...createSampleResume(), work: [], education: [], certificates: [], languages: [], skills: plainRich(Array.from({ length: 90 }, (_, index) => `Skill number ${index + 1}`).join("\n")) };
   const { document } = layoutResume(resume, measurer);
   const margin = resume.style.margin;
   const bottom = document.height - margin;
@@ -629,7 +629,7 @@ test("a list longer than a page continues from the top of each page, and none of
 
 test("a card of the narrow column that is longer than a page is cut with its lines, and none of it falls off the page", () => {
   const sample = createSampleResume();
-  const resume: Resume = { ...sample, template: "asymmetric-sidebar", skills: Array.from({ length: 60 }, (_, index) => ({ id: `skill-${index}`, name: `Skill number ${index + 1}`, level: "Frontend" })) };
+  const resume: Resume = { ...sample, template: "asymmetric-sidebar", skills: plainRich(Array.from({ length: 60 }, (_, index) => `Skill number ${index + 1}`).join("\n")) };
   const { document } = layoutResume(resume, measurer);
   expect(document.pages.length).toBeGreaterThanOrEqual(2);
   // Nothing of the card is lost, and nothing of it — its tint with its words — runs past a page's margins.

@@ -3,6 +3,7 @@ import { deflateSync } from "zlib";
 import { DataError } from "../domain/backup";
 import { templateIds } from "../domain/resume";
 import { createSampleResume } from "../domain/sample";
+import { textOf } from "../domain/rich";
 import { installTranslations } from "../i18n";
 import { layoutResume } from "../layout/compose";
 import { Measurer } from "../layout/measure";
@@ -13,6 +14,9 @@ import { exportPdf } from "./pdf";
 import { zipFiles } from "./zip";
 
 installTranslations();
+
+/** A text's words, whatever lines the page broke them into. */
+const words = (text: Parameters<typeof textOf>[0]) => textOf(text).replace(/\s+/g, " ").trim();
 
 /** A composite font that writes "Hello" in five codes, and its way back to characters. */
 const HELLO = "<00010002000300040005> Tj";
@@ -175,10 +179,12 @@ test("the PDF the app writes reads back as the resume it was written from", asyn
     // What the pages cannot say of the resume — its template and its style — the file says beside them (D32).
     expect(back.template).toBe(template);
     expect(back.style).toEqual(resume.style);
-    for (const module of ["work", "education", "projects", "skills", "certificates", "languages"] as const) {
+    for (const module of ["work", "education", "projects", "certificates", "languages"] as const) {
       const fields = ({ id, ...rest }: { id: string }) => rest;
       expect(back?.[module].map(fields)).toEqual(resume[module].map(fields));
     }
+    // Skills is one text: the page breaks its lines where its column must, and the words come back whole.
+    expect(words(back?.skills ?? [])).toBe(words(resume.skills));
     // What a reading keeps of a photo is nothing; the rest of the header comes as it was.
     const { avatar, ...basics } = resume.basics;
     void avatar;
@@ -206,10 +212,11 @@ test("the envelope carries the sections' order, the hiding and the photo's switc
   expect(back.basics.showAvatar).toBe(false);
   // What the hiding kept off the page is in no words: the module comes back empty, and stays hidden.
   expect(back.languages).toEqual([]);
-  for (const module of ["work", "education", "projects", "skills", "certificates"] as const) {
+  for (const module of ["work", "education", "projects", "certificates"] as const) {
     const fields = ({ id, ...rest }: { id: string }) => rest;
     expect(back[module].map(fields)).toEqual(resume[module].map(fields));
   }
+  expect(words(back.skills)).toBe(words(resume.skills));
   // A file that is not a PDF says nothing; nor one whose envelope is not the app's.
   expect(meritInPdf(new Uint8Array([0, 1, 2, 3]))).toBeNull();
   const stranger = (object: unknown) => JSON.stringify(object).split("").map((char) => char.charCodeAt(0).toString(16).padStart(2, "0")).join("");

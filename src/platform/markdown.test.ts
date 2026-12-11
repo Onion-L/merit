@@ -166,22 +166,19 @@ test("the sample resume survives a trip through Markdown", () => {
   expect(back.work[1].description).toEqual(sample.work[1].description);
   expect(withoutId(back.education[0])).toEqual(withoutId(sample.education[0]));
   expect(back.education[1].school).toBe("Eastfield College");
-  expect(back.skills.length).toBe(sample.skills.length);
-  expect(back.skills[3].level).toBe("Tooling");
+  // Skills is one text: its lines come back as the paragraphs they were written as.
+  expect(back.skills).toEqual(sample.skills);
   // A job still held reads as held: no end, and the present mark.
   expect(back.work[0].current).toBe(true);
   expect(back.work[0].end).toBe("");
   expect(withoutId(back.languages[0])).toEqual(withoutId(sample.languages[0]));
 });
 
-test("a skill that is itself a list stays whole when it is read", () => {
+test("a skills line stays whole when it is read, a point of the text as it was written", () => {
   const read = parseMarkdown(
     "## Skills\n\n- Git, CI/CD, end-to-end testing — Tooling\n- Figma — Advanced\n\n## Languages\n\n- Chinese, Mandarin — Native\n\n## Certificates\n\n- Cloud Developer Certificate, Example Cloud (Jun 2024)\n- First Aid — Red Cross\n",
   );
-  expect(read.skills?.map(withoutId)).toEqual([
-    { name: "Git, CI/CD, end-to-end testing", level: "Tooling" },
-    { name: "Figma", level: "Advanced" },
-  ]);
+  expect(read.skills).toEqual(bulletRich(["Git, CI/CD, end-to-end testing — Tooling", "Figma — Advanced"]));
   // A level as the page prints it reads back as the level the fields keep.
   expect(read.languages?.map(withoutId)).toEqual([{ name: "Chinese, Mandarin", proficiency: "native" }]);
   expect(read.certificates?.map(withoutId)).toEqual([
@@ -359,7 +356,7 @@ https://example.com/notes
   expect(english.work?.[0].description).toEqual(bulletRich(["Wrote the first algorithm.", "Notes on the Analytical Engine."]));
   expect(english.education?.[0]).toMatchObject({ school: "University of Somewhere", degree: "BA", field: "Mathematics", start: "1832", end: "1836", notes: bulletRich(["Honours"]) });
   expect(english.projects?.[0]).toMatchObject({ name: "Notes", link: "https://example.com/notes", description: bulletRich(["Translated the memoir."]) });
-  expect(english.skills?.map((skill) => [skill.name, skill.level])).toEqual([["Algorithms", "advanced"], ["Mathematics", ""]]);
+  expect(english.skills).toEqual(bulletRich(["Algorithms — advanced", "Mathematics"]));
   expect(english.certificates?.[0]).toMatchObject({ name: "Founder's Medal", issuer: "Royal Society", date: "1843-06" });
   expect(english.languages?.[0]).toMatchObject({ name: "English", proficiency: "native" });
 
@@ -407,7 +404,7 @@ https://example.com/notes
   expect(chinese.work?.[0].description).toEqual(bulletRich(["负责订单系统重构", "带领 5 人团队"]));
   expect(chinese.work?.[1]).toMatchObject({ company: "上一家公司", role: "后端工程师", location: "上海", start: "2019-07", end: "2021-02", current: false });
   expect(chinese.education?.[0]).toMatchObject({ school: "某某大学", degree: "本科", field: "计算机科学", start: "2015-09", end: "2019-06", notes: bulletRich(["保研资格"]) });
-  expect(chinese.skills?.[0]).toMatchObject({ name: "Go", level: "精通" });
+  expect(chinese.skills).toEqual(bulletRich(["Go — 精通", "MySQL"]));
   expect(chinese.certificates?.[0]).toMatchObject({ name: "软件设计师", issuer: "工信部", date: "2020-11" });
   expect(chinese.languages?.[0]).toMatchObject({ name: "英语", proficiency: "fluent" });
   expect(chinese.style?.font).toBe("system");
@@ -444,7 +441,7 @@ test("headings are matched by what they mean, and nothing read means nothing to 
 test("what is empty is left out of the Markdown, as it is off the page", () => {
   const resume = createSampleResume();
   resume.work.push({ id: "nothing", company: " ", role: "", location: "", start: "", end: "", current: false, description: bulletRich(["", " "]) });
-  resume.skills.push({ id: "nothing", name: "", level: "" });
+  resume.skills = emptyRich();
   resume.basics.name = "   ";
   const text = toMarkdown(resume);
   // No empty heading, no empty point: nothing a reader would take for a record.

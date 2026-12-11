@@ -741,7 +741,7 @@ test("a file becomes a new resume, and a file that is not one says why", async (
   expect(imported?.basics.name).toBe("王小明");
   expect(imported?.work[0].company).toBe("某公司");
   expect(imported?.work[0].description).toEqual(bulletRich(["做了三年产品"]));
-  expect(imported?.skills[0].name).toBe("Figma");
+  expect(imported?.skills).toEqual(bulletRich(["Figma — 精通"]));
 });
 
 test("the picker refuses imports over 20 MiB and the library stays as it was", async () => {
@@ -1077,7 +1077,7 @@ test("a section is hidden from its title and shown again: the page leaves it out
   // Off the page; the panel says so, and keeps what the section holds.
   await app.waitUntil(() => !app.shows("id:block-skills-section"), { timeout: 3000 });
   expect(app.texts()).toContain("已隐藏");
-  expect(saved(app)[0].skills.length).toBe(createSampleResume().skills.length);
+  expect(saved(app)[0].skills).toEqual(createSampleResume().skills);
   // Its way back is still on the title.
   await app.press("id:section-skills-eye");
   await settled(app, () => saved(app)[0].hidden.length === 0);
@@ -1395,6 +1395,27 @@ test("the summary field grows with its text, a line for each paragraph, and is n
   // What is left of twenty lines once their lines are counted is the room around the text, as it is of twenty-one.
   const room = twenty - 20 * ofLine;
   expect(room >= 0 && room <= 60 && height() - 21 * ofLine === room ? "a line each" : `${twenty} and ${height()}, a line ${ofLine}`).toBe("a line each");
+});
+
+test("skills is one text in the panel, with the list a description has, and no record a row", async () => {
+  const app = await start();
+  await openSample(app);
+  expect(app.shows("id:input-skills")).toBe(true);
+  // No row of a record and no way to add one: the whole section is one text.
+  expect(app.shows("id:add-skills")).toBe(false);
+  expect(app.shows("id:section-skills-count")).toBe(false);
+  expect(app.value("id:input-skills")).toContain("TypeScript, React, Node.js — frontend");
+  // The list's tools are the record field's: a line is made a point, and a point made one level in or out.
+  expect(app.shows("id:input-skills-list")).toBe(true);
+  await write(app, "id:input-skills", "Go, Rust — backend");
+  await settled(app, () => JSON.stringify(saved(app)[0].skills) === JSON.stringify(plainRich("Go, Rust — backend")));
+  await app.press("id:input-skills-list");
+  await settled(app, () => JSON.stringify(saved(app)[0].skills) === JSON.stringify(bulletRich(["Go, Rust — backend"])));
+  // A Return in a point makes the next one, as it does in a description.
+  await app.keyboard.press("enter");
+  await app.type("id:input-skills", "SQL — data");
+  await settled(app, () => JSON.stringify(saved(app)[0].skills) === JSON.stringify(bulletRich(["Go, Rust — backend", "SQL — data"])));
+  expect(app.texts()).toContain("SQL — data");
 });
 
 test("what the summary makes of its words is written down and is there when the app opens next; a resume from before the summary was a rich text opens as it meant", async () => {

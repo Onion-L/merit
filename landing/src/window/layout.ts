@@ -137,6 +137,7 @@ function entryEmpty(entry: Entry): boolean {
 function moduleEmpty(resume: Resume, module: string): boolean {
   if (module === "basics") return Object.values(resume.basics).every((value) => value === null || blank(value));
   if (module === "summary") return richEmpty(resume.summary);
+  if (module === "skills") return richEmpty(resume.skills);
   return (resume[module as ListModule] as Entry[]).every(entryEmpty);
 }
 const hiddenSection = (resume: Resume, module: string): boolean => resume.hidden.includes(module);
@@ -722,23 +723,11 @@ function listOfPoints(flow: Flow, kit: Kit, look: Look, open: Open, module: stri
   });
 }
 
+/** What the person knows: one text, a paragraph or a point for each of its blocks, as the summary is. */
 function skillSection(flow: Flow, kit: Kit, look: Look, open: Open) {
-  const refs = kit.resume.skills.filter((entry) => !entryEmpty(entry)).map((entry) => ({ ref: { module: "skills", entryId: entry.id } }));
-  listOfPoints(
-    flow,
-    kit,
-    look,
-    open,
-    "skills",
-    (ref) => {
-      const entry = kit.resume.skills.find((candidate) => candidate.id === ref.entryId);
-      if (!entry) return null;
-      const runs = [kit.run(entry.name)];
-      if (entry.level.trim()) runs.push(kit.run(`  —  ${entry.level.trim()}`, { color: PAPER.muted }));
-      return runs;
-    },
-    refs,
-  );
+  const ref: BlockRef = { module: "skills" };
+  open("skills", ref);
+  flow.group({ ref, top: 6, breakable: true }, (group) => points(group, kit, kit.resume.skills, ref, look, 0));
 }
 
 function languageSection(flow: Flow, kit: Kit, look: Look, open: Open) {
@@ -779,7 +768,6 @@ const RECORD_SECTIONS: Record<string, SectionFn> = {
   work: workSection,
   education: educationSection,
   projects: projectSection,
-  skills: skillSection,
   certificates: certificateSection,
   languages: languageSection,
 };
@@ -792,6 +780,7 @@ function sectionOrderOf(resume: Resume): string[] {
 function section(flow: Flow, kit: Kit, look: Look, open: Open, module: string) {
   if (!showsSection(kit.resume, module)) return;
   if (module === "summary") summarySection(flow, kit, look, open);
+  else if (module === "skills") skillSection(flow, kit, look, open);
   else RECORD_SECTIONS[module]!(flow, kit, look, open, look.entryGap);
 }
 
@@ -805,11 +794,11 @@ function oneColumn(kit: Kit, width: number): Cluster[] {
   return flow.clusters;
 }
 
-const BESIDE = ["skills", "languages", "certificates"];
+const BESIDE = ["languages", "certificates"];
 const isBeside = (module: string) => BESIDE.includes(module);
 
 /** The sections the asymmetric template sets in its narrow column: what the person knows. Its certificates and everything else it says go in the main column. */
-const NARROW = ["skills", "languages"];
+const NARROW = ["languages"];
 const isNarrow = (module: string) => NARROW.includes(module);
 
 function barHeading(flow: Flow, kit: Kit, module: string, top: number) {
@@ -856,14 +845,20 @@ function twoColumns(kit: Kit, margin: number, width: number): Item[][] {
     });
   };
   const known: Record<string, () => void> = {
-    skills: () => named("skills", (entry) => entry.level),
     languages: () => named("languages", (entry) => kit.level(entry.proficiency)),
     certificates: () => named("certificates", (entry) => [entry.issuer.trim(), kit.date(entry.date)].filter(Boolean).join(" · ")),
+  };
+  // Skills is a text: its heading, then its paragraphs and points.
+  const sideSkills = () => {
+    sideHeading("skills", { module: "skills" });
+    side.group({ ref: { module: "skills" }, top: 6, breakable: true }, (group) => points(group, kit, resume.skills, { module: "skills" }, LOOKS.classic!, 0));
   };
   main.para([kit.run(resume.basics.name, { scale: 1.9, weight: 700, tracking: -0.2 })], { ref: basics, lineHeight: kit.lineHeight * 1.9 }, { keepWithNext: true });
   if (resume.basics.title.trim()) main.para([kit.run(resume.basics.title, { scale: 1.1, weight: 500, color: kit.accent })], { ref: basics, top: 2 }, { keepWithNext: true });
   for (const module of order) {
-    if (!isBeside(module)) section(main, kit, { ...LOOKS.classic!, photo: null, entryGap: 6 }, (namedModule) => barHeading(main, kit, namedModule, gap), module);
+    if (module === "skills") {
+      if (showsSection(resume, module)) sideSkills();
+    } else if (!isBeside(module)) section(main, kit, { ...LOOKS.classic!, photo: null, entryGap: 6 }, (namedModule) => barHeading(main, kit, namedModule, gap), module);
     else if (showsSection(resume, module)) known[module]!();
   }
 
@@ -933,14 +928,25 @@ function sidebar(kit: Kit, margin: number, width: number): Item[][] {
     });
   };
   const known: Record<string, () => void> = {
-    skills: () => carded("skills", (entry) => entry.level),
     languages: () => carded("languages", (entry) => kit.level(entry.proficiency)),
+  };
+  // Skills is a text of its own on a card, as the summary is a text in the main column.
+  const sideSkills = () => {
+    card(gap, { module: "skills" }, (inner) => {
+      const ref: BlockRef = { module: "skills" };
+      inner.para([kit.run(kit.sectionName("skills"), { scale: 1.05, weight: 700, color: kit.accent })], { ref });
+      inner.rule({ ref, thickness: 1.2, color: kit.accent, width: 22 });
+      inner.gap(4);
+      points(inner, kit, resume.skills, ref, LOOKS.classic!, 0);
+    });
   };
   // The main column opens with the name and the title, before any section: the head is always first, however the sections are ordered.
   main.para([kit.run(resume.basics.name, { scale: 1.9, weight: 700, tracking: -0.2 })], { ref: basics, lineHeight: kit.lineHeight * 1.9 }, { keepWithNext: true });
   if (resume.basics.title.trim()) main.para([kit.run(resume.basics.title, { scale: 1.1, weight: 500, color: kit.accent })], { ref: basics, top: 2 }, { keepWithNext: true });
   for (const module of order) {
-    if (!isNarrow(module)) section(main, kit, { ...LOOKS.classic!, photo: null, entryGap: 6 }, (namedModule) => barHeading(main, kit, namedModule, gap), module);
+    if (module === "skills") {
+      if (showsSection(resume, module)) sideSkills();
+    } else if (!isNarrow(module)) section(main, kit, { ...LOOKS.classic!, photo: null, entryGap: 6 }, (namedModule) => barHeading(main, kit, namedModule, gap), module);
     else if (showsSection(resume, module)) known[module]!();
   }
 
