@@ -141,19 +141,15 @@ const inlines = (runs: readonly RichRun[]): RichNodeJSON[] => {
 
 const paragraphOf = (block: RichBlock): RichNodeJSON => ({ type: "paragraph", content: inlines(block.runs) });
 
-/** An editor's document with one empty item of a list: where a text of points starts. */
-const emptyPoints = (): RichNodeJSON => ({ type: "doc", content: [{ type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [] }] }] }] });
-
 /**
  * A rich text as the editor's document: a paragraph for each block, and one
  * bullet list for the bullets in a row, a deeper bullet being an item of a
  * list inside the item before it. A text with nothing in it is one empty
- * paragraph, or, for a text of points (`points`), one empty item of a list,
- * so that what is typed first is a point.
+ * paragraph, whatever the field can make: the writer makes a point of a line
+ * when they ask for one, and a new record starts as a line.
  */
-export function docOf(rich: RichText, points = false): RichNodeJSON {
+export function docOf(rich: RichText): RichNodeJSON {
   const blocks = tidyRich(rich);
-  if (points && blocks.every((block) => block.runs.length === 0)) return emptyPoints();
   const content: RichNodeJSON[] = [];
   let list: RichNodeJSON[] | null = null;
   let item: RichNodeJSON | null = null;

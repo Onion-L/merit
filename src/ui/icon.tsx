@@ -11,6 +11,7 @@ import arrowRight from "../../assets/icons/arrow-right.svg";
 import arrowUp from "../../assets/icons/arrow-up.svg";
 import award from "../../assets/icons/award.svg";
 import boxes from "../../assets/icons/boxes.svg";
+import calendar from "../../assets/icons/calendar.svg";
 import braces from "../../assets/icons/braces.svg";
 import briefcase from "../../assets/icons/briefcase.svg";
 import bold from "../../assets/icons/bold.svg";
@@ -72,6 +73,7 @@ const icons = {
   "arrow-up": arrowUp,
   "award": award,
   "boxes": boxes,
+  "calendar": calendar,
   "braces": braces,
   "briefcase": briefcase,
   "bold": bold,

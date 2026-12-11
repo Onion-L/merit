@@ -11,6 +11,7 @@ import type { BlockRef, Document, Item, Page, PlacedBlock } from "./document";
 import { Flow, Group } from "./flow";
 import type { Cluster, Run } from "./flow";
 import type { Measurer } from "./measure";
+import { pictureSize } from "./picture";
 import { paginate } from "./paginate";
 
 /** The language a resume is written in, as far as its dates and levels go. */
@@ -390,12 +391,24 @@ function contacts(resume: Resume, kit: Kit): Run[] {
   return runs;
 }
 
+/**
+ * The box a template draws the photo in: its height the template's, and a card's width the picture's own shape — a portrait is not cut
+ * square to fit a card — between bounds a head's line can hold. A circle keeps the square box the template gives it, for a circle of
+ * another shape is an ellipse; a picture whose size cannot be read is drawn in the square, as it was.
+ */
+function photoBox(base: NonNullable<Look["photo"]>, src: string): { width: number; height: number; radius: number; src: string } {
+  const round = base.radius >= base.height / 2;
+  const size = round ? null : pictureSize(src);
+  const width = size ? Math.min(96, Math.max(40, Math.round((base.height * size.width) / size.height))) : base.width;
+  return { width, height: base.height, radius: base.radius, src };
+}
+
 /** Who the person is, at the top of the column. */
 function head(flow: Flow, kit: Kit, look: Look): void {
   const resume = kit.resume;
   const ref: BlockRef = { module: "basics" };
   // The photo is drawn only while its resume shows it: hidden, the head lays out as if there were none, and the photo's data stays.
-  const photo = look.photo && resume.basics.avatar && resume.basics.showAvatar ? { ...look.photo, src: resume.basics.avatar } : null;
+  const photo = look.photo && resume.basics.avatar && resume.basics.showAvatar ? photoBox(look.photo, resume.basics.avatar) : null;
   // A look that centers its words hangs the photo over them; the others set the words beside it.
   const above = photo !== null && look.centered;
   const beside = photo === null || above ? 0 : photo.width + 12;

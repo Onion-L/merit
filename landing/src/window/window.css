@@ -116,16 +116,18 @@
 .mw .small{height:24px;padding:4px 6px;border-radius:6px;display:flex;align-items:center;color:var(--muted)}
 .mw .small.ic-only{width:25px;height:21px;padding:4px 6px}
 
-.mw .toolbar{height:30px;padding:6px 8px 0;display:flex;align-items:center;gap:2px}
-.mw .tb{width:24px;height:24px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.mw .toolbar{padding:3px 4px 2px;border-bottom-width:1px;background:color-mix(in srgb,var(--surface) 60%,transparent);display:flex;flex-wrap:wrap;align-items:center;gap:2px}
+.mw .tb-group{display:flex;align-items:center}
+.mw .tb-list{border-left-width:1px;padding-left:4px}
+.mw .tb-history{min-width:48px;flex:1;justify-content:flex-end}
+.mw .tb{width:24px;height:24px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
 .mw .tb.on{background:var(--primary);color:#FFF}
-.mw .sp{flex:1;height:0}
 .mw .rich{position:relative;padding:10px 12px;min-height:96px;font-size:12px}
 .mw .rich .ln{height:16px;position:relative}
 .mw .rich .ln .t{position:absolute;left:0;top:0}
 .mw .plist .ln{padding-left:12px}
 .mw .plist .ln>.t{left:12px}
-.mw .pmark{position:absolute;left:-20px;top:0;width:26px}
+.mw .pmark{position:absolute;left:-20px;top:0;width:26px;color:var(--muted)}
 /* carets as the browser draws them in the app's fields: a hairline in the text's own colour */
 .mw .rcaret{position:absolute;width:1px;height:13px;background:var(--fg)}
 .mw .icare{position:absolute;width:1px;height:16px;background:var(--muted)}

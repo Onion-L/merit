@@ -546,6 +546,17 @@ const richLine = (text: string, color = FG): string => T(text, 12, 16, { color }
 function richCaret(x: number, y: number): string {
   return `<span class="rcaret" data-testid="rich-editor-caret" style="left:${n(x)}px;top:${n(y + 2)}px;"></span>`;
 }
+
+/** The toolbar's formatting, list and history groups, as the field draws them. */
+function richToolbar(id: string, points: boolean, inList = false): string {
+  const tool = (icon: string, name: string, on = false): string => `<span class="tb${on ? " on" : ""}" ${fb(`${id}-${name}`, on ? "toolOn" : "tool")} data-testid="${id}-${name}">${ic(icon, 14, on ? WHITE : undefined)}</span>`;
+  return `<div class="toolbar" data-testid="${id}-toolbar">
+    <div class="tb-group">${tool("bold", "bold")}${tool("italic", "italic")}${tool("underline", "underline")}${tool("link", "link")}</div>
+    ${points ? `<div class="tb-group tb-list">${tool("list", "list", inList)}${tool("indent-increase", "indent")}${tool("indent-decrease", "outdent")}</div>` : ""}
+    ${tool("remove-formatting", "clear")}<div class="tb-group tb-history">${tool("undo-2", "undo")}${tool("redo-2", "redo")}</div>
+  </div>`;
+}
+
 /** The summary, written as a rich editor shows it. */
 function richCardHTML(S: Frame, locale: Locale, module: "summary" | "skills", placeholder: string): string {
   const text = (module === "summary" ? S.resume.summary : S.resume.skills).map((para) => para.runs.map((run) => run.text).join("")).join("\n");
@@ -557,12 +568,11 @@ function richCardHTML(S: Frame, locale: Locale, module: "summary" | "skills", pl
   else body = lines.map((line) => `<div class="ln">${richLine(line)}</div>`).join("");
   let caret = "";
   if (focused && S.caret) caret = richCaret(12 + textWidth(lines.at(-1)!, 12), 10 + (lines.length - 1) * 16);
-  const tool = (name: string, id: string): string => `<span class="tb" ${fb(`input-${module}-${id}`, "tool")} data-testid="input-${module}-${id}">${ic(name, 14)}</span>`;
   const litCard = S.lit?.module === module && !S.lit.entryId;
   return `<div class="sec" data-testid="section-wrap-${module}">
   ${sectionTitleHTML(S, module, true, 0, locale)}
   <div class="card${litCard ? " lit" : ""}">
-    <div class="toolbar" data-testid="input-${module}-toolbar">${tool("bold", "bold")}${tool("italic", "italic")}${tool("underline", "underline")}${tool("link", "link")}${tool("remove-formatting", "clear")}<span class="sp"></span>${tool("undo-2", "undo")}${tool("redo-2", "redo")}</div>
+    ${richToolbar(`input-${module}`, module === "skills")}
     <div class="rich" data-h="input-${module}" data-testid="input-${module}" style="height:${height}px;">${body}${caret}</div>
   </div>
 </div>`;
@@ -624,23 +634,23 @@ function workFormHTML(S: Frame, entry: Entry, locale: Locale, closing = false): 
     }
   }
   const descH = Math.max(96, 20 + lines * 16);
-  if (closing) return { html: "", height: 292 + descH }; // folded away: the app drops what was in the form at once, and the room closes
+  const height = 318 + descH; // The record's narrower field wraps the history group onto a second row.
+  if (closing) return { html: "", height }; // folded away: the app drops what was in the form at once, and the room closes
   if (S.focus?.key === key("description") && S.caret) body += richCaret(12 + textWidth(last, 12), 10 + (lines - 1) * 16);
-  const tool = (name: string, tool: string, on?: boolean): string => `<span class="tb${on ? " on" : ""}" ${fb(`points-${id}-description-${tool}`, on ? "toolOn" : "tool")} data-testid="points-${id}-description-${tool}">${ic(name, 14, on ? WHITE : undefined)}</span>`;
   const description = `<div class="field" data-testid="field-${id}-description">
   <div class="flabel">${T(w.description, 11, 14, { weight: 500, color: MUTED })}</div>
   <div style="display:flex;flex-direction:column">
-    <div class="toolbar" data-testid="points-${id}-description-toolbar">${tool("bold", "bold")}${tool("italic", "italic")}${tool("underline", "underline")}${tool("link", "link")}${tool("list", "list", true)}${tool("indent-increase", "indent")}${tool("indent-decrease", "outdent")}${tool("remove-formatting", "clear")}<span class="sp"></span>${tool("undo-2", "undo")}${tool("redo-2", "redo")}</div>
+    ${richToolbar(`points-${id}-description`, true, true)}
     <div class="rich plist" data-h="points-${id}-description" data-testid="points-${id}-description" style="height:${descH}px;">${body}</div>
   </div>
 </div>`;
-  return { html: `<div class="eform" style="height:${292 + descH}px">
+  return { html: `<div class="eform" style="height:${height}px">
   ${fieldHTML(`field-${id}-company`, w.company, false, controlHTML(S, key("company"), entry.company), locale)}
   ${fieldHTML(`field-${id}-role`, w.role, true, controlHTML(S, key("role"), entry.role), locale)}
   ${fieldHTML(`field-${id}-location`, w.workLocation, true, controlHTML(S, key("location"), entry.location), locale)}
   ${period}
   ${description}
-</div>`, height: 292 + descH };
+</div>`, height };
 }
 
 function entryHTML(S: Frame, module: string, entry: Entry, locale: Locale): string {

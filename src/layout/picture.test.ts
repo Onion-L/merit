@@ -1,7 +1,7 @@
 // The picture an image item draws, read from data URLs a test makes by hand:
 // a head of a few bytes apiece, saying only which shape the picture is.
 import { expect, test } from "nsh/test";
-import { coverIn } from "./picture";
+import { coverIn, pictureSize } from "./picture";
 
 /** A data URL of a picture whose head is `head`, as the resumes keep a photo. */
 const pictureOf = (kind: "png" | "jpeg", head: number[]): string => `data:image/${kind};base64,${btoa(String.fromCharCode(...head))}`;
@@ -35,6 +35,9 @@ test("a picture fills its box with the centered piece its shorter side bounds, h
 });
 
 test("a picture whose head says nothing gives no piece, and the box is drawn as it was", () => {
+  // The shape a picture's head gives: a card's box follows it, so the picture is not cut square.
+  expect(pictureSize(pictureOf("png", pngHead(60, 80)))).toEqual({ width: 60, height: 80 });
+  expect(pictureSize(pictureOf("jpeg", jpegHead(60, 80)))).toEqual({ width: 60, height: 80 });
   // A format the app does not size from its head — the reader of files keeps GIFs, WebPs and SVGs out of the resumes only by their mark.
   expect(coverIn("data:image/gif;base64,R0lGODlhAQABAAAAACw=", 64, 64)).toBeNull();
   // A head that stops short of the width, a URL that is no data URL, base64 that is none.

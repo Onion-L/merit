@@ -1,11 +1,14 @@
 // The controls a resume's fields are written in: a line of text checked as
 // what it claims to be, and a start and an end. A record's points are written
 // in `RichTextField`, as the summary is.
-import { Text, View, signal } from "nsh";
+import { Button as BaseButton, Popover } from "nsh/base";
+import { Text, View, effect, signal, untracked } from "nsh";
 import type { Accessor, InputRef, JSX } from "nsh";
-import { isEmail, isUrl } from "../domain/resume";
+import { isEmail, isMonth, isUrl } from "../domain/resume";
 import { tx } from "../i18n";
-import { FieldControl, TextField, Toggle, monthIsOff } from "../ui";
+import type { UiLanguage } from "../i18n";
+import { uiLanguage } from "../store/settings";
+import { FieldControl, Icon, IconButton, TextField, Toggle, monthIsOff } from "../ui";
 
 /** A field's name over its control, and what is wrong with the value under it once the user has left it. */
 export function Field(props: {
@@ -93,6 +96,104 @@ export function LineInput(props: LineInputProps) {
   );
 }
 
+/** The months as the app's languages name them, for the picker's grid: a month is chosen by its name under its year. */
+const monthNames: Record<UiLanguage, string[]> = {
+  zh: ["1 月", "2 月", "3 月", "4 月", "5 月", "6 月", "7 月", "8 月", "9 月", "10 月", "11 月", "12 月"],
+  en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+};
+
+/** The months of the picker's grid, three to a row. */
+const monthsByRow: number[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12]];
+
+/**
+ * A month written or picked: the line stays, and a calendar beside it opens the year's months to choose. The picker opens on the
+ * month the field holds, or on this one where it holds none; a month chosen is the field's value, and the picker closes.
+ */
+function MonthPicker(props: { value: string; onChange: (value: string) => void; accessibilityLabel: string; testID: string }) {
+  const open = signal(false);
+  const shown = signal(fieldYear(props.value));
+  const chosen = () => (isMonth(props.value.trim()) ? Number(props.value.trim().slice(5, 7)) : 0);
+  // Each opening starts on the month the field holds: what was paged through last time is not there for the next.
+  effect(() => {
+    if (open()) untracked(() => shown.set(fieldYear(props.value)));
+  });
+  const pick = (month: number) => {
+    props.onChange(`${shown()}-${String(month).padStart(2, "0")}`);
+    open.set(false);
+  };
+  const arrow = (side: "previous" | "next") => (
+    <IconButton
+      icon="chevron-right"
+      iconSize={14}
+      box={24}
+      class={side === "previous" ? "rotate-180" : ""}
+      label={tx(side === "previous" ? "date.previousYear" : "date.nextYear")}
+      tooltip={tx(side === "previous" ? "date.previousYear" : "date.nextYear")}
+      onPress={() => shown.set(shown() + (side === "previous" ? -1 : 1))}
+      testID={`${props.testID}-${side}`}
+    />
+  );
+  return (
+    <Popover
+      open={open()}
+      onOpenChange={(event) => open.set(event.open)}
+      placement="bottom"
+      align="end"
+      offset={4}
+      trigger={
+        <View class="size-[30px] shrink-0 items-center justify-center rounded-[7px] border border-input bg-surface transition-colors duration-150 hover:bg-secondary" accessibilityLabel={props.accessibilityLabel} testID={`${props.testID}-picker`}>
+          <Icon name="calendar" size={13} class="tint-muted-foreground" />
+        </View>
+      }
+      popupClass="rounded-lg border border-border bg-surface p-2 shadow-menu transition-all duration-150"
+      popupStartingClass="scale-95 opacity-0"
+      popupEndingClass="scale-95 opacity-0"
+    >
+      <View class="w-[188px] flex-col gap-2" testID={`${props.testID}-months`}>
+        <View class="flex-row items-center justify-between">
+          {arrow("previous")}
+          <Text class="text-[13px] font-medium text-foreground">{shown()}</Text>
+          {arrow("next")}
+        </View>
+        <Each of={monthsByRow} key={(row) => String(row[0])}>
+          {(row) => (
+            <View class="flex-row gap-1">
+              <Each of={row()} key={(month) => String(month)}>
+                {(month) => (
+                  <BaseButton
+                    class="h-7 flex-1 items-center justify-center rounded-md text-xs text-foreground transition-colors duration-100 hover:bg-accent active:bg-accent/70"
+                    classList={{ "bg-primary text-primary-foreground hover:bg-primary": month() === chosen() }}
+                    onPress={() => pick(month())}
+                    accessibilityLabel={`${shown()} ${monthNames[uiLanguage()][month() - 1]}`}
+                    testID={`${props.testID}-month-${month()}`}
+                  >
+                    <Text>{monthNames[uiLanguage()][month() - 1]}</Text>
+                  </BaseButton>
+                )}
+              </Each>
+            </View>
+          )}
+        </Each>
+      </View>
+    </Popover>
+  );
+}
+
+/** The year a month field's picker opens on: the field's own, or this one where the field holds no month. */
+const fieldYear = (value: string): number => (isMonth(value.trim()) ? Number(value.trim().slice(0, 4)) : new Date().getFullYear());
+
+/** A month's line, with the picker beside it: the field as it was, and the calendar's button where it now stands. */
+function MonthInput(props: { value: string; onChange: (value: string) => void; onFocus?: () => void; onBlur?: () => void; accessibilityLabel: string; testID: string }) {
+  return (
+    <View class="flex-row items-center gap-1">
+      <View class="flex-1">
+        <LineInput kind="month" value={props.value} onChange={props.onChange} placeholder="2024-06" onFocus={props.onFocus} onBlur={props.onBlur} accessibilityLabel={props.accessibilityLabel} testID={props.testID} />
+      </View>
+      <MonthPicker value={props.value} onChange={props.onChange} accessibilityLabel={tx("field.pickMonth")} testID={props.testID} />
+    </View>
+  );
+}
+
 /** A start and an end: two months side by side; one still going ends in the present. */
 export function PeriodInput(props: {
   start: string;
@@ -111,13 +212,13 @@ export function PeriodInput(props: {
     <View class="flex-row items-start gap-2" testID={props.testID}>
       <View class="flex-1">
         <Field label={tx("field.startDate")} problem={problemOf("month", props.start)}>
-          <LineInput kind="month" value={props.start} onChange={props.onStart} placeholder="2024-06" onFocus={props.onFocus} onBlur={props.onBlur} accessibilityLabel={tx("field.startDate")} testID={`${props.testID}-start`} />
+          <MonthInput value={props.start} onChange={props.onStart} onFocus={props.onFocus} onBlur={props.onBlur} accessibilityLabel={tx("field.startDate")} testID={`${props.testID}-start`} />
         </Field>
       </View>
       <If when={!(props.allowCurrent && props.current)}>
         <View class="flex-1">
           <Field label={tx("field.endDate")} optional problem={problemOf("month", props.end)}>
-            <LineInput kind="month" value={props.end} onChange={props.onEnd} placeholder="2024-06" onFocus={props.onFocus} onBlur={props.onBlur} accessibilityLabel={tx("field.endDate")} testID={`${props.testID}-end`} />
+            <MonthInput value={props.end} onChange={props.onEnd} onFocus={props.onFocus} onBlur={props.onBlur} accessibilityLabel={tx("field.endDate")} testID={`${props.testID}-end`} />
           </Field>
         </View>
       </If>

@@ -1416,6 +1416,12 @@ test("skills is one text in the panel, with the list a description has, and no r
   await app.type("id:input-skills", "SQL — data");
   await settled(app, () => JSON.stringify(saved(app)[0].skills) === JSON.stringify(bulletRich(["Go, Rust — backend", "SQL — data"])));
   expect(app.texts()).toContain("SQL — data");
+  // A headless run draws nothing: the picture of the field's list is asked of a host that draws.
+  if (await draws(app)) {
+    await app.setColorScheme("dark");
+    await app.wait(400);
+    await app.screenshot(".nsh/screenshots/skills-field-points.png");
+  }
 });
 
 test("what the summary makes of its words is written down and is there when the app opens next; a resume from before the summary was a rich text opens as it meant", async () => {
@@ -1638,6 +1644,58 @@ test("a link's address is changed for all of its words, with the caret in one of
   await app.type("id:link-input", "example.org/new");
   await app.press("id:link-ok");
   await comesTo(app, line(text, 0, text.length, { link: "https://example.org/new" }));
+});
+
+test("the link shortcut inserts display text at the caret as one undoable change", async () => {
+  const app = await start();
+  await openSample(app);
+  const field = "id:input-summary";
+  await write(app, field, "See ");
+  await app.keyboard.press("mod+k");
+  await app.waitUntil(() => app.shows("id:link-text"), { timeout: 3000 });
+  expect(app.enabled("id:link-ok")).toBe(false);
+  await app.type("id:link-input", "example.com/work");
+  expect(app.enabled("id:link-ok")).toBe(true);
+  await app.type("id:link-text", "my work");
+  await app.press("id:link-ok");
+  const linked = [{ runs: [{ text: "See " }, { text: "my work", link: "https://example.com/work" }] }];
+  await comesTo(app, linked);
+  await app.keyboard.press("space");
+  await app.keyboard.press("x");
+  await comesTo(app, [{ runs: [...linked[0].runs, { text: " x" }] }]);
+  await app.keyboard.press("mod+z");
+  await comesTo(app, linked);
+  await app.keyboard.press("mod+z");
+  await comesTo(app, plainRich("See "));
+  await app.keyboard.press("mod+k");
+  await app.type("id:link-input", "example.org");
+  await app.submit("id:link-input");
+  await comesTo(app, [{ runs: [{ text: "See " }, { text: "example.org", link: "https://example.org" }] }]);
+});
+
+test("the selection toolbar formats the selected text and goes away when the selection collapses", async () => {
+  const app = await start();
+  if (!(await draws(app))) return;
+  await openSample(app);
+  await app.setColorScheme("light");
+  const field = "id:input-summary";
+  const text = "Built a search engine";
+  await write(app, field, text);
+  const bubbleBold = `${field}-selection-bold`;
+  expect(app.shows(bubbleBold)).toBe(false);
+  await app.keyboard.press("shift+left");
+  await app.waitUntil(() => app.shows(bubbleBold), { timeout: 3000 });
+  await app.screenshot(".nsh/screenshots/rich-field-selection.png");
+  await app.press(bubbleBold);
+  await comesTo(app, line(text, text.length - 1, text.length, { bold: true }));
+  await app.press(`${field}-selection-link`);
+  await app.waitUntil(() => app.shows("id:link-dialog"), { timeout: 3000 });
+  await app.press("id:link-cancel");
+  await app.waitUntil(() => app.shows(`${field}-selection-clear`), { timeout: 3000 });
+  await app.press(`${field}-selection-clear`);
+  await comesTo(app, plainRich(text));
+  await app.keyboard.press("right");
+  await app.waitUntil(() => !app.shows(bubbleBold), { timeout: 3000 });
 });
 
 test("while the summary has the focus, save, settings and new resume still work, and ⌘I is italic", async () => {
@@ -1865,8 +1923,12 @@ test("a record's points are written as a list: Return makes a point, a point goe
   const id = await settled(app, () => saved(app)[0].work.length === 3).then(() => saved(app)[0].work[2].id);
   const field = `id:points-${id}-description`;
   await app.waitUntil(() => app.shows(field), { timeout: 3000 });
-  // An empty record's points start in an item of a list: what is typed first is a point, and Return makes the next one.
+  // A new description opens as a line, not a point: the list is the writer's to make, with the tool or the key.
   await app.type(field, "First point.");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(plainRich("First point.")));
+  expect(app.accessibility(`${field}-list`)?.selected).toBe(false);
+  await app.press(`${field}-list`);
+  expect(app.accessibility(`${field}-list`)?.selected).toBe(true);
   await app.keyboard.press("enter");
   await app.type(field, "Second point.");
   await app.keyboard.press("enter");
@@ -1909,6 +1971,11 @@ test("a record's points are written as a list: Return makes a point, a point goe
   await app.keyboard.press("mod+b");
   const bold = typed.map((block) => ({ ...block, runs: [{ text: block.runs[0].text, bold: true }] }));
   await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(bold));
+  await app.press(`${field}-clear`);
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(typed));
+  expect(app.enabled(`${field}-clear`)).toBe(false);
+  await app.keyboard.press("mod+z");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(bold));
   await app.keyboard.press("mod+z");
   await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(typed));
   await app.keyboard.press("mod+z");
@@ -1923,6 +1990,8 @@ test("a point goes no deeper than the résumé keeps: in a point of the second l
   const field = `id:points-${id}-description`;
   await app.waitUntil(() => app.shows(field), { timeout: 3000 });
   await app.type(field, "First point.");
+  // A new description opens as a line: the list is made with its tool, and Return makes the next point.
+  await app.press(`${field}-list`);
   await app.keyboard.press("enter");
   await app.type(field, "Second point.");
   const typed = bulletRich(["First point.", "Second point."]);
@@ -1949,6 +2018,33 @@ test("a point goes no deeper than the résumé keeps: in a point of the second l
   await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(pasted));
   await app.keyboard.press("shift+tab");
   await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify([...typed, pasted[2], pasted[3], { runs: [{ text: "c" }], bullet: true, level: 0 }]));
+});
+
+test("a month is picked from the calendar beside its field, and its year moves with the picker", async () => {
+  const app = await start();
+  await openSample(app);
+  const id = saved(app)[0].work[0].id;
+  await app.press(`id:entry-${id}-toggle`);
+  const field = `id:period-${id}-start`;
+  await app.waitUntil(() => app.shows(field), { timeout: 3000 });
+  await app.press(`${field}-picker`);
+  await app.waitUntil(() => app.shows(`${field}-months`), { timeout: 3000 });
+  // The picker opens on the field's own year, and a month picked is the field's month.
+  await app.press(`${field}-month-5`);
+  await settled(app, () => saved(app)[0].work[0].start === "2023-05");
+  // The year is the picker's to move: the same month in another year is another value.
+  await app.press(`${field}-picker`);
+  await app.press(`${field}-next`);
+  await app.press(`${field}-month-2`);
+  await settled(app, () => saved(app)[0].work[0].start === "2024-02");
+  // A headless run draws nothing: the picture of the calendar is asked of a host that draws.
+  if (await draws(app)) {
+    await app.press(`${field}-picker`);
+    await app.wait(400);
+    await app.setColorScheme("dark");
+    await app.wait(300);
+    await app.screenshot(".nsh/screenshots/month-picker.png");
+  }
 });
 
 test("clicking an entry in the preview scrolls the fields panel to that entry", async () => {

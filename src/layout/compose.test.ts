@@ -8,6 +8,7 @@ import type { Document, Face, FillItem, ImageItem, Item, TextItem } from "./docu
 import { A4, paper, screenColor } from "./document";
 import { layoutResume, readableAccent } from "./compose";
 import { wrap } from "./flow";
+import { coverIn } from "./picture";
 import { Measurer } from "./measure";
 import type { TextMetrics } from "./measure";
 import { installTranslations, showLanguage } from "../i18n";
@@ -153,6 +154,10 @@ for (const template of templates) {
     }
   });
 }
+
+/** A photo whose head says it is `width` by `height`: enough for the layout to read its shape. */
+const portraitOf = (width: number, height: number): string =>
+  `data:image/png;base64,${btoa(String.fromCharCode(...[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, (width >> 24) & 255, (width >> 16) & 255, (width >> 8) & 255, width & 255, (height >> 24) & 255, (height >> 16) & 255, (height >> 8) & 255, height & 255, 8, 6, 0, 0, 0, 0, 0, 0, 0]))}`;
 
 for (const template of templates) {
   test(`${template}: the head draws its photo while the resume shows it, at the one size, and hides it whole when the resume does not`, () => {
@@ -542,6 +547,21 @@ test("asymmetric-sidebar: the narrow column carries the photo and the ways to re
   for (const item of page) {
     if (item.kind !== "text" || item.ref.module === "basics" || item.ref.module === "skills" || item.ref.module === "languages") continue;
     expect(item.x >= mainLeft - 0.01 ? "in the main column" : `"${item.text}" left of it`).toBe("in the main column");
+  }
+});
+
+test("a card draws a portrait in the picture's own shape, and a circle in its square", () => {
+  const photo = portraitOf(60, 80);
+  const circles: TemplateId[] = ["minimal", "timeline", "twocolumn", "asymmetric-sidebar"];
+  for (const template of templateIds) {
+    const sample = createSampleResume();
+    const { document } = layoutResume({ ...sample, template, basics: { ...sample.basics, avatar: photo } }, measurer);
+    const drawn = document.pages.flatMap((page) => page.items).find((item): item is ImageItem => item.kind === "image" && item.ref.module === "basics")!;
+    const round = circles.includes(template);
+    // A card's height is the template's and its width the picture's own; a circle keeps the square it draws, so it trims a portrait.
+    expect([drawn.width, drawn.height]).toEqual([round ? 64 : 48, 64]);
+    // What a card's painters take of the picture is the whole of it: no part of a portrait is cut away.
+    if (!round) expect(coverIn(photo, drawn.width, drawn.height)).toEqual({ x: 0, y: 0, width: 60, height: 80 });
   }
 });
 

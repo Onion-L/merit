@@ -6,7 +6,7 @@
 // are laid out.
 
 /** The size a picture's own head gives it; null where the head says nothing the app sizes. */
-function naturalSize(src: string): { width: number; height: number } | null {
+export function pictureSize(src: string): { width: number; height: number } | null {
   const mark = ";base64,";
   const at = src.indexOf(mark);
   if (at === -1) return null;
@@ -42,7 +42,7 @@ function naturalSize(src: string): { width: number; height: number } | null {
  * stretched out of its shape. Null where its size cannot be read — a format the head does not give away, a damaged URL — and
  * the caller draws the whole of it, as it was drawn before, rather than nothing. */
 export function coverIn(src: string, width: number, height: number): { x: number; y: number; width: number; height: number } | null {
-  const size = naturalSize(src);
+  const size = pictureSize(src);
   if (!size || size.width <= 0 || size.height <= 0) return null;
   const scale = Math.max(width / size.width, height / size.height);
   return { x: (size.width - width / scale) / 2, y: (size.height - height / scale) / 2, width: width / scale, height: height / scale };
