@@ -154,6 +154,9 @@ nsh package --target web
 
 | Document | Scope |
 | :--- | :--- |
+| [Contributing](CONTRIBUTING.md) | Reporting bugs, testing changes and opening pull requests |
+| [Code of Conduct](CODE_OF_CONDUCT.md) | Community standards and reporting concerns |
+| [Security Policy](SECURITY.md) | Reporting vulnerabilities privately |
 | [AGENTS.md](AGENTS.md) | Project overview, commands, and NSH coding rules |
 | [docs/DECISION.md](docs/DECISION.md) | Architectural decisions (`D1`–`D25`) |
 | [docs/modules/conventions.md](docs/modules/conventions.md) | Code style, state management, and testing conventions |
