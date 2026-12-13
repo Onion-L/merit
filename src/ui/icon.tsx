@@ -5,7 +5,9 @@
 // icon there and here together.
 import { Image } from "nsh";
 import type { ImageAsset } from "nsh";
+import alignCenter from "../../assets/icons/align-center.svg";
 import alignLeft from "../../assets/icons/align-left.svg";
+import alignRight from "../../assets/icons/align-right.svg";
 import arrowDown from "../../assets/icons/arrow-down.svg";
 import arrowRight from "../../assets/icons/arrow-right.svg";
 import arrowUp from "../../assets/icons/arrow-up.svg";
@@ -43,6 +45,7 @@ import layoutGrid from "../../assets/icons/layout-grid.svg";
 import layoutTemplate from "../../assets/icons/layout-template.svg";
 import link from "../../assets/icons/link.svg";
 import list from "../../assets/icons/list.svg";
+import listOrdered from "../../assets/icons/list-ordered.svg";
 import loaderCircle from "../../assets/icons/loader-circle.svg";
 import minimize2 from "../../assets/icons/minimize-2.svg";
 import minus from "../../assets/icons/minus.svg";
@@ -67,7 +70,9 @@ import zoomIn from "../../assets/icons/zoom-in.svg";
 import zoomOut from "../../assets/icons/zoom-out.svg";
 
 const icons = {
+  "align-center": alignCenter,
   "align-left": alignLeft,
+  "align-right": alignRight,
   "arrow-down": arrowDown,
   "arrow-right": arrowRight,
   "arrow-up": arrowUp,
@@ -105,6 +110,7 @@ const icons = {
   "layout-template": layoutTemplate,
   "link": link,
   "list": list,
+  "list-ordered": listOrdered,
   "loader-circle": loaderCircle,
   "minimize-2": minimize2,
   "minus": minus,

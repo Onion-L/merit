@@ -528,6 +528,7 @@ function EntryRow(props: { def: ModuleDef; section: SectionKey; entry: RecordSig
                   const ask = state.bulletFocus();
                   return ask !== null && ask.entryId === id() ? ask : null;
                 }}
+                bodySize={() => state.resume().style.fontSize}
                 history={{ undo: () => edit.undo(), redo: () => edit.redo(), canUndo: () => history().canUndo, canRedo: () => history().canRedo }}
                 accessibilityLabel={tx(field().label)}
                 testID={`points-${id()}-${field().key}`}
@@ -729,6 +730,7 @@ function Summary(props: { tools: Tools; landing: Landing }) {
           placeholder={tx("field.summaryPlaceholder")}
           minHeight={96}
           onFocus={() => state.lit.set(blockOf("summary"))}
+          bodySize={() => state.resume().style.fontSize}
           history={{ undo: () => edit.undo(), redo: () => edit.redo(), canUndo: () => history().canUndo, canRedo: () => history().canRedo }}
           accessibilityLabel={tx("field.summary")}
           testID="input-summary"
@@ -753,6 +755,7 @@ function Skills(props: { tools: Tools; landing: Landing }) {
           minHeight={96}
           points
           onFocus={() => state.lit.set(blockOf("skills"))}
+          bodySize={() => state.resume().style.fontSize}
           history={{ undo: () => edit.undo(), redo: () => edit.redo(), canUndo: () => history().canUndo, canRedo: () => history().canRedo }}
           accessibilityLabel={tx("module.skills")}
           testID="input-skills"
@@ -785,6 +788,7 @@ function OwnSection(props: { module: Accessor<SectionKey>; tools: Tools; landing
           placeholder={tx("field.customTextPlaceholder")}
           minHeight={96}
           onFocus={() => state.lit.set(blockOf(own().id))}
+          bodySize={() => state.resume().style.fontSize}
           history={{ undo: () => tools.edit.undo(), redo: () => tools.edit.redo(), canUndo: () => history().canUndo, canRedo: () => history().canRedo }}
           accessibilityLabel={nameOf(state, own().id)}
           testID={`input-${own().id}`}

@@ -1348,8 +1348,8 @@ test("what is typed in the summary is the summary, character for character, and 
   await comesTo(app, [{ runs: [{ text: "Ship " }, { text: "fast", bold: true }, { text: " and " }, { text: "clean", italic: true }, { text: "." }] }]);
   expect(app.value("id:input-summary")).toBe("Ship fast and clean.");
   expect(app.texts().some((read) => read.includes("*"))).toBe(false);
-  // Rich text on the clipboard, in Chinese as in English: bold, italic, underline and a link are kept, from the tags or from the style; a heading
-  // and a table come in as paragraphs; a colour, a size and a picture are nothing.
+  // Rich text on the clipboard, in Chinese as in English: bold, italic, underline and a link are kept, from the tags or from the style; a
+  // heading and a table come in as paragraphs; a size comes in the points it stands for, and a colour and a picture are nothing.
   await app.clear("id:input-summary");
   await app.paste("id:input-summary", {
     text: "what the plain text says",
@@ -1358,11 +1358,56 @@ test("what is typed in the summary is the summary, character for character, and 
   await settled(app, () =>
     holds(app, [
       { runs: [{ text: "三年" }] },
-      { runs: [{ text: "后端", bold: true }, { text: "经验，" }, { text: "led", bold: true }, { text: " a team, " }, { text: "and", italic: true }, { text: " " }, { text: "still", underline: true }, { text: " " }, { text: "more", link: "https://example.com/a" }, { text: " red" }] },
+      { runs: [{ text: "后端", bold: true }, { text: "经验，" }, { text: "led", bold: true }, { text: " a team, " }, { text: "and", italic: true }, { text: " " }, { text: "still", underline: true }, { text: " " }, { text: "more", link: "https://example.com/a" }, { text: " red", size: 18 }] },
       { runs: [{ text: "cell" }] },
     ]),
   );
   expect(app.texts()).toContain("后端经验，led a team, and still more red");
+});
+
+test("a size and a place are given to the summary from its toolbar, each one step of its own to undo, and the words are the same", async () => {
+  const app = await start();
+  await openSample(app);
+  await write(app, "id:input-summary", "Ship it.");
+  await comesTo(app, plainRich("Ship it."));
+  await app.keyboard.press("mod+a");
+  // A size is the points the page prints, chosen from the field's own menu.
+  await choose(app, "id:input-summary-size", "14");
+  await comesTo(app, [{ runs: [{ text: "Ship it.", size: 14 }] }]);
+  expect(app.shows("id:input-summary-size")).toBe(true);
+  // The place is the writer's where they choose one, and the template's where they choose none again; the menu says which it is.
+  await choose(app, "id:input-summary-align", "center");
+  await comesTo(app, [{ runs: [{ text: "Ship it.", size: 14 }], align: "center" }]);
+  expect(app.texts()).toContain("居中");
+  // No key gives a block a place the page has no room for: the editor's own alignment keys are off, and its tools are the one way.
+  await app.keyboard.press("shift+mod+j");
+  await app.wait(300);
+  await comesTo(app, [{ runs: [{ text: "Ship it.", size: 14 }], align: "center" }]);
+  await choose(app, "id:input-summary-align", "default");
+  await comesTo(app, [{ runs: [{ text: "Ship it.", size: 14 }] }]);
+  expect(app.texts()).not.toContain("居中");
+  // One step of the history is one of them: the place comes back, and the size after it.
+  await app.keyboard.press("mod+z");
+  await comesTo(app, [{ runs: [{ text: "Ship it.", size: 14 }], align: "center" }]);
+  await app.keyboard.press("mod+z");
+  await comesTo(app, [{ runs: [{ text: "Ship it.", size: 14 }] }]);
+  await app.keyboard.press("mod+z");
+  await comesTo(app, plainRich("Ship it."));
+  // Another size and another place are another step each, and the menu's default takes the size off again: the page's own size is what is left.
+  await app.keyboard.press("mod+a");
+  await choose(app, "id:input-summary-size", "18");
+  await comesTo(app, [{ runs: [{ text: "Ship it.", size: 18 }] }]);
+  await choose(app, "id:input-summary-align", "right");
+  await comesTo(app, [{ runs: [{ text: "Ship it.", size: 18 }], align: "right" }]);
+  // A headless run draws nothing: the picture of a size and a place is asked of a host that draws.
+  if (await draws(app)) {
+    await app.setColorScheme("light");
+    await app.wait(400);
+    await app.screenshot(".nsh/screenshots/rich-field-size-align.png");
+  }
+  // The menu says the size the selection shares, and reads 默认 while it shares none.
+  await choose(app, "id:input-summary-size", "default");
+  await comesTo(app, [{ runs: [{ text: "Ship it." }], align: "right" }]);
 });
 
 test("the summary field grows with its text, a line for each paragraph, and is no taller than its least height while its text is short", async () => {
@@ -2014,10 +2059,52 @@ test("a point goes no deeper than the résumé keeps: in a point of the second l
   // A list three levels deep, pasted in: its third level is the second, in the editor as on the page, and one Shift-Tab brings it out.
   await app.keyboard.press("enter");
   await app.paste(field, { html: "<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li></ul>", text: "a b c" });
-  const pasted = [...typed, { runs: [{ text: "a" }], bullet: true, level: 0 }, { runs: [{ text: "b" }], bullet: true, level: 1 }, { runs: [{ text: "c" }], bullet: true, level: 1 }];
+  const pasted = [...typed, { runs: [{ text: "a" }], list: "bullet", level: 0 }, { runs: [{ text: "b" }], list: "bullet", level: 1 }, { runs: [{ text: "c" }], list: "bullet", level: 1 }];
   await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(pasted));
   await app.keyboard.press("shift+tab");
-  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify([...typed, pasted[2], pasted[3], { runs: [{ text: "c" }], bullet: true, level: 0 }]));
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify([...typed, pasted[2], pasted[3], { runs: [{ text: "c" }], list: "bullet", level: 0 }]));
+});
+
+test("a list numbers its items with its other tool: the page counts them, and the tool takes the numbers off in one step", async () => {
+  const app = await start();
+  await openSample(app);
+  await app.press("id:add-work");
+  const id = await settled(app, () => saved(app)[0].work.length === 3).then(() => saved(app)[0].work[2].id);
+  const field = `id:points-${id}-description`;
+  await app.waitUntil(() => app.shows(field), { timeout: 3000 });
+  await app.type(field, "First point.");
+  // A line of points becomes a bulleted list, and the list's other tool numbers it: the item is the same one, in the other list.
+  await app.press(`${field}-list`);
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify([{ runs: [{ text: "First point." }], list: "bullet", level: 0 }]));
+  await app.press(`${field}-ordered`);
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify([{ runs: [{ text: "First point." }], list: "ordered", level: 0 }]));
+  // Return makes the next item of the same list.
+  await app.keyboard.press("enter");
+  await app.type(field, "Second point.");
+  const numbered: RichText = [
+    { runs: [{ text: "First point." }], list: "ordered", level: 0 },
+    { runs: [{ text: "Second point." }], list: "ordered", level: 0 },
+  ];
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(numbered));
+  // The numbered tool reads the kind it made, and the bullet's does not: the two lists are two.
+  expect(app.accessibility(`${field}-list`)?.selected).toBe(false);
+  expect(app.accessibility(`${field}-ordered`)?.selected).toBe(true);
+  // The page counts the items, as the field does.
+  expect(app.texts().filter((text) => /^\d+\.$/.test(text.trim())).length).toBeGreaterThanOrEqual(2);
+  // Tab puts the caret's item a level in, as it does a bullet's, and the page letters it there: a list inside an item counts afresh.
+  await app.keyboard.press("tab");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify([numbered[0], { ...numbered[1], level: 1 }]));
+  await app.keyboard.press("shift+tab");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(numbered));
+  // The tool takes the list off the item the caret is in, and one step of the history puts it back: the words are the same, the numbers are the list's.
+  await app.press(`${field}-ordered`);
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify([numbered[0], { runs: numbered[1].runs }]));
+  expect(app.accessibility(`${field}-ordered`)?.selected).toBe(false);
+  await app.keyboard.press("mod+z");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(numbered));
+  // A place is a block's, a list's item's as any block's: the caret's item stands where the menu puts it, and the other keeps its own.
+  await choose(app, `${field}-align`, "center");
+  await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify([numbered[0], { ...numbered[1], align: "center" }]));
 });
 
 test("a month is picked from the calendar beside its field, and its year moves with the picker", async () => {
@@ -2324,7 +2411,7 @@ const ownList = {
   kind: "list" as const,
   title: "获奖荣誉",
   content: [{ runs: [] }],
-  records: [{ id: "award-1", name: "国奖", role: "一等奖", start: "2023-09", end: "", current: false, description: [{ runs: [{ text: "全国一等奖" }], bullet: true, level: 0 }] }],
+  records: [{ id: "award-1", name: "国奖", role: "一等奖", start: "2023-09", end: "", current: false, description: [{ runs: [{ text: "全国一等奖" }], list: "bullet", level: 0 }] }],
 };
 
 /** The sample with a text module of the user's own ahead of the built-ins and a list one between the summary and the work, where a drag has a near row to reach. */

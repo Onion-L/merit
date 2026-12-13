@@ -2,7 +2,7 @@
    where the app asks the platform's own text engine. It gives the pages the window shows: the same items the app's
    preview draws, in page points. It runs in a page only: it measures as it loads. */
 import { A4, blockKey } from "./types";
-import type { BlockRef, Entry, Face, Item, LaidOut, ListModule, Page, PlacedBlock, Resume, ResumeStyle, RichBlock, TemplateId } from "./types";
+import type { BlockRef, Entry, Face, Item, LaidOut, ListModule, Page, PlacedBlock, Resume, ResumeStyle, RichBlock, RichText, TemplateId } from "./types";
 
 export const PAPER = { white: "#FFFFFF", ink: "#1A1A1A", muted: "#5E5E5E", faint: "#8A8A8A" };
 export const FONT_OPTIONS = [
@@ -165,6 +165,8 @@ type Align = "left" | "center" | "right";
 
 interface RunStyle {
   scale?: number;
+  /** A size in points of its own, where a run is set in one. */
+  size?: number;
   weight?: number;
   color?: string;
   italic?: boolean;
@@ -483,7 +485,7 @@ class Kit {
     return new Flow(width, { family: this.family, size: this.size, lineHeight: this.lineHeight, color: PAPER.ink });
   }
   run(text: string, style: RunStyle = {}): KitRun {
-    return { text, size: this.size * (style.scale ?? 1), weight: style.weight ?? 400, color: style.color ?? PAPER.ink, italic: style.italic, tracking: style.tracking, link: style.link, underline: style.underline };
+    return { text, size: style.size ?? this.size * (style.scale ?? 1), weight: style.weight ?? 400, color: style.color ?? PAPER.ink, italic: style.italic, tracking: style.tracking, link: style.link, underline: style.underline };
   }
   date(month: string): string {
     return formatMonth(month, this.lang, "long");
@@ -509,7 +511,8 @@ class Kit {
 function point(group: Group, kit: Kit, runs: KitRun[], ref: BlockRef, mark: string, markColor: string, top: number, options: { level?: number; align?: Align } = {}) {
   const lead = `${mark}  `;
   const hang = measure(lead, { family: kit.family, size: kit.size, weight: 400 }) + 1;
-  const inset = (options.level ?? 0) * 12;
+  // A deeper item's mark stands under what the item above it says, and no lower than its own.
+  const inset = (options.level ?? 0) * (hang + 12);
   group.para([kit.run(lead, { color: markColor }), ...runs], { ref, indent: hang + inset, firstLine: -hang, top, align: options.align });
 }
 
@@ -604,6 +607,7 @@ function richRuns(kit: Kit, block: RichBlock, style: RunStyle = {}): KitRun[] {
   return block.runs.map((run) =>
     kit.run(run.text, {
       ...style,
+      ...(run.size !== undefined ? { size: run.size } : {}),
       ...(run.bold ? { weight: BOLD } : {}),
       ...(run.italic ? { italic: true } : {}),
       ...(run.underline || run.link ? { underline: true } : {}),
@@ -622,19 +626,41 @@ function summarySection(flow: Flow, kit: Kit, look: Look, open: Open) {
     let shown = 0;
     for (const block of kit.resume.summary) {
       if (block.runs.every((run) => run.text.trim() === "")) continue;
-      group.para(richRuns(kit, block), { ref, top: shown++ === 0 ? 0 : 4, align });
+      group.para(richRuns(kit, block), { ref, top: shown++ === 0 ? 0 : 4, align: block.align ?? align });
     }
   });
 }
 
+/** The number each item of a numbered list is given, by the block's place in the text, and `null` for every block that is not one. */
+function numbersOf(rich: RichText): (number | null)[] {
+  const count = [0, 0];
+  return rich.map((block) => {
+    if (!block.list) {
+      count.fill(0);
+      return null;
+    }
+    const level = block.level ?? 0;
+    count[level] = block.list === "ordered" ? count[level] + 1 : 0;
+    for (let deeper = level + 1; deeper < count.length; deeper++) count[deeper] = 0;
+    return block.list === "ordered" ? count[level] : null;
+  });
+}
+
+/** The mark an item of a list hangs under: the template's bullet, or its number — a letter for a list a level deep, as the app draws it. */
+const markOf = (look: Look, block: RichBlock, number: number | null): string => {
+  if (block.list !== "ordered" || number === null) return look.mark;
+  return block.level ? `${String.fromCharCode(96 + ((number - 1) % 26) + 1)}.` : `${number}.`;
+};
+
 function points(group: Group, kit: Kit, rich: Resume["summary"], ref: BlockRef, look: Look, top: number) {
+  const numbers = numbersOf(rich);
   let shown = 0;
-  for (const block of rich) {
-    if (block.runs.every((run) => run.text.trim() === "")) continue;
-    const at = shown++ === 0 ? top : 1;
-    if (block.bullet) point(group, kit, richRuns(kit, block), ref, look.mark, PAPER.muted, at, { level: block.level });
-    else group.para(richRuns(kit, block), { ref, top: at });
-  }
+  rich.forEach((block, at) => {
+    if (block.runs.every((run) => run.text.trim() === "")) return;
+    const gap = shown++ === 0 ? top : 1;
+    if (block.list) point(group, kit, richRuns(kit, block), ref, markOf(look, block, numbers[at]), PAPER.muted, gap, { level: block.level, align: block.align });
+    else group.para(richRuns(kit, block), { ref, top: gap, align: block.align });
+  });
 }
 
 function entryEnd(group: Group, look: Look, ref: BlockRef, last: boolean) {

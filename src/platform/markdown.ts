@@ -3,8 +3,8 @@
 import { DataError } from "../domain/backup";
 import { customModuleOf, dateStyleOf, defaultStyle, emptyBasics, formatMonth, isEntryEmpty, isUrl, proficiencies, sectionOrderOf, showsSection, uid } from "../domain/resume";
 import type { CustomModule, ListModule, OrderedModule, Resume } from "../domain/resume";
-import { emptyRich, richEmpty, tidyRich } from "../domain/rich";
-import type { RichBlock, RichText } from "../domain/rich";
+import { emptyRich, numbersOf, richEmpty, tidyRich } from "../domain/rich";
+import type { ListKind, RichBlock, RichText } from "../domain/rich";
 import { sectionTitleIn, txIn } from "../i18n";
 import { blockAsMarkdown, markdownRuns } from "./inline";
 
@@ -71,12 +71,26 @@ export function toMarkdown(resume: Resume, language: "zh" | "en" = dateStyleOf(r
     out.push(`${clean(extra.label)}${colon}${clean(extra.value)}`);
   }
   /**
-   * A record's points as Markdown: a bullet a block, in the marks of its words, a deeper one two spaces in (the width of `- `). A break in a point
-   * is a backslash at the line's end, and the line under it as far in as the point's words. A block that is no point is a bullet too: on the way
-   * back in, a line of a record that is no bullet is read as its role, its place or its time where it can be, and a bullet is read as a point.
+   * A rich text's blocks as Markdown lines, in the marks of its words and the list it keeps: a bullet under `- `, an item of a
+   * numbered list under the number its list gives it, and a paragraph as it is — or, in a record's points, under `- ` too. A line
+   * stands two spaces in for each level of a list; a break in it is a backslash at the line's end, the line under it as far in as
+   * the item's words. A block that is no point is a bullet in a record's points: on the way back in, a line of a record that is no
+   * bullet is read as its role, its place or its time where it can be, and a bullet is read as a point.
    */
-  const bullets = (points: RichText) =>
-    points.filter((block) => block.runs.some((run) => run.text.trim() !== "")).map((block) => `${"  ".repeat(block.level ?? 0)}- ${blockAsMarkdown(block, "  ".repeat((block.level ?? 0) + 1))}`);
+  const listed = (rich: RichText, all = false): string[] => {
+    const numbers = numbersOf(rich);
+    return rich
+      .map((block, at) => ({ block, number: numbers[at] } as const))
+      .filter(({ block }) => block.runs.some((run) => run.text.trim() !== ""))
+      .map(({ block, number }) => {
+        const indent = "  ".repeat(block.level ?? 0);
+        if (!block.list && !all) return blockAsMarkdown(block);
+        const mark = block.list === "ordered" ? `${number ?? 1}.` : "-";
+        return `${indent}${mark} ${blockAsMarkdown(block, `${indent}  `)}`;
+      });
+  };
+  /** A record's points as Markdown, a point a block, a line that is no point under a bullet too. */
+  const bullets = (points: RichText) => listed(points, true);
   const filled = <M extends ListModule>(module: M): Resume[M] => resume[module].filter((entry) => !isEntryEmpty(module, entry)) as Resume[M];
   /** What each section writes of itself, under its own heading. */
   const sections: Record<OrderedModule, () => void> = {
@@ -116,10 +130,8 @@ export function toMarkdown(resume: Resume, language: "zh" | "en" = dateStyleOf(r
       }
     },
     skills: () => {
-      // One text, as the summary is: a bullet for a point, a paragraph for a line, in the marks Markdown writes.
-      const lines = resume.skills
-        .filter((block) => block.runs.some((run) => run.text.trim() !== ""))
-        .map((block) => (block.bullet ? `${"  ".repeat(block.level ?? 0)}- ${blockAsMarkdown(block, "  ".repeat((block.level ?? 0) + 1))}` : blockAsMarkdown(block)));
+      // One text, as the summary is: a bullet or a number for an item of a list, a paragraph for a line, in the marks Markdown writes.
+      const lines = listed(resume.skills);
       if (lines.length === 0) return;
       out.push("", title("skills", 2), "", lines.join("\n\n"));
     },
@@ -399,6 +411,15 @@ function sectionsOf(lines: string[]): { main: string[]; own: OwnSection[] } {
  * heading is a text: a line a paragraph, the marks of its words read as
  * written, a bullet's mark left off as the summary's reader leaves it.
  */
+
+/** A line a list writes, and which list: `- words`, `* words`, `• words`, or `1. words` and `1) words`. `null` for a line that is no item. */
+function itemOf(line: string): { text: string; list: ListKind } | null {
+  const bullet = /^[-*•]\s+([\s\S]*)$/.exec(line);
+  if (bullet) return { text: bullet[1], list: "bullet" };
+  const ordered = /^\d{1,3}[.)]\s+([\s\S]*)$/.exec(line);
+  return ordered ? { text: ordered[1], list: "ordered" } : null;
+}
+
 function ownOf(section: OwnSection): CustomModule {
   const drafts: OwnDraft[] = [];
   const start = (body: string): OwnDraft => {
@@ -426,19 +447,19 @@ function ownOf(section: OwnSection): CustomModule {
     }
     // The line a record's heading stands under says when it was, as the writing this app reads back says it. A record of the
     // user's own says no place of its own, so nothing else of the line is kept.
-    const when = open !== null && !open.start && !open.end && !/^[-*•]\s+/.test(line) ? timeIn(line.replace(/\*/g, "").trim()) : null;
+    const when = open !== null && !open.start && !open.end && !itemOf(line) ? timeIn(line.replace(/\*/g, "").trim()) : null;
     if (when && open) {
       open.start = when.period.start;
       open.end = when.period.end;
       open.current = when.period.current;
       continue;
     }
-    // A bullet is a point, and so is a line with no mark, as a record's points are read in the main; one two spaces or more
+    // A list's item is a point, and so is a line with no mark, as a record's points are read in the main; one two spaces or more
     // under the point before it is a level deeper.
-    const bullet = /^[-*•]\s+([\s\S]*)$/.exec(line);
+    const item = itemOf(line);
     open ??= start("");
     const depth = (/^\s*/.exec(raw)?.[0] ?? "").replace(/\t/g, "  ").length;
-    open.points.push({ runs: markdownRuns(bullet ? bullet[1] : line), bullet: true, level: bullet && open.points.at(-1)?.bullet && depth >= 2 ? 1 : 0 });
+    open.points.push({ runs: markdownRuns(item ? item.text : line), list: item?.list ?? "bullet", level: item && open.points.at(-1)?.list && depth >= 2 ? 1 : 0 });
   }
   return {
     id: uid(),
@@ -480,10 +501,10 @@ export function parseMarkdown(source: string): Partial<Resume> {
   };
   const lists: Record<ListModule, Record<string, unknown>[]> = { work: [], education: [], projects: [], certificates: [], languages: [] };
   const skillsRich: RichBlock[] = [];
-  /** A line of the skills text: a paragraph, or a point of a list, with its marks read as written. */
-  const know = (marked: string, bullet: boolean, level = 0) => {
+  /** A line of the skills text: a paragraph, or an item of a list, with its marks read as written. */
+  const know = (marked: string, list: ListKind | null, level = 0) => {
     const runs = markdownRuns(marked);
-    if (runs.some((run) => run.text.trim() !== "")) skillsRich.push({ runs, ...(bullet ? { bullet: true, level } : {}) });
+    if (runs.some((run) => run.text.trim() !== "")) skillsRich.push({ runs, ...(list ? { list, level } : {}) });
   };
   let module: string | null = null;
   let record: Record<string, unknown> | null = null;
@@ -558,7 +579,7 @@ export function parseMarkdown(source: string): Partial<Resume> {
     if (heading && !dated) {
       if (module === null) basics.title ||= bare;
       else if (module === "summary") say(heading[2].replace(/__/g, "").trim());
-      else if (module === "skills") know(heading[2].replace(/__/g, "").trim(), false);
+      else if (module === "skills") know(heading[2].replace(/__/g, "").trim(), null);
       // A list of single lines reads a heading as one of its lines, as it reads a bullet.
       else if (simple(module)) {
         entry(bare);
@@ -574,20 +595,21 @@ export function parseMarkdown(source: string): Partial<Resume> {
       record = null;
       continue;
     }
-    const bullet = heading ? null : /^[-*•]\s+([\s\S]*)$/.exec(line);
+    const item = heading ? null : itemOf(line);
     if (module === "summary") {
-      say(line.replace(/^[*-]\s+/, ""));
+      // A summary is paragraphs: a mark before a line is no list's, and the line stands without it, as it did before there were numbers.
+      say(item ? item.text : line);
       continue;
     }
     if (module === "skills") {
       // Every line is a block of the text, a bullet a point, its depth kept as a point's is.
       const depth = (/^\s*/.exec(raw)?.[0] ?? "").replace(/\t/g, "  ").length;
-      know(bullet ? bullet[1] : line, bullet !== null, bullet !== null && skillsRich.at(-1)?.bullet === true && depth >= 2 ? 1 : 0);
+      know(item ? item.text : line, item?.list ?? null, item !== null && skillsRich.at(-1)?.list && depth >= 2 ? 1 : 0);
       continue;
     }
     if (module === null) {
       // Before the first section: what a person can be reached by, each in its own part. A point belongs to no one yet.
-      if (/^[-*•]\s+/.test(line)) continue;
+      if (itemOf(line)) continue;
       // A line that names something and says what it is — 「微信：wx_12345」 — is an extra of the head, whatever its value
       // reads as: an address or a phone there is kept as the words the user wrote. The label is no scheme and the value no
       // "//…", so that a bare address on its own line still reaches the website field as it did.
@@ -614,11 +636,11 @@ export function parseMarkdown(source: string): Partial<Resume> {
       }
       continue;
     }
-    const body = (bullet ? bullet[1] : bare).replace(/\*/g, "").trim();
+    const body = (item ? item.text : bare).replace(/\*/g, "").trim();
     if (simple(module)) {
       // A list a sidebar writes as a name on one line and the rest under it: the line under the heading is the entry's other part.
       const last = lists[module][lists[module].length - 1] as Record<string, unknown> | undefined;
-      if (afterHeading && !bullet && body.length <= 40 && last) {
+      if (afterHeading && !item && body.length <= 40 && last) {
         if (module === "languages" && !last.proficiency) last.proficiency = levelOf(body);
         else if (module === "certificates" && !last.issuer && !last.date) Object.assign(last, givenBy(body));
         else entry(body);
@@ -631,7 +653,7 @@ export function parseMarkdown(source: string): Partial<Resume> {
     const timed = open !== null && (Boolean(open.start) || Boolean(open.end));
     const when = timeIn(body);
     // A short line that says a year is no record's name: it is said of the record, as "Class of 2014" is.
-    const named = !bullet && body.length <= 36 && !/[。．.;；!！?？]$/.test(body) && !isUrl(body) && !when && !dateIn(body);
+    const named = !item && body.length <= 36 && !/[。．.;；!！?？]$/.test(body) && !isUrl(body) && !when && !dateIn(body);
     // A school takes its degree and its field; a job what the person was there and — once it has its time — where it was: "New York, NY", "上海", "Remote".
     const takes =
       open !== null && (module === "education" ? !open.degree || !open.field : module === "work" && (!open.role || (timed && !open.location && (open.points as unknown[]).length === 0)));
@@ -659,7 +681,7 @@ export function parseMarkdown(source: string): Partial<Resume> {
       continue;
     }
     // The line under a record's heading (not a point) says where and when.
-    if (!bullet && when) {
+    if (!item && when) {
       const place = `${body.slice(0, when.from)} ${body.slice(when.to)}`.replace(/^[|·,，\s]+|[|·,，\s]+$/g, "").trim();
       // A text PDF writes a record's name, what the person was there and when on one line, its parts apart.
       const parts = place.split(/\s*·\s*/).map((part) => part.trim()).filter(Boolean);
@@ -699,15 +721,15 @@ export function parseMarkdown(source: string): Partial<Resume> {
       }
     }
     const current = record ?? start("");
-    if (!bullet && module === "projects" && isUrl(body)) {
+    if (!item && module === "projects" && isUrl(body)) {
       current.link = body;
       continue;
     }
-    // A point: the line's words with their marks, as Markdown writes them. A bullet indented two spaces or more under the point before it is one
-    // level deeper. A line that is no bullet is a point too: a text written without marks set each line as a point, and still does.
+    // A point: the line's words with their marks, as Markdown writes them. An item indented two spaces or more under the point
+    // before it is one level deeper. A line that is no item is a point too: a text written without marks set each line as a point, and still does.
     const said = [...((current.points as RichBlock[] | undefined) ?? [])];
     const depth = (/^\s*/.exec(raw)?.[0] ?? "").replace(/\t/g, "  ").length;
-    said.push({ runs: markdownRuns(bullet ? bullet[1] : line), bullet: true, level: bullet && said.at(-1)?.bullet && depth >= 2 ? 1 : 0 });
+    said.push({ runs: markdownRuns(item ? item.text : line), list: item?.list ?? "bullet", level: item && said.at(-1)?.list && depth >= 2 ? 1 : 0 });
     current.points = said;
   }
 

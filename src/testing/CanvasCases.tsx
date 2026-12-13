@@ -4,6 +4,7 @@
 import { OffscreenCanvas, Storage, Text, View, mount, platform, signal } from "nsh";
 import "../ui/fonts";
 import { plainRich } from "../domain/rich";
+import type { RichText } from "../domain/rich";
 import { createResume } from "../domain/resume";
 import { RichTextField } from "../editor/RichTextField";
 import { installTranslations } from "../i18n";
@@ -47,9 +48,9 @@ function imageSize(url: string): { width: number; height: number } | null {
   return null;
 }
 
-const NESTED_POINTS = [
-  { runs: [{ text: "MMMMMMMM" }], bullet: true, level: 0 },
-  { runs: [{ text: "MMMMMMMM" }], bullet: true, level: 1 },
+const NESTED_POINTS: RichText = [
+  { runs: [{ text: "MMMMMMMM" }], list: "bullet", level: 0 },
+  { runs: [{ text: "MMMMMMMM" }], list: "bullet", level: 1 },
 ];
 
 function CanvasCases() {

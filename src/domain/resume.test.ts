@@ -121,7 +121,7 @@ test("a backup carries everything a resume of today holds, and reads back as it 
   const resume: Resume = {
     ...sample,
     summary: [{ runs: [{ text: "Led " }, { text: "the team", bold: true, italic: true, underline: true, link: "https://example.com/post" }] }, { runs: [{ text: "More." }] }],
-    work: [{ ...sample.work[0], description: [{ runs: [{ text: "Led " }, { text: "the team", bold: true }], bullet: true, level: 0 }, { runs: [{ text: "Deeper", underline: true }], bullet: true, level: 1 }] }],
+    work: [{ ...sample.work[0], description: [{ runs: [{ text: "Led " }, { text: "the team", bold: true }], list: "bullet", level: 0 }, { runs: [{ text: "Deeper", underline: true }], list: "bullet", level: 1 }] }],
     education: [{ ...sample.education[0], notes: [{ runs: [{ text: "Honours", italic: true }] }] }],
     basics: {
       ...sample.basics,
@@ -169,7 +169,7 @@ test("a resume with missing or bad fields keeps what can be read", () => {
   // A description from before, a list of strings, is read as points: a string a point, as the page set each, a break in the string and all.
   expect(resume.work[0].description).toEqual(bulletRich(["Built things", "Shipped them\nlate"]));
   // A note from before is one string, and one point, as the page set it: its lines were breaks in the point. One that is nothing but what is not a string is nothing.
-  expect(resume.education[0].notes).toEqual([{ runs: [{ text: "Honours\nClass of 2020" }], bullet: true, level: 0 }]);
+  expect(resume.education[0].notes).toEqual([{ runs: [{ text: "Honours\nClass of 2020" }], list: "bullet", level: 0 }]);
   expect(resume.education[1].notes).toEqual(emptyRich());
   expect(resume.work[0].id.length > 0).toBe(true);
   // Skills that are not records are read as the text they say.
@@ -296,7 +296,7 @@ test("a backup keeps the summary as it was made, and one from before the summary
   expect(coerceResume({ summary: "ab\ncd", summaryBold: [[1, 4]] })?.summary).toEqual([{ runs: [{ text: "a" }, { text: "b", bold: true }] }, { runs: [{ text: "c", bold: true }, { text: "d" }] }]);
   // What the file holds that is no block, and no run, is left out; a link that leads where the app does not open is no link, and one written bare gets its scheme.
   expect(
-    coerceResume({ summary: [{ runs: [{ text: "ok" }, "x", { text: 3 }, { text: "site", link: "javascript:alert(1)" }, { text: "mail", link: "me@example.com" }] }, "no", { bullet: true, level: 99 }] })?.summary,
+    coerceResume({ summary: [{ runs: [{ text: "ok" }, "x", { text: 3 }, { text: "site", link: "javascript:alert(1)" }, { text: "mail", link: "me@example.com" }] }, "no", { list: "bullet", level: 99 }] })?.summary,
   ).toEqual([{ runs: [{ text: "oksite" }, { text: "mail", link: "mailto:me@example.com" }] }]);
   // A summary that is nothing at all is the empty rich text, not nothing.
   expect(coerceResume({})?.summary).toEqual([{ runs: [] }]);
@@ -336,7 +336,7 @@ test("a resume from before the new fields reads back whole, needing no hand on i
   // The bold it kept beside the words is in the words now, a list of strings a point a line, a note one point with its breaks in it.
   expect(back.summary).toEqual([{ runs: [{ text: "认真", bold: true }, { text: "做事。" }] }, { runs: [{ text: "团队协作。" }] }]);
   expect(back.work[0].description).toEqual(bulletRich(["做过一些事", "学过一些东西"]));
-  expect(back.education[0].notes).toEqual([{ runs: [{ text: "光荣榜\n2023届" }], bullet: true, level: 0 }]);
+  expect(back.education[0].notes).toEqual([{ runs: [{ text: "光荣榜\n2023届" }], list: "bullet", level: 0 }]);
   expect(back.projects[0].description).toEqual(bulletRich(["一个人做的"]));
   // Skills from before were records of a name and a level: one line each, the level after a dash.
   expect(back.skills).toEqual(bulletRich(["TypeScript — 熟练"]));

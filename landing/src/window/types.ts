@@ -4,19 +4,26 @@
    breaks its build whenever the app refactors is the dearer of the two. The window's look is kept true to the app by
    comparing it with the app itself (AGENTS.md). */
 
-/** A résumé's text as the app holds it: blocks of runs, a block a point of a list or a line of a paragraph. */
+/** A résumé's text as the app holds it: blocks of runs, a block an item of a list or a line of a paragraph. */
 export interface RichRun {
   text: string;
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
   link?: string;
+  /** How large the words are, in points: one of the app's sizes, or none for the text's own. */
+  size?: number;
 }
+
+/** The two lists a rich text holds: points under a mark, or items a list numbers. */
+export type ListKind = "bullet" | "ordered";
 
 export interface RichBlock {
   runs: RichRun[];
-  bullet?: boolean;
+  list?: ListKind;
   level?: number;
+  /** Where the block's lines stand, where the user has said. */
+  align?: "left" | "center" | "right";
 }
 
 export type RichText = RichBlock[];

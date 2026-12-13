@@ -348,8 +348,8 @@ function pngOf(width: number, height: number, rows: Uint8Array): Uint8Array {
 test("what a record's points make of their words is written so in the PDF, with a link to open among them and a deeper point under its own", async () => {
   const { file } = await fileOf("classic", (resume) => {
     resume.work[0].description = [
-      { runs: [{ text: "Led " }, { text: "the team", bold: true, italic: true }, { text: " and wrote " }, { text: "about it", link: "https://example.com/point" }], bullet: true, level: 0 },
-      { runs: [{ text: "A deeper point", underline: true }], bullet: true, level: 1 },
+      { runs: [{ text: "Led " }, { text: "the team", bold: true, italic: true }, { text: " and wrote " }, { text: "about it", link: "https://example.com/point" }], list: "bullet", level: 0 },
+      { runs: [{ text: "A deeper point", underline: true }], list: "bullet", level: 1 },
     ];
   });
   const { said } = writtenBy(file);

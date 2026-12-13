@@ -79,10 +79,39 @@ interface Paragraph {
   kind: "title" | "heading" | "list" | "body";
   level: number;
   bold: boolean;
+  /** The numbering a list's item is written under, as the document's numbering says: `decimal`, `bullet`, `lowerLetter`, `none`… */
+  numbering?: string;
 }
 
+/**
+ * A Word document's numbering: for each list it numbers (`w:numId`) and each of its levels (`w:ilvl`), the format its items are
+ * written in. A list's number names an abstract list, and that list's levels name the formats: `bullet`, `decimal`, `lowerLetter`…
+ * Anything a file does not say is left out, and an item of a list nothing names is a bullet.
+ */
+function docxNumbering(xml: string): Map<string, string> {
+  const formats = new Map<string, string>();
+  for (const abstract of xml.matchAll(/<w:abstractNum\b[^>]*w:abstractNumId="([^"]+)"[^>]*>([\s\S]*?)<\/w:abstractNum>/g)) {
+    for (const level of abstract[2].matchAll(/<w:lvl\b[^>]*w:ilvl="([^"]+)"[^>]*>([\s\S]*?)<\/w:lvl>/g)) {
+      const format = /<w:numFmt\s+w:val="([^"]+)"/.exec(level[2])?.[1];
+      if (format) formats.set(`${abstract[1]}:${level[1]}`, format);
+    }
+  }
+  const numbering = new Map<string, string>();
+  for (const num of xml.matchAll(/<w:num\b[^>]*w:numId="([^"]+)"[^>]*>([\s\S]*?)<\/w:num>/g)) {
+    const abstract = /<w:abstractNumId\s+w:val="([^"]+)"/.exec(num[2])?.[1];
+    if (!abstract) continue;
+    for (const [at, format] of formats) {
+      if (at.split(":")[0] === abstract) numbering.set(`${num[1]}:${at.split(":")[1]}`, format);
+    }
+  }
+  return numbering;
+}
+
+/** Whether the item of a list is written under a number: every format the document names but the bullet's, and none's. */
+const numbered = (format: string | undefined): boolean => format !== undefined && format !== "bullet" && format !== "none";
+
 /** The paragraphs of a Word document, in order. */
-function docxParagraphs(xml: string): Paragraph[] {
+function docxParagraphs(xml: string, numbering: Map<string, string> = new Map()): Paragraph[] {
   const out: Paragraph[] = [];
   const block = /<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>|<w:tr(?:\s[^>]*)?>([\s\S]*?)<\/w:tr>/g;
   for (const match of xml.matchAll(block)) {
@@ -97,6 +126,9 @@ function docxParagraphs(xml: string): Paragraph[] {
     const style = /<w:pStyle\s+w:val="([^"]+)"/.exec(body)?.[1] ?? "";
     const heading = /^(?:Heading|heading)([1-6])$|^(?:Title|Subtitle)$/.exec(style);
     const list = /<w:numPr\b/.test(body);
+    // The list an item belongs to, and the level of it: what the document's numbering says the item is written under.
+    const listNumber = list ? /<w:numPr\b[\s\S]*?<w:numId\s+w:val="([^"]+)"/.exec(body)?.[1] : undefined;
+    const listLevel = list ? /<w:numPr\b[\s\S]*?<w:ilvl\s+w:val="([^"]+)"/.exec(body)?.[1] ?? "0" : "0";
     const text = runs(body).join("");
     if (!text.trim()) continue;
     const bold = /^(?:Title|Subtitle|Heading)$/.test(style) || /<w:rPr>(?:(?!<\/w:rPr>).)*<w:b\/>/.test(body);
@@ -105,6 +137,7 @@ function docxParagraphs(xml: string): Paragraph[] {
       kind: heading && /^(?:Title)$/.test(style) ? "title" : heading ? "heading" : list ? "list" : "body",
       level: heading ? Number(heading[1] ?? 1) : 0,
       bold,
+      ...(listNumber !== undefined ? { numbering: numbering.get(`${listNumber}:${listLevel}`) ?? numbering.get(`${listNumber}:0`) ?? "bullet" } : {}),
     });
   }
   return out;
@@ -119,15 +152,17 @@ function runs(body: string): string[] {
 
 /** A Word document as Markdown: its title, its headings, its lists as bullets. */
 export function docxToMarkdown(bytes: Uint8Array): string {
-  let entry: Uint8Array | undefined;
+  let entries: Map<string, Uint8Array>;
   try {
-    entry = readZip(bytes).get("word/document.xml");
+    entries = readZip(bytes);
   } catch (error) {
     throw error instanceof DataError ? error : new DataError("docx");
   }
+  const entry = entries.get("word/document.xml");
   if (!entry) throw new DataError("docx", "no document.xml");
   const xml = new TextDecoder().decode(entry);
-  const paragraphs = docxParagraphs(xml);
+  const numbering = entries.get("word/numbering.xml");
+  const paragraphs = docxParagraphs(xml, numbering ? docxNumbering(new TextDecoder().decode(numbering)) : new Map());
   if (paragraphs.length === 0) throw new DataError("corrupt", "empty document");
   const lines: string[] = [];
   let titled = false;
@@ -137,7 +172,7 @@ export function docxToMarkdown(bytes: Uint8Array): string {
       lines.push(`# ${paragraph.text.trim()}`);
       titled = true;
     } else if (paragraph.kind === "heading") lines.push(`${"#".repeat(Math.min(6, paragraph.level + 1))} ${paragraph.text.trim()}`);
-    else if (paragraph.kind === "list") lines.push(`- ${paragraph.text.trim()}`);
+    else if (paragraph.kind === "list") lines.push(`${numbered(paragraph.numbering) ? "1." : "-"} ${paragraph.text.trim()}`);
     else if (paragraph.bold && paragraph.text.trim().length <= 60 && lines.length > 0 && !lines[lines.length - 1].startsWith("### ")) lines.push(`### ${paragraph.text.trim()}`);
     else lines.push(paragraph.text.trim());
   }

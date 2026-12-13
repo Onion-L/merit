@@ -211,7 +211,7 @@ test("a library kept by the first version reads back with the fields of today", 
   // The bold it kept beside the words is in the words now; a list of strings is a point a line; a note one point with its breaks in it.
   expect(back.summary).toEqual([{ runs: [{ text: "认真", bold: true }, { text: "做事。" }] }, { runs: [{ text: "团队协作。" }] }]);
   expect(back.work[0].description).toEqual(bulletRich(["做过一些事", "学过一些东西"]));
-  expect(back.education[0].notes).toEqual([{ runs: [{ text: "光荣榜\n2023届" }], bullet: true, level: 0 }]);
+  expect(back.education[0].notes).toEqual([{ runs: [{ text: "光荣榜\n2023届" }], list: "bullet", level: 0 }]);
   // The sections start as one starts them: nothing of the user's own to order or to hide.
   expect(back.custom).toEqual([]);
   expect(back.sectionOrder).toEqual([...orderedModules]);

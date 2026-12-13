@@ -77,7 +77,7 @@ export const contentByLocale: Record<Locale, PageContent> = {
         {
           icon: "bold",
           title: "精细的富文本编辑",
-          text: "个人简介与经历要点均支持加粗、斜体、下划线及超链接，并内置无序列表与多级缩进，关键成果一目了然。",
+          text: "个人简介与经历要点均支持加粗、斜体、下划线及超链接，内置无序与有序列表并支持多级缩进，关键成果一目了然。",
         },
         {
           icon: "grip-vertical",
@@ -157,7 +157,7 @@ export const contentByLocale: Record<Locale, PageContent> = {
         {
           icon: "bold",
           title: "Rich text where it counts",
-          text: "Format your summary and bullet points with bold, italic, underline, links, bulleted lists, and multi-level indentation.",
+          text: "Format your summary and bullet points with bold, italic, underline, links, bulleted and numbered lists, and multi-level indentation.",
         },
         {
           icon: "grip-vertical",

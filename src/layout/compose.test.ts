@@ -3,6 +3,7 @@ import { createSampleResume } from "../domain/sample";
 import { densityPresets, emptyCustomRecord, listModules, templateIds, uid } from "../domain/resume";
 import type { CustomModule, OrderedModule, Resume, SectionKey, TemplateId } from "../domain/resume";
 import { bulletRich, emptyRich, legacyRich, plainRich } from "../domain/rich";
+import type { RichText } from "../domain/rich";
 import { itemOverflows } from "./document";
 import type { Document, Face, FillItem, ImageItem, Item, TextItem } from "./document";
 import { A4, paper, screenColor } from "./document";
@@ -240,7 +241,7 @@ const awards: CustomModule = {
   kind: "list",
   title: "获奖荣誉",
   content: emptyRich(),
-  records: [{ id: "award-1", name: "国奖", role: "一等奖", start: "2023-09", end: "", current: false, description: [{ runs: [{ text: "全国大学生" }, { text: "数学建模一等奖", bold: true }], bullet: true, level: 0 }] }],
+  records: [{ id: "award-1", name: "国奖", role: "一等奖", start: "2023-09", end: "", current: false, description: [{ runs: [{ text: "全国大学生" }, { text: "数学建模一等奖", bold: true }], list: "bullet", level: 0 }] }],
 };
 
 for (const template of templates) {
@@ -428,9 +429,9 @@ for (const template of templates) {
 for (const template of templates) {
   test(`${template}: a record's points are set as their words are made, a deeper point stands a step in, and a line with no point has no mark`, () => {
     const sample = createSampleResume();
-    const description = [
-      { runs: [{ text: "Led " }, { text: "the team", bold: true, italic: true }, { text: " with care", underline: true }, { text: " in React", link: "https://example.com/post" }], bullet: true, level: 0 },
-      { runs: [{ text: "A deeper point" }], bullet: true, level: 1 },
+    const description: RichText = [
+      { runs: [{ text: "Led " }, { text: "the team", bold: true, italic: true }, { text: " with care", underline: true }, { text: " in React", link: "https://example.com/post" }], list: "bullet", level: 0 },
+      { runs: [{ text: "A deeper point" }], list: "bullet", level: 1 },
       { runs: [{ text: "A line with no point" }] },
     ];
     const resume: Resume = { ...sample, template, work: [{ ...sample.work[0], description }, sample.work[1]] };
@@ -443,10 +444,11 @@ for (const template of templates) {
     expect(piece("the team")?.face.italic).toBe(true);
     expect(piece("with care")?.underline).toBe(true);
     expect(piece("in React")?.link).toBe("https://example.com/post");
-    // Two points, so two marks, each at the start of its line; the deeper point's mark stands twelve points in from the side.
+    // Two points, so two marks, each at the start of its line; the deeper point's mark stands a step in from the side, clear of the words above it.
     const marks = items.filter((item) => item.text.trim() === "•" || item.text.trim() === "–");
     expect(marks.length).toBe(2);
-    expect(marks[1].x - marks[0].x).toBe(12);
+    expect(marks[1].x - marks[0].x).toBeGreaterThan(12);
+    expect(marks[1].x).toBeGreaterThanOrEqual(items.find((item) => item.text.trim() === "Led")!.x);
     expect(piece("A deeper point")?.y).toBe(marks[1].y);
     expect(piece("Led")?.y).toBe(marks[0].y);
     // The line with no point has its words, and no mark on its line.
@@ -455,6 +457,58 @@ for (const template of templates) {
     expect(bare.y).not.toBe(marks[1].y);
   });
 }
+
+test("classic: a run set in a size of its own is set in the points it says, and a block the writer aligned stands where they put it", () => {
+  const sample = createSampleResume();
+  const summary: RichText = [
+    { runs: [{ text: "Small " }, { text: "large", size: 18 }] },
+    { runs: [{ text: "Centered" }], align: "center" },
+    { runs: [{ text: "Right" }], align: "right" },
+  ];
+  const margin = sample.style.margin;
+  const width = A4.width - margin * 2;
+  const items = layoutResume({ ...sample, template: "classic", summary }, measurer)
+    .document.pages.flatMap((page) => page.items)
+    .filter((item): item is TextItem => item.kind === "text" && item.ref.module === "summary");
+  const piece = (text: string) => items.find((item) => item.text.trim() === text)!;
+  // A size of its own is the points it says; what has none is the body's, as the style sets it.
+  expect(piece("large").face.size).toBe(18);
+  expect(piece("Small").face.size).toBe(sample.style.fontSize);
+  // The block's place is the writer's where they said one, and the template's where they did not: classic sets the summary at the start.
+  expect(piece("Small").x).toBe(margin);
+  const centered = piece("Centered");
+  expect(centered.x).toBeGreaterThan(margin + 10);
+  expect(centered.x + centered.width).toBeLessThan(margin + width - 10);
+  const right = piece("Right");
+  expect(right.x).toBeGreaterThan(margin + 10);
+  expect(Math.round(right.x + right.width)).toBe(Math.round(margin + width));
+});
+
+test("classic: a numbered list numbers its items, a list in an item numbers its own from 1 again, and a line under the list starts the numbers over", () => {
+  const sample = createSampleResume();
+  const description: RichText = [
+    { runs: [{ text: "One" }], list: "ordered", level: 0 },
+    { runs: [{ text: "Two" }], list: "ordered", level: 0 },
+    { runs: [{ text: "Two and a half" }], list: "ordered", level: 1 },
+    { runs: [{ text: "Three" }], list: "ordered", level: 0 },
+    { runs: [{ text: "A line" }] },
+    { runs: [{ text: "Again" }], list: "ordered", level: 0 },
+  ];
+  const resume: Resume = { ...sample, template: "classic", work: [{ ...sample.work[0], description }, sample.work[1]] };
+  const items = layoutResume(resume, measurer)
+    .document.pages.flatMap((page) => page.items)
+    .filter((item): item is TextItem => item.kind === "text" && item.ref.module === "work" && item.ref.entryId === sample.work[0].id)
+    .sort((a, b) => a.y - b.y || a.x - b.x);
+  // The first level counts in numbers, a list inside an item in letters, as the field draws them; the list after a line starts over.
+  const marks = items.filter((item) => /^(?:\d+|[a-z])\.$/.test(item.text.trim()));
+  expect(marks.map((item) => item.text.trim())).toEqual(["1.", "2.", "a.", "3.", "1."]);
+  // A deeper item's mark stands a step in from the side of the list's own, clear of the words above it.
+  expect(marks[2].x - marks[0].x).toBeGreaterThan(12);
+  expect(marks[2].x).toBeGreaterThanOrEqual(items.find((item) => item.text.trim() === "Two")!.x);
+  const piece = (text: string) => items.find((item) => item.text.trim() === text);
+  expect(piece("Two")?.y).toBe(marks[1].y);
+  expect(piece("A line")?.y).not.toBe(marks[3].y);
+});
 
 test("compact-career: the head closes with a rule, its name is set smaller, and its records sit closer than classic's", () => {
   const sample = createSampleResume();

@@ -5,23 +5,24 @@
 // undo and redo are the résumé's, so that one step is one step wherever it is
 // taken, and the editor's document follows them, its selection going with the
 // words.
-import { Bold, Italic, RichEditor, StarterKit, Toolbar, ToolbarGroup, Underline, chain, createRichEditor, extendMarkRange, insertContent, liftListItem, selectAll, setLink, setTextSelection, sinkListItem, toggleList, toggleMark, unsetAllMarks, unsetLink, unsetMark } from "nsh/base";
+import { Bold, Italic, RichEditor, RichTextStyle, StarterKit, TextAlign, Toolbar, ToolbarGroup, Underline, chain, createRichEditor, extendMarkRange, insertContent, liftListItem, selectAll, setLink, setMark, setTextSelection, sinkListItem, toggleList, toggleMark, unsetAllMarks, unsetLink, unsetMark, updateAttributes } from "nsh/base";
 import type { RichCommand, RichEditorClasses, RichEditorSession, RichNodeJSON, RichSelectionJSON } from "nsh/base";
 import { Text, View, effect, keymap, signal } from "nsh";
 import type { Accessor } from "nsh";
-import { DEPTH, deeperThanKept, docOf, levelOfPos, posOfOffset, richOfDoc, runsBetween, safeLink, sameRich, selectionAfter, textOf, tidyRich } from "../domain/rich";
-import type { RichText } from "../domain/rich";
+import { DEPTH, alignOf, deeperThanKept, docOf, levelOfPos, posOfOffset, richOfDoc, richSizes, runsBetween, safeLink, sameRich, selectionAfter, sizeIn, sizeOfMark, textOf, tidyRich } from "../domain/rich";
+import type { Align, RichRun, RichText } from "../domain/rich";
 import { tx } from "../i18n";
-import { Button, Dialog, FieldControl, IconButton, TextField } from "../ui";
+import { Button, Dialog, DropdownMenu, FieldControl, IconButton, TextField } from "../ui";
+import type { MenuEntry } from "../ui";
 
 /**
  * What the editor can make, and no more: paragraphs, bold, italic, underline
- * and links — and, for a text of points, bullet lists two levels deep with
- * their keys. Of the starter kit's rest — headings, quotes, code, rules,
- * ordered lists, images, text styles and alignment, the highlight, the
- * typography that would rewrite what is typed as it is typed, the trailing
- * node, the history — each is left out, so a paste is cut to what stays. The
- * history is the résumé's own (D21).
+ * and links, a size a run is set in and the place a block's lines stand — and,
+ * for a text of points, lists two levels deep with their keys, a bullet's or
+ * one that numbers its items. Of the starter kit's rest — headings, quotes,
+ * code, rules, images, the highlight, the typography that would rewrite what
+ * is typed as it is typed, the trailing node, the history — each is left out,
+ * so a paste is cut to what stays. The history is the résumé's own (D21).
  */
 const CUT = {
   heading: false,
@@ -49,22 +50,52 @@ const CUT = {
 /** Bold, italic and underline without the starter kit's rules for them, which would make `**words**` and `*words*` bold
  * and italic as they are typed: what is typed is typed, and a mark is made with the keys or the toolbar (D20's rule, kept). */
 const MARKS = () => [Bold.extend({ addInputRules: () => [] }), Italic.extend({ addInputRules: () => [] }), Underline.extend({ addInputRules: () => [] })];
+/**
+ * A run's size and a block's place, without the starter kit's keys for them: `Mod-Shift-l`, `e`, `r` and `j` would make a place the page has no
+ * room for — a justification, which the page sets at the start — with no tool to take it off. The toolbar is the one way, as it is for a link.
+ */
+const PLACE = () => [RichTextStyle, TextAlign.extend({ addKeyboardShortcuts: () => ({}) })];
 /** The summary's: paragraphs and marks. */
-const KIT = [StarterKit.configure(CUT), ...MARKS()];
-/** A record's points: the same, with bullet lists and their keys. */
-const LIST_KIT = [StarterKit.configure({ ...CUT, bulletList: true, listKeymap: true }), ...MARKS()];
+const KIT = [StarterKit.configure(CUT), ...MARKS(), ...PLACE()];
+/** A record's points: the same, with lists and their keys, a bullet's or one that numbers its items. */
+const LIST_KIT = [StarterKit.configure({ ...CUT, bulletList: true, orderedList: true, listKeymap: true }), ...MARKS(), ...PLACE()];
+
+/**
+ * The sizes of `richSizes` as the field draws them: a point at the pixel of a
+ * screen that counts ninety-six to the inch, so a size the page prints in ten
+ * points is drawn in thirteen and a half. A size is the page's and the
+ * writer's, not a share of the field's own `text-xs`, so it is drawn in the
+ * size it stands for — which, in a field smaller than the page's type, reads
+ * larger here than it will on the paper.
+ */
+const sizeClasses = {
+  "textStyle[fontSize=8pt]": "text-[10.5px]",
+  "textStyle[fontSize=9pt]": "text-[12px]",
+  "textStyle[fontSize=10pt]": "text-[13.5px]",
+  "textStyle[fontSize=11pt]": "text-[14.5px]",
+  "textStyle[fontSize=12pt]": "text-[16px]",
+  "textStyle[fontSize=14pt]": "text-[18.5px]",
+  "textStyle[fontSize=16pt]": "text-[21.5px]",
+  "textStyle[fontSize=18pt]": "text-[24px]",
+  "textStyle[fontSize=20pt]": "text-[26.5px]",
+  "textStyle[fontSize=24pt]": "text-[32px]",
+};
 
 /**
  * How the field's document is set in type: the app's own font at the size of
  * `text-xs`, in the theme's colours, with the room around its text that every
  * plain text field of the panels leaves. The selection is a colour of the
- * theme's, and a link is under a line, as every link is.
+ * theme's, and a link is under a line, as every link is. A block the writer
+ * has aligned stands where they put it, and one they have not stands as the
+ * page's own place for it would — which the field cannot know, so it stands
+ * at the start.
  */
-const classes = {
+const classes: RichEditorClasses = {
   root: "text-xs text-foreground",
   content: "px-3 py-2.5",
   selection: "bg-info/25",
-  marks: { bold: "font-bold", italic: "italic", underline: "underline", link: "text-info underline" },
+  marks: { bold: "font-bold", italic: "italic", underline: "underline", link: "text-info underline", ...sizeClasses },
+  nodes: { "paragraph[textAlign=center]": "text-center", "paragraph[textAlign=right]": "text-right" },
 };
 
 /**
@@ -72,7 +103,8 @@ const classes = {
  * host needs the padding said, and the desktop reads the same classes over the list's own room.
  */
 const classesOf = (points: boolean): RichEditorClasses =>
-  points ? { ...classes, listMarker: "text-muted-foreground", nodes: { bulletList: "pl-3", listItem: "py-1" } } : classes;
+  // The indent is the room the mark stands in: twelve points is too little for a number and its space, which would be cut at the field's edge.
+  points ? { ...classes, listMarker: "text-muted-foreground", nodes: { ...classes.nodes, bulletList: "pl-5", orderedList: "pl-5", listItem: "py-1" } } : classes;
 
 const inlineMarks = ["bold", "italic", "underline"] as const;
 
@@ -81,8 +113,10 @@ interface Active {
   bold: boolean;
   italic: boolean;
   underline: boolean;
-  /** Whether the selection is in an item of a list (a text of points). */
+  /** Whether the selection is in an item of a list (a text of points), and which of the two lists it is an item of. */
   list: boolean;
+  bullet: boolean;
+  ordered: boolean;
   /** Whether the selection's item can go a level deeper, and whether it can come back out. */
   indent: boolean;
   outdent: boolean;
@@ -91,6 +125,10 @@ interface Active {
   /** A mixed selection can still contain links that can be removed. */
   hasLink: boolean;
   selectedText: boolean;
+  /** The size shared by all selected text, or by the mark at the caret; none where the text's own size stands. */
+  size: number | null;
+  /** Where the selection's block stands, where the writer has said: none where the page's own place stands. */
+  align: Align | null;
   /** Whether anything is made of the selection that could be taken off. */
   clear: boolean;
 }
@@ -112,6 +150,8 @@ const activeOf = (session: RichEditorSession, points = false): Active => {
   const underline = made("underline");
   const href = inRange ? inRange[0]?.link : safeLink((session.getAttributes("link") as { href?: unknown } | null)?.href);
   const hasLink = inRange ? inRange.some((run) => !!run.link) : !!href;
+  const size = inRange ? sharedSize(inRange) : sizeOfMark((session.getAttributes("textStyle") as { fontSize?: unknown } | null)?.fontSize) ?? null;
+  const align = alignOf((session.getAttributes("paragraph") as { textAlign?: unknown } | null)?.textAlign) ?? null;
   return {
     bold,
     italic,
@@ -119,13 +159,34 @@ const activeOf = (session: RichEditorSession, points = false): Active => {
     link: href && (!inRange || inRange.every((run) => run.link === href)) ? href : null,
     hasLink,
     selectedText: !!inRange?.some((run) => run.text.trim()),
-    list: points && session.isActive("bulletList"),
+    size,
+    align,
+    list: points && (session.isActive("bulletList") || session.isActive("orderedList")),
+    bullet: points && session.isActive("bulletList"),
+    ordered: points && session.isActive("orderedList"),
     // A point goes a level deeper only where the résumé keeps a deeper one: the editor would make a third, which saves and the page keep as the second.
     indent: points && session.can(sinkListItem("listItem")) && levelOfPos(doc ?? session.doc, range?.[0] ?? selection.head ?? 1) < DEPTH - 1,
     outdent: points && session.can(liftListItem("listItem")),
-    clear: bold || italic || underline || (!!inRange && hasLink),
+    clear: bold || italic || underline || (!!inRange && hasLink) || size !== null || align !== null,
   };
 };
+
+/** The size all the runs share, and none where one of them is set in another: a mixed selection shows the text's own size, and a size given it is given to all. */
+const sharedSize = (runs: readonly RichRun[]): number | null => {
+  const sizes = new Set(runs.map((run) => run.size ?? 0));
+  return sizes.size === 1 ? (runs[0]?.size ?? null) : null;
+};
+
+/** The alignment menu's items: the template's own place, and the three a block can be given. */
+const alignItems = (): MenuEntry[] => [
+  { id: "default", label: tx("editor.alignDefault") },
+  { id: "left", label: tx("editor.alignLeft") },
+  { id: "center", label: tx("editor.alignCenter") },
+  { id: "right", label: tx("editor.alignRight") },
+];
+
+/** The name the alignment menu shows of the block's place: its own word where it has one, and the template's otherwise. */
+const alignName = (align: Align | null): string => (align === "left" ? tx("editor.alignLeft") : align === "center" ? tx("editor.alignCenter") : align === "right" ? tx("editor.alignRight") : tx("editor.alignDefault"));
 
 /** A selection's two places where it is a range of text, the lower first: the whole document for one of all the text. `null` where it is a caret, or a node's. */
 const rangeOf = (selection: RichSelectionJSON): [number, number] | null => {
@@ -246,6 +307,8 @@ export function RichTextField(props: {
   onFocus?: () => void;
   /** The résumé's history, stepped while the field has the focus. */
   history: { undo: () => boolean; redo: () => boolean; canUndo: Accessor<boolean>; canRedo: Accessor<boolean> };
+  /** The size the résumé's body is set in: what a run with no size of its own is printed in, which the toolbar names. */
+  bodySize?: Accessor<number>;
   testID: string;
 }) {
   const session = createRichEditor({ extensions: props.points ? LIST_KIT : KIT, doc: docOf(props.value()) });
@@ -324,8 +387,12 @@ export function RichTextField(props: {
   const clear = () => {
     if (!active().clear) return;
     const command = rangeOf(session.selection) ? unsetAllMarks() : chain(inlineMarks.map((name) => unsetMark(name)));
-    run(command);
+    run(chain([command, unsetMark("textStyle"), updateAttributes("paragraph", { textAlign: null })]));
   };
+  /** Sets a run's size, or takes every size off it where it is none: the words and the page's own size are what is left. */
+  const sizeTo = (size: number | null) => run(size === null ? unsetMark("textStyle") : setMark("textStyle", { fontSize: `${size}pt` }), true);
+  /** Where the selection's block stands: a place the writer picks, or the template's own place again where they choose none. */
+  const alignTo = (align: Align | null) => run(updateAttributes("paragraph", { textAlign: align }), true);
   /** A point goes a level in, with Tab or with its tool, and comes back out, with Shift-Tab or with the other: one way for the key and the tool, and no deeper than the résumé keeps. */
   const sink = () => {
     if (active().indent) run(sinkListItem("listItem"));
@@ -373,6 +440,8 @@ export function RichTextField(props: {
     return keymap.bind({ tab: sink, "shift+tab": lift }, { when: "always", overFocused: true });
   });
 
+  /** The size the toolbar shows: the run's own where it has one, and the body's the résumé is printed in where it has none. */
+  const shownSize = () => active().size ?? props.bodySize?.() ?? null;
   const tool = (name: typeof inlineMarks[number], prefix: string) => (
     <IconButton
       icon={name}
@@ -412,6 +481,25 @@ export function RichTextField(props: {
     <View class="flex-col">
       <Toolbar class="flex-wrap items-center gap-0.5 border-b border-border bg-surface/60 px-1 pb-0.5 pt-[3px]" accessibilityLabel={tx("editor.formatting")} testID={`${props.testID}-toolbar`}>
         <ToolbarGroup class="items-center">{marks(props.testID)}</ToolbarGroup>
+        <ToolbarGroup class="items-center border-l border-border pl-1">
+          <DropdownMenu
+            items={[{ id: "default", label: tx("editor.sizeDefault") }, ...richSizes.map((size) => ({ id: String(size), label: `${size} pt` }))]}
+            onSelect={(id) => sizeTo(id === "default" ? null : sizeIn(Number(id)) ?? null)}
+            label={shownSize() === null ? tx("editor.sizeDefault") : `${shownSize()} pt`}
+            variant="ghost"
+            class="max-w-20"
+            testID={`${props.testID}-size`}
+          />
+          <DropdownMenu
+            items={alignItems()}
+            onSelect={(id) => alignTo(id === "default" ? null : (id as Align))}
+            icon={active().align === "center" ? "align-center" : active().align === "right" ? "align-right" : "align-left"}
+            label={alignName(active().align)}
+            variant="ghost"
+            class="max-w-24"
+            testID={`${props.testID}-align`}
+          />
+        </ToolbarGroup>
         <If when={props.points === true}>
           <ToolbarGroup class="items-center border-l border-border pl-1">
             <IconButton
@@ -421,10 +509,22 @@ export function RichTextField(props: {
               iconSize={14}
               label={tx("editor.bulletList")}
               hint={tx("editor.bulletListOfSelection")}
-              selected={active().list}
+              selected={active().bullet}
               onPress={() => run(toggleList("bulletList", "listItem"))}
               tooltip={tx("editor.bulletList")}
               testID={`${props.testID}-list`}
+            />
+            <IconButton
+              icon="list-ordered"
+              variant="filled"
+              box={24}
+              iconSize={14}
+              label={tx("editor.orderedList")}
+              hint={tx("editor.orderedListOfSelection")}
+              selected={active().ordered}
+              onPress={() => run(toggleList("orderedList", "listItem"))}
+              tooltip={tx("editor.orderedList")}
+              testID={`${props.testID}-ordered`}
             />
             <IconButton icon="indent-increase" box={24} iconSize={14} label={tx("editor.indent")} hint={tx("editor.indentOfSelection")} disabled={!active().indent} onPress={sink} tooltip={tx("editor.indent")} shortcut="tab" testID={`${props.testID}-indent`} />
             <IconButton icon="indent-decrease" box={24} iconSize={14} label={tx("editor.outdent")} hint={tx("editor.outdentOfSelection")} disabled={!active().outdent} onPress={lift} tooltip={tx("editor.outdent")} shortcut="shift+tab" testID={`${props.testID}-outdent`} />

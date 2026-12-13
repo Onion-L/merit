@@ -409,7 +409,7 @@ export function meritEngine() {
   };
   /** Return, in the list: a new point under the last. */
   const newPoint = (pause: number) => {
-    step((S) => { S.resume.work[0]!.description.push({ runs: [{ text: "" }], bullet: true, level: 0 }); S.lastKeyAt = now; });
+    step((S) => { S.resume.work[0]!.description.push({ runs: [{ text: "" }], list: "bullet", level: 0 }); S.lastKeyAt = now; });
     wait(pause);
   };
 
@@ -512,7 +512,7 @@ export function meritEngine() {
   move(128, 656, 410);
   wait(80);
   press("add-work", (S) => {
-    S.resume.work.push(entry({ id: "w1", current: false, description: [{ runs: [{ text: "" }], bullet: true, level: 0 }], _revealAt: now }));
+    S.resume.work.push(entry({ id: "w1", current: false, description: [{ runs: [{ text: "" }], list: "bullet", level: 0 }], _revealAt: now }));
     S.open = { id: "w1", born: true };
     S.edits++;
   }, 110, setBlur());

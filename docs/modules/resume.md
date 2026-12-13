@@ -28,7 +28,7 @@ See tests for behavioral verification:
 - **A density is read off the style's numbers, not kept beside them** ([D25](../DECISION.md#d25--a-density-is-read-off-the-style-s-numbers-not-kept-beside-them)): `densityPresets` holds what each of the three sets and `densityOf(style)` says which one a style reads as. Nothing of it is stored, so the backup format and `coerceResume` have no field for it. See [backup and migration](../../src/domain/resume.test.ts).
 - **Visibility vs emptiness**: `isEntryEmpty` / `isModuleEmpty` and `isHidden` combine in `showsSection` to decide what reaches pages and exports. `isResumeEmpty` checks content alone (hiding all sections does not make a résumé blank).
 - **Dates and fonts**: dates are stored as `YYYY-MM` or `YYYY` (`isMonth`) and formatted via `formatMonth` in the résumé's own language (`dateStyleOf`). `fonts` pairs family lists with ascent/descent fallbacks for the measurer.
-- **Rich text (`src/domain/rich.ts`)**: owns normalization (`tidyRich`), comparison (`sameRich`), legacy migration (`legacyRich`), and `RichEditor` document/selection mapping ([D21](../DECISION.md#d21--a-rich-text-is-the-r-sum-s-own-shape-and-its-field-is-nsh-base-s-richeditor-under-the-r-sum-s-one-history)).
+- **Rich text (`src/domain/rich.ts`)**: owns normalization (`tidyRich`), comparison (`sameRich`), legacy migration (`legacyRich`), and `RichEditor` document/selection mapping ([D21](../DECISION.md#d21--a-rich-text-is-the-r-sum-s-own-shape-and-its-field-is-nsh-base-s-richeditor-under-the-r-sum-s-one-history)). A run may carry a `size`, the points of the page, one of `richSizes`; a block an `align`, and only where the user chose one — the template places a block it says nothing of ([D37](../DECISION.md#d37--a-run-s-size-is-the-page-s-points-and-a-block-s-place-is-the-user-s-where-they-say-it)). A block is a paragraph or an item of a list, `list: "bullet" | "ordered"`, two levels deep; the number of a numbered item is the list's (`numbersOf`), counted the same for the page, the exports, the Markdown and the field, so it is never part of the words ([D36](../DECISION.md#d36--a-list-is-a-bullet-s-or-one-that-numbers-its-items)).
 
 ## The backup file (`src/domain/backup.ts`)
 
@@ -55,6 +55,7 @@ See tests for behavioral verification:
 - A reader throws a plain `Error` instead of `DataError` (surfaces as generic corruption).
 - Code mutates a résumé outside `updateResume`, or writes `merit.library.v1` directly (breaks undo, dirty state and write serialization).
 - Unrelated fields share a `coalesceKey`, or rich text is normalized/compared outside `tidyRich` / `sameRich`.
+- A list's number is written into a block's runs, or read from anywhere but `numbersOf`, so two of the page, the exports, the Markdown and the field disagree on what an item is called.
 - A résumé is removed from the library without calling `closeResume`, or `active` tab state is set without going through `session.ts`.
 - A setting is added without updating all three steps (`loadSettings`, `apply`, `persist`), or UI reads `appearanceChoice()` instead of `inDark()`.
 

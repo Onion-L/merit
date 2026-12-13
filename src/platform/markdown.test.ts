@@ -518,8 +518,8 @@ test("a record's points keep their marks and their levels through Markdown, and 
   const resume = createSampleResume();
   resume.work[0].description = [
     // As Markdown keeps it, a space at the edge of what is marked stays outside the marks, so it is its own run.
-    { runs: [{ text: "Led " }, { text: "the team", bold: true, italic: true }, { text: " " }, { text: "with care", underline: true }, { text: " and wrote " }, { text: "about it", link: "https://example.com/post" }], bullet: true, level: 0 },
-    { runs: [{ text: "A deeper point" }], bullet: true, level: 1 },
+    { runs: [{ text: "Led " }, { text: "the team", bold: true, italic: true }, { text: " " }, { text: "with care", underline: true }, { text: " and wrote " }, { text: "about it", link: "https://example.com/post" }], list: "bullet", level: 0 },
+    { runs: [{ text: "A deeper point" }], list: "bullet", level: 1 },
   ];
   resume.education[0].notes = bulletRich(["Honours", "Class of 2021"]);
   const text = toMarkdown(resume, "en");
@@ -534,10 +534,10 @@ test("a record's points keep their marks and their levels through Markdown, and 
     parseMarkdown(["## Experience", "### Acme — Engineer · 2020 – 2022", "- First", "  - Deeper", "    - Deeper still", "A line with no mark at all, long enough to be only a point."].join("\n")),
   );
   expect(read?.work[0].description).toEqual([
-    { runs: [{ text: "First" }], bullet: true, level: 0 },
-    { runs: [{ text: "Deeper" }], bullet: true, level: 1 },
-    { runs: [{ text: "Deeper still" }], bullet: true, level: 1 },
-    { runs: [{ text: "A line with no mark at all, long enough to be only a point." }], bullet: true, level: 0 },
+    { runs: [{ text: "First" }], list: "bullet", level: 0 },
+    { runs: [{ text: "Deeper" }], list: "bullet", level: 1 },
+    { runs: [{ text: "Deeper still" }], list: "bullet", level: 1 },
+    { runs: [{ text: "A line with no mark at all, long enough to be only a point." }], list: "bullet", level: 0 },
   ]);
   // A line of points that is not a bullet is written as one: on the way back in nothing else would be read as a point.
   const loose = createSampleResume();
@@ -545,17 +545,56 @@ test("a record's points keep their marks and their levels through Markdown, and 
   expect(toMarkdown(loose, "en")).toContain("- Only a line.");
   // A link whose address has a bracket of a pair is written inside the destination's brackets, where the bracket does not end it, and reads back as it was.
   const linked = createSampleResume();
-  linked.work[0].description = [{ runs: [{ text: "See " }, { text: "the wiki", link: "https://en.wikipedia.org/wiki/Foo_(bar)" }], bullet: true, level: 0 }];
+  linked.work[0].description = [{ runs: [{ text: "See " }, { text: "the wiki", link: "https://en.wikipedia.org/wiki/Foo_(bar)" }], list: "bullet", level: 0 }];
   expect(toMarkdown(linked, "en")).toContain("- See [the wiki](<https://en.wikipedia.org/wiki/Foo_(bar)>)");
   expect(round(linked, "en").work[0].description).toEqual(linked.work[0].description);
+});
+
+test("a size and a place are the page's, not Markdown's: the words are written, and what is read back is a text of the résumé's own size where its place puts it", () => {
+  const resume = createSampleResume();
+  resume.summary = [{ runs: [{ text: "Big " }, { text: "words", size: 18 }], align: "center" }];
+  const text = toMarkdown(resume, "en");
+  expect(text).toContain("Big words");
+  expect(text).not.toContain("size");
+  // Nothing of it is kept on the way back: a Markdown has no size and no place of its own.
+  expect(round(resume, "en").summary).toEqual([{ runs: [{ text: "Big words" }] }]);
+});
+
+test("a numbered list is written under its numbers and read back as one: a number is the list's, a bullet's is not", () => {
+  const resume = createSampleResume();
+  resume.work[0].description = [
+    { runs: [{ text: "Design" }], list: "ordered", level: 0 },
+    { runs: [{ text: "Build" }], list: "ordered", level: 0 },
+    { runs: [{ text: "Test" }], list: "ordered", level: 1 },
+  ];
+  resume.skills = [
+    { runs: [{ text: "A line" }] },
+    { runs: [{ text: "TypeScript" }], list: "ordered", level: 0 },
+  ];
+  const text = toMarkdown(resume, "en");
+  expect(text).toContain("1. Design\n2. Build");
+  expect(text).toContain("\n  1. Test");
+  // A text's line is a paragraph, and a number of its own is a list's: what is read back is what was written.
+  expect(text).toContain("A line\n\n1. TypeScript");
+  const back = round(resume, "en");
+  expect(withoutId(back.work[0])).toEqual(withoutId(resume.work[0]));
+  expect(back.skills).toEqual(resume.skills);
+  // From elsewhere: `1.` and `2)` number a list, a line two spaces under its item is one level deep, and a line with no mark is a point of the list's own.
+  const read = coerceResume(parseMarkdown(["## Experience", "### Acme — Engineer · 2020 – 2022", "1. First", "2) Second", "  1. Deeper", "A line with no mark at all, long enough to be only a point."].join("\n")));
+  expect(read?.work[0].description).toEqual([
+    { runs: [{ text: "First" }], list: "ordered", level: 0 },
+    { runs: [{ text: "Second" }], list: "ordered", level: 0 },
+    { runs: [{ text: "Deeper" }], list: "ordered", level: 1 },
+    { runs: [{ text: "A line with no mark at all, long enough to be only a point." }], list: "bullet", level: 0 },
+  ]);
 });
 
 test("a break in a point or in a paragraph is written as Markdown writes one, and reads back as a break in the same words: the line under it is no line of the record and no point of its own", () => {
   const resume = createSampleResume();
   resume.work[0].description = [
     // A break between plain words, one inside a marked stretch, one where the marks end, two together, and one before a line that reads as a list item.
-    { runs: [{ text: "Led the team:\nthe design system" }, { text: "and \nshipped it\n", bold: true }, { text: "wrote docs\n\nand more\n- a line that reads as a list item\n1. a number" }], bullet: true, level: 0 },
-    { runs: [{ text: "A deeper point\n", underline: true }, { text: "its second line" }], bullet: true, level: 1 },
+    { runs: [{ text: "Led the team:\nthe design system" }, { text: "and \nshipped it\n", bold: true }, { text: "wrote docs\n\nand more\n- a line that reads as a list item\n1. a number" }], list: "bullet", level: 0 },
+    { runs: [{ text: "A deeper point\n", underline: true }, { text: "its second line" }], list: "bullet", level: 1 },
   ];
   resume.summary = [{ runs: [{ text: "First line\nsecond line" }] }, { runs: [{ text: "Another paragraph" }] }];
   const text = toMarkdown(resume, "en");
@@ -579,9 +618,9 @@ test("a break in a point or in a paragraph is written as Markdown writes one, an
   expect(back.summary).toEqual(resume.summary);
   // A break with nothing after it is not written, and does not come back: Markdown has no line left to say it on.
   const trailing = createSampleResume();
-  trailing.work[0].description = [...resume.work[0].description, { runs: [{ text: "Ends in a break\n" }], bullet: true, level: 0 }];
+  trailing.work[0].description = [...resume.work[0].description, { runs: [{ text: "Ends in a break\n" }], list: "bullet", level: 0 }];
   expect(toMarkdown(trailing, "en")).toContain("\n- Ends in a break\n");
-  expect(round(trailing, "en").work[0].description).toEqual([...resume.work[0].description, { runs: [{ text: "Ends in a break" }], bullet: true, level: 0 }]);
+  expect(round(trailing, "en").work[0].description).toEqual([...resume.work[0].description, { runs: [{ text: "Ends in a break" }], list: "bullet", level: 0 }]);
 });
 
 test("a break as another tool writes it, a backslash at a line's end, is read into the same point; a backslash that no line goes on from is a character", () => {
@@ -592,18 +631,18 @@ test("a break as another tool writes it, a backslash at a line's end, is read in
   );
   // A line that opens a block of its own, here a list, continues nothing; nor does a blank line under a backslash.
   expect(read?.work[0].description).toEqual([
-    { runs: [{ text: "Built\nthe thing" }], bullet: true, level: 0 },
-    { runs: [{ text: "and the other\ntoo" }], bullet: true, level: 1 },
-    { runs: [{ text: "Then\\" }], bullet: true, level: 0 },
-    { runs: [{ text: "a list under it" }], bullet: true, level: 1 },
-    { runs: [{ text: "C:\\" }], bullet: true, level: 0 },
-    { runs: [{ text: "Ends in one\\" }], bullet: true, level: 0 },
+    { runs: [{ text: "Built\nthe thing" }], list: "bullet", level: 0 },
+    { runs: [{ text: "and the other\ntoo" }], list: "bullet", level: 1 },
+    { runs: [{ text: "Then\\" }], list: "bullet", level: 0 },
+    { runs: [{ text: "a list under it" }], list: "bullet", level: 1 },
+    { runs: [{ text: "C:\\" }], list: "bullet", level: 0 },
+    { runs: [{ text: "Ends in one\\" }], list: "bullet", level: 0 },
   ]);
 });
 
 test("a damaged file's point asked to lie below the first level is read as one of the list's own, and its Markdown is written", () => {
   const file = JSON.parse(toBackup(createSampleResume()));
-  file.resume.education[0].notes = [{ runs: [{ text: "Honours" }], bullet: true, level: 0 }, { runs: [{ text: "Class of 2021" }], bullet: true, level: -1 }];
+  file.resume.education[0].notes = [{ runs: [{ text: "Honours" }], list: "bullet", level: 0 }, { runs: [{ text: "Class of 2021" }], list: "bullet", level: -1 }];
   const resume = parseBackup(JSON.stringify(file));
   expect(resume.education[0].notes).toEqual(bulletRich(["Honours", "Class of 2021"]));
   expect(toMarkdown(resume, "en")).toContain("- Honours\n- Class of 2021");

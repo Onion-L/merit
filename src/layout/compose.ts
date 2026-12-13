@@ -4,7 +4,8 @@
 // which is what keeps them the same.
 import { customModuleOf, dateStyleOf, fontFamily, formatMonth, isEntryEmpty, isProficiency, isUrl, listModules, sectionOrderOf, showsSection, toUrl } from "../domain/resume";
 import type { CustomModule, ListModule, OrderedModule, Resume, SectionKey } from "../domain/resume";
-import type { RichBlock, RichText } from "../domain/rich";
+import type { Align, RichBlock, RichText } from "../domain/rich";
+import { numbersOf } from "../domain/rich";
 import { sectionTitleIn, txIn } from "../i18n";
 import { A4, luminance, paper } from "./document";
 import type { BlockRef, Document, Item, Page, PlacedBlock } from "./document";
@@ -302,10 +303,10 @@ class Kit {
   }
 
   /** A span of text in the column's font. Sizes are shares of the body's size. */
-  run(text: string, style: { scale?: number; weight?: number; color?: string; italic?: boolean; tracking?: number; link?: string; underline?: boolean } = {}): Run {
+  run(text: string, style: { size?: number; scale?: number; weight?: number; color?: string; italic?: boolean; tracking?: number; link?: string; underline?: boolean } = {}): Run {
     return {
       text,
-      size: this.size * (style.scale ?? 1),
+      size: style.size ?? this.size * (style.scale ?? 1),
       weight: style.weight ?? 400,
       color: style.color ?? paper.ink,
       italic: style.italic,
@@ -346,6 +347,8 @@ class Kit {
 
 interface TextStyle {
   scale?: number;
+  /** A size in points of its own, where a run is set in one: the page's body size where it is not. */
+  size?: number;
   weight?: number;
   color?: string;
   italic?: boolean;
@@ -354,13 +357,23 @@ interface TextStyle {
   underline?: boolean;
 }
 
-/** One line that hangs under its mark: a point of a list. A point a level deep stands a step in from the side, its mark with it. */
-function point(group: Group, kit: Kit, runs: Run[], ref: BlockRef, mark: string, markColor: string, top: number, options: { align?: "left" | "center"; level?: number } = {}): void {
+/** One line that hangs under its mark: a point of a list. A point a level deep stands a step in from the side, its mark with it, clear of the words above it. */
+function point(group: Group, kit: Kit, runs: Run[], ref: BlockRef, mark: string, markColor: string, top: number, options: { align?: Align; level?: number } = {}): void {
   const lead = `${mark}  `;
   const hang = kit.measurer.width(lead, { family: kit.family, size: kit.size, weight: 400 }) + 1;
-  const inset = (options.level ?? 0) * 12;
+  // The step is the mark's own room and a breath besides: a deeper item's mark stands under what the item above it says, and no lower than its own.
+  const inset = (options.level ?? 0) * (hang + 12);
   group.para([kit.run(lead, { color: markColor }), ...runs], { ref, indent: hang + inset, firstLine: -hang, top, align: options.align });
 }
+
+/**
+ * The mark an item of a list hangs under: the template's bullet, or the number its list gives it — a letter for a list a level deep,
+ * as the field draws it: a number inside a numbered list would read as one of its own, where the field writes `a.`.
+ */
+const markOf = (look: Look, block: RichBlock, number: number | null): string => {
+  if (block.list !== "ordered" || number === null) return look.mark;
+  return block.level ? `${String.fromCharCode(96 + ((number - 1) % 26) + 1)}.` : `${number}.`;
+};
 
 /** A record's first line: its name in bold, what it was beside it, and when beside that. */
 function titled(group: Group, kit: Kit, name: string, detail: string, period: string, ref: BlockRef, look: Pick<Look, "orgWeight" | "roleItalic">, options: { detailColor?: string; detailScale?: number } = {}): void {
@@ -478,6 +491,7 @@ function richRuns(kit: Kit, block: RichBlock, style: { scale?: number; color?: s
   return block.runs.map((run) =>
     kit.run(run.text, {
       ...style,
+      ...(run.size !== undefined ? { size: run.size } : {}),
       ...(run.bold ? { weight: BOLD } : {}),
       ...(run.italic ? { italic: true } : {}),
       ...(run.underline || run.link ? { underline: true } : {}),
@@ -495,7 +509,7 @@ function summary(flow: Flow, kit: Kit, look: Look, open: Open): void {
     let shown = 0;
     for (const block of kit.resume.summary) {
       if (block.runs.every((run) => run.text.trim() === "")) continue;
-      group.para(richRuns(kit, block), { ref, top: shown++ === 0 ? 0 : 4, align });
+      group.para(richRuns(kit, block), { ref, top: shown++ === 0 ? 0 : 4, align: block.align ?? align });
     }
   });
 }
@@ -505,13 +519,15 @@ function summary(flow: Flow, kit: Kit, look: Look, open: Open): void {
  * for one with nothing in it (D21). The first stands `top` under what came before, the rest a point apart.
  */
 function points(group: Group, kit: Kit, rich: RichText, ref: BlockRef, look: Look, top: number): void {
+  // The numbers a numbered list gives its items are counted over the text as it is kept, so a block with nothing in it still holds its place.
+  const numbers = numbersOf(rich);
   let shown = 0;
-  for (const block of rich) {
-    if (block.runs.every((run) => run.text.trim() === "")) continue;
-    const at = shown++ === 0 ? top : 1;
-    if (block.bullet) point(group, kit, richRuns(kit, block), ref, look.mark, paper.muted, at, { level: block.level });
-    else group.para(richRuns(kit, block), { ref, top: at });
-  }
+  rich.forEach((block, at) => {
+    if (block.runs.every((run) => run.text.trim() === "")) return;
+    const gap = shown++ === 0 ? top : 1;
+    if (block.list) point(group, kit, richRuns(kit, block), ref, markOf(look, block, numbers[at]), paper.muted, gap, { level: block.level, align: block.align });
+    else group.para(richRuns(kit, block), { ref, top: gap, align: block.align });
+  });
 }
 
 /** Writes a section's name at the top of the column; each template does it its own way. */
@@ -608,13 +624,14 @@ function listOfPoints(flow: Flow, kit: Kit, look: Look, open: Open, module: "lan
 
 /** A rich text as a column sets it: a paragraph, or a point of a list, for each of its blocks that has words in it. */
 function richBlocks(group: Group, kit: Kit, look: Look, rich: RichText, ref: BlockRef): void {
+  const numbers = numbersOf(rich);
   let shown = 0;
-  for (const block of rich) {
-    if (block.runs.every((run) => run.text.trim() === "")) continue;
+  rich.forEach((block, at) => {
+    if (block.runs.every((run) => run.text.trim() === "")) return;
     const top = shown++ === 0 ? 0 : 1;
-    if (block.bullet) point(group, kit, richRuns(kit, block), ref, look.mark, paper.muted, top, { level: block.level });
-    else group.para(richRuns(kit, block), { ref, top });
-  }
+    if (block.list) point(group, kit, richRuns(kit, block), ref, markOf(look, block, numbers[at]), paper.muted, top, { level: block.level, align: block.align });
+    else group.para(richRuns(kit, block), { ref, top, align: block.align });
+  });
 }
 
 /** What the person knows: one text, a paragraph or a point for each of its blocks, as the summary is. */
@@ -666,7 +683,7 @@ function customSection(flow: Flow, kit: Kit, look: Look, open: Open, own: Custom
       let shown = 0;
       for (const block of own.content) {
         if (block.runs.every((run) => run.text.trim() === "")) continue;
-        group.para(richRuns(kit, block), { ref: { module: own.id }, top: shown++ === 0 ? 0 : 4, align });
+        group.para(richRuns(kit, block), { ref: { module: own.id }, top: shown++ === 0 ? 0 : 4, align: block.align ?? align });
       }
     });
     return;

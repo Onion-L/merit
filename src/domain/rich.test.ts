@@ -2,7 +2,7 @@
 // from the other, and a place in one found in the other.
 import { expect, test } from "nsh/test";
 import type { RichNodeJSON } from "nsh/base";
-import { bulletRich, deeperThanKept, docOf, emptyRich, legacyRich, levelOfPos, offsetOfPos, placeAfter, plainRich, posOfOffset, richEmpty, richOfDoc, richOfJson, runsBetween, safeLink, sameRich, selectionAfter, textOf, tidyRich } from "./rich";
+import { bulletRich, deeperThanKept, docOf, emptyRich, legacyRich, levelOfPos, numbersOf, offsetOfPos, placeAfter, plainRich, posOfOffset, richEmpty, richOfDoc, richOfJson, runsBetween, safeLink, sameRich, selectionAfter, sizeOfMark, textOf, tidyRich } from "./rich";
 import type { RichText } from "./rich";
 
 test("a rich text is kept tidy: runs made the same way are one, nothing empty stays, and a bullet goes only one deep", () => {
@@ -17,17 +17,17 @@ test("a rich text is kept tidy: runs made the same way are one, nothing empty st
   expect(richEmpty([{ runs: [{ text: "  " }] }])).toBe(true);
   expect(richEmpty(plainRich("a"))).toBe(false);
   // A deep bullet with nothing to be deep in is a bullet, and none goes deeper than a list in an item.
-  const deep: RichText = [{ runs: [{ text: "a" }], bullet: true, level: 1 }, { runs: [{ text: "b" }], bullet: true, level: 1 }, { runs: [{ text: "c" }], bullet: true, level: 5 }, { runs: [{ text: "d" }], bullet: true, level: 1 }];
+  const deep: RichText = [{ runs: [{ text: "a" }], list: "bullet", level: 1 }, { runs: [{ text: "b" }], list: "bullet", level: 1 }, { runs: [{ text: "c" }], list: "bullet", level: 5 }, { runs: [{ text: "d" }], list: "bullet", level: 1 }];
   expect(tidyRich(deep).map((block) => block.level)).toEqual([0, 1, 1, 1]);
   // A level below the first is no level, as a damaged file gives one: the point is one of the list's own, which a Markdown export can write.
-  expect(tidyRich([{ runs: [{ text: "a" }], bullet: true }, { runs: [{ text: "b" }], bullet: true, level: -1 }, { runs: [{ text: "c" }], bullet: true, level: 2.7 }]).map((block) => block.level)).toEqual([0, 0, 1]);
+  expect(tidyRich([{ runs: [{ text: "a" }], list: "bullet" }, { runs: [{ text: "b" }], list: "bullet", level: -1 }, { runs: [{ text: "c" }], list: "bullet", level: 2.7 }]).map((block) => block.level)).toEqual([0, 0, 1]);
 });
 
 test("a plain text and a list of lines are rich texts, and the words of a rich text are its text", () => {
   expect(plainRich("One\n\nTwo")).toEqual([{ runs: [{ text: "One" }] }, { runs: [] }, { runs: [{ text: "Two" }] }]);
   expect(textOf(plainRich("One\nTwo"))).toBe("One\nTwo");
   expect(textOf(bulletRich(["Lead", "Ship"]))).toBe("Lead\nShip");
-  expect(bulletRich(["Lead"])).toEqual([{ runs: [{ text: "Lead" }], bullet: true, level: 0 }]);
+  expect(bulletRich(["Lead"])).toEqual([{ runs: [{ text: "Lead" }], list: "bullet", level: 0 }]);
   // A line broken inside a paragraph is a line break in its run.
   expect(textOf([{ runs: [{ text: "One\nTwo", bold: true }] }])).toBe("One\nTwo");
 });
@@ -35,9 +35,9 @@ test("a plain text and a list of lines are rich texts, and the words of a rich t
 const mixed: RichText = [
   { runs: [{ text: "One" }] },
   { runs: [{ text: "a", bold: true, link: "https://example.com" }, { text: "b", italic: true, underline: true }] },
-  { runs: [{ text: "c" }], bullet: true, level: 0 },
-  { runs: [{ text: "d\n e" }], bullet: true, level: 1 },
-  { runs: [{ text: "f" }], bullet: true, level: 0 },
+  { runs: [{ text: "c" }], list: "bullet", level: 0 },
+  { runs: [{ text: "d\n e" }], list: "bullet", level: 1 },
+  { runs: [{ text: "f" }], list: "bullet", level: 0 },
   { runs: [{ text: "Last" }] },
 ];
 
@@ -80,7 +80,7 @@ test("a document the app would not have made is read for what it holds: each par
     ],
   };
   // The empty item the deep one is in is kept: it is what makes the deep one deep.
-  expect(richOfDoc(doc)).toEqual([{ runs: [{ text: "Title", bold: true }] }, { runs: [{ text: "Quoted", italic: true }] }, { runs: [], bullet: true, level: 0 }, { runs: [{ text: "Deep" }], bullet: true, level: 1 }]);
+  expect(richOfDoc(doc)).toEqual([{ runs: [{ text: "Title", bold: true }] }, { runs: [{ text: "Quoted", italic: true }] }, { runs: [], list: "bullet", level: 0 }, { runs: [{ text: "Deep" }], list: "bullet", level: 1 }]);
   // A list in an item of a list in an item is a level deeper than a rich text keeps; a list in an item is not.
   const item = (...content: RichNodeJSON[]): RichNodeJSON => ({ type: "listItem", content });
   const list = (...content: RichNodeJSON[]): RichNodeJSON => ({ type: "bulletList", content });
@@ -207,9 +207,9 @@ test("a link is kept where it leads somewhere the app opens, and nowhere else", 
 
 test("a rich text is read from what a file holds, and from what a file from before held", () => {
   // What is not a boolean is not a mark, a level is a whole number, and a first bullet is one of a list's own: a level is read only in a bullet after a bullet.
-  expect(richOfJson([{ runs: [{ text: "a" }, { text: "b", bold: "yes" }, "x"], bullet: true, level: 1.7 }, { runs: [] }, { runs: [{ text: "c" }], bullet: true, level: 1.7 }])).toEqual([
-    { runs: [{ text: "ab" }], bullet: true, level: 0 },
-    { runs: [{ text: "c" }], bullet: true, level: 1 },
+  expect(richOfJson([{ runs: [{ text: "a" }, { text: "b", bold: "yes" }, "x"], list: "bullet", level: 1.7 }, { runs: [] }, { runs: [{ text: "c" }], list: "bullet", level: 1.7 }])).toEqual([
+    { runs: [{ text: "ab" }], list: "bullet", level: 0 },
+    { runs: [{ text: "c" }], list: "bullet", level: 1 },
   ]);
   // Only what is a boolean set is made of the words; a link that leads nowhere the app opens is no link.
   expect(richOfJson([{ runs: [{ text: "ok", italic: true, underline: true, link: "example.com" }, { text: "no", bold: 1, link: "ftp://x.y/z" }] }])).toEqual([{ runs: [{ text: "ok", italic: true, underline: true, link: "https://example.com" }, { text: "no" }] }]);
@@ -228,8 +228,97 @@ test("a text with nothing in it opens as a paragraph, and a list is the writer's
   expect(docOf(plainRich("One"))).toEqual({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "One" }] }] });
   // Lines as bullets: a line that holds a break of its own is one bullet with the break in its words, and an empty line is a bullet with nothing in it yet.
   expect(bulletRich(["One", "Two\nThree", ""])).toEqual([
-    { runs: [{ text: "One" }], bullet: true, level: 0 },
-    { runs: [{ text: "Two\nThree" }], bullet: true, level: 0 },
-    { runs: [], bullet: true, level: 0 },
+    { runs: [{ text: "One" }], list: "bullet", level: 0 },
+    { runs: [{ text: "Two\nThree" }], list: "bullet", level: 0 },
+    { runs: [], list: "bullet", level: 0 },
   ]);
+});
+
+test("a numbered list numbers its items, a list in an item numbers its own from 1 again, and a list ends where a block of another kind or no list stands", () => {
+  const numbered: RichText = [
+    { runs: [{ text: "One" }], list: "ordered", level: 0 },
+    { runs: [{ text: "Two" }], list: "ordered", level: 0 },
+    { runs: [{ text: "Two and a half" }], list: "ordered", level: 1 },
+    { runs: [{ text: "Two and three quarters" }], list: "ordered", level: 1 },
+    { runs: [{ text: "Three" }], list: "ordered", level: 0 },
+    { runs: [{ text: "A bullet" }], list: "bullet", level: 0 },
+    { runs: [{ text: "Four" }], list: "ordered", level: 0 },
+    { runs: [{ text: "A line" }] },
+    { runs: [{ text: "Again" }], list: "ordered", level: 0 },
+  ];
+  expect(numbersOf(numbered)).toEqual([1, 2, 1, 2, 3, null, 1, null, 1]);
+  // A bullet at a level ends the list of numbers that level held, and the numbers a deeper list under it gives its own items are its own again.
+  expect(numbersOf([
+    { runs: [{ text: "One" }], list: "ordered", level: 0 },
+    { runs: [{ text: "Deep" }], list: "ordered", level: 1 },
+    { runs: [{ text: "A bullet" }], list: "bullet", level: 0 },
+    { runs: [{ text: "Deep again" }], list: "ordered", level: 1 },
+  ])).toEqual([1, 1, null, 1]);
+  // A bullet has no number, and a paragraph ends every list: the list of numbers under it starts over.
+  expect(numbersOf(plainRich("a"))).toEqual([null]);
+  expect(numbersOf(bulletRich(["a", "b"]))).toEqual([null, null]);
+});
+
+test("a numbered list is a list of the editor's, and the document holds its numbers apart: an item of another list is another list", () => {
+  const numbered: RichText = [
+    { runs: [{ text: "One" }], list: "ordered", level: 0 },
+    { runs: [{ text: "Deeper" }], list: "ordered", level: 1 },
+    { runs: [{ text: "Two" }], list: "ordered", level: 0 },
+    { runs: [{ text: "A bullet" }], list: "bullet", level: 0 },
+    { runs: [{ text: "Three" }], list: "ordered", level: 0 },
+  ];
+  const items = (text: string): RichNodeJSON => ({ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+  expect(docOf(numbered)).toEqual({
+    type: "doc",
+    content: [
+      {
+        type: "orderedList",
+        content: [
+          { type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "One" }] }, { type: "orderedList", content: [items("Deeper")] }] },
+          items("Two"),
+        ],
+      },
+      { type: "bulletList", content: [items("A bullet")] },
+      { type: "orderedList", content: [items("Three")] },
+    ],
+  });
+  // Read back it is the text it was made from, its numbers being the list's own and none of the words'.
+  expect(richOfDoc(docOf(numbered))).toEqual(numbered);
+  // A bullet in an item of a list is an item of a list in it, one deeper, as a numbered one is.
+  const nested: RichNodeJSON = { type: "doc", content: [{ type: "orderedList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "a" }] }, { type: "bulletList", content: [items("b")] }] }] }] };
+  expect(richOfDoc(nested)).toEqual([{ runs: [{ text: "a" }], list: "ordered", level: 0 }, { runs: [{ text: "b" }], list: "bullet", level: 1 }]);
+});
+
+test("a file's list is read as the list it says: a bullet from before the numbered list, a number, or no list at all", () => {
+  // A file from before kept a bullet as a `true` beside the block's runs, and reads as the bullet it was.
+  expect(richOfJson([{ runs: [{ text: "a" }], bullet: true, level: 0 }])).toEqual([{ runs: [{ text: "a" }], list: "bullet", level: 0 }]);
+  expect(richOfJson([{ runs: [{ text: "a" }], list: "ordered", level: 1 }])).toEqual([{ runs: [{ text: "a" }], list: "ordered", level: 0 }]);
+  // A list nothing makes is no list, and the block is a line.
+  expect(richOfJson([{ runs: [{ text: "a" }], list: "dashed", level: 0 }])).toEqual([{ runs: [{ text: "a" }] }]);
+});
+
+test("a run's size is written as the points it is printed in, and a place a block stands is the paragraph's", () => {
+  const sized: RichText = [{ runs: [{ text: "Big " }, { text: "words", size: 14, bold: true }, { text: " small", size: 9 }], align: "center" }];
+  expect(docOf(sized)).toEqual({
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        attrs: { textAlign: "center" },
+        content: [
+          { type: "text", text: "Big " },
+          { type: "text", text: "words", marks: [{ type: "bold" }, { type: "textStyle", attrs: { fontSize: "14pt" } }] },
+          { type: "text", text: " small", marks: [{ type: "textStyle", attrs: { fontSize: "9pt" } }] },
+        ],
+      },
+    ],
+  });
+  expect(richOfDoc(docOf(sized))).toEqual(sized);
+  // A size of another tool's is read in the points it comes to: sixteen pixels are twelve points. What is no size of the app's is no size.
+  expect(sizeOfMark("16px")).toBe(12);
+  expect(sizeOfMark("12pt")).toBe(12);
+  expect(sizeOfMark("13pt")).toBeUndefined();
+  expect(sizeOfMark("huge")).toBeUndefined();
+  const read = richOfJson([{ runs: [{ text: "a", size: 14 }, { text: "b", size: 13 }], align: "right" }, { runs: [{ text: "c" }], align: "justify" }]);
+  expect(read).toEqual([{ runs: [{ text: "a", size: 14 }, { text: "b" }], align: "right" }, { runs: [{ text: "c" }] }]);
 });

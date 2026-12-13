@@ -42,7 +42,7 @@ const awards: CustomModule = {
   kind: "list",
   title: "获奖荣誉",
   content: emptyRich(),
-  records: [{ id: "award-1", name: "国奖", role: "一等奖", start: "2023-09", end: "", current: false, description: [{ runs: [{ text: "全国大学生" }, { text: "数学建模一等奖", bold: true }], bullet: true, level: 0 }] }],
+  records: [{ id: "award-1", name: "国奖", role: "一等奖", start: "2023-09", end: "", current: false, description: [{ runs: [{ text: "全国大学生" }, { text: "数学建模一等奖", bold: true }], list: "bullet", level: 0 }] }],
 };
 
 /** The sample resume carrying everything V1.1 added — a bold summary and a bold point, the head's extras, the modules of the user's own, a hidden section, the compact density — and no photo, which a headless run draws no canvas for. */
@@ -67,7 +67,7 @@ function v11Resume(): Resume {
       {
         ...sample.work[1],
         description: [
-          { runs: [{ text: "Built the dashboard of a " }, { text: "payments platform", bold: true }, { text: " in React and TypeScript." }], bullet: true, level: 0 },
+          { runs: [{ text: "Built the dashboard of a " }, { text: "payments platform", bold: true }, { text: " in React and TypeScript." }], list: "bullet", level: 0 },
           sample.work[1].description[1],
         ],
       },

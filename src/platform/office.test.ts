@@ -346,6 +346,34 @@ test("a Word file's paragraphs come out as the Markdown a resume is read from", 
   expect(again).toContain("R & D · café second");
 });
 
+test("a Word file's numbered list comes out under numbers, and its bulleted list under marks: the file's numbering says which is which", () => {
+  const wrap = (body: string, numId: string) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${numId}"/></w:numPr></w:pPr><w:r><w:t>${body}</w:t></w:r></w:p>`;
+  const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+${wrap("First", "1")}
+${wrap("Second", "1")}
+${wrap("A point", "2")}
+</w:body></w:document>`;
+  const numbering = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum>
+<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/></w:lvl></w:abstractNum>
+<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+<w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>
+</w:numbering>`;
+  const file = zipFiles(
+    [
+      { name: "word/document.xml", type: "application/xml", bytes: new TextEncoder().encode(document) },
+      { name: "word/numbering.xml", type: "application/xml", bytes: new TextEncoder().encode(numbering) },
+    ],
+    "numbered.docx",
+  );
+  const markdown = docxToMarkdown(file.bytes);
+  expect(markdown).toContain("1. First");
+  expect(markdown).toContain("1. Second");
+  expect(markdown).toContain("- A point");
+});
+
 test("a file that is not a Word file says so", () => {
   expect(() => docxToMarkdown(new TextEncoder().encode("plain text"))).toThrow();
   expect(() => docxToMarkdown(new TextEncoder().encode("PK\u0003\u0004 not a zip"))).toThrow();

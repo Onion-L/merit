@@ -8,7 +8,7 @@ import type { Resume, RichBlock, RichText } from "./types";
 export const PORTRAIT = "/portrait.png";
 
 const plain = (text: string): RichText => text.split("\n").map((line) => ({ runs: line === "" ? [] : [{ text: line }] }));
-const bullets = (lines: string[]): RichBlock[] => lines.map((line) => ({ runs: [{ text: line }], bullet: true, level: 0 }));
+const bullets = (lines: string[]): RichBlock[] => lines.map((line) => ({ runs: [{ text: line }], list: "bullet", level: 0 }));
 
 export const SAMPLE: Resume = {
   name: "Sam Taylor — Resume",
