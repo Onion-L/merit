@@ -14,6 +14,7 @@ import type { Align, RichRun, RichText } from "../domain/rich";
 import { tx } from "../i18n";
 import { Button, Dialog, DropdownMenu, FieldControl, IconButton, TextField } from "../ui";
 import type { MenuEntry } from "../ui";
+import type { IconName } from "../ui";
 
 /**
  * What the editor can make, and no more: paragraphs, bold, italic, underline
@@ -177,13 +178,16 @@ const sharedSize = (runs: readonly RichRun[]): number | null => {
   return sizes.size === 1 ? (runs[0]?.size ?? null) : null;
 };
 
-/** The alignment menu's items: the template's own place, and the three a block can be given. */
+/** The alignment menu's items: the template's own place, and the three a block can be given, each with the mark it sets. */
 const alignItems = (): MenuEntry[] => [
-  { id: "default", label: tx("editor.alignDefault") },
-  { id: "left", label: tx("editor.alignLeft") },
-  { id: "center", label: tx("editor.alignCenter") },
-  { id: "right", label: tx("editor.alignRight") },
+  { id: "default", label: tx("editor.alignDefault"), icon: "minus" },
+  { id: "left", label: tx("editor.alignLeft"), icon: "align-left" },
+  { id: "center", label: tx("editor.alignCenter"), icon: "align-center" },
+  { id: "right", label: tx("editor.alignRight"), icon: "align-right" },
 ];
+
+/** The icon the toolbar shows of the block's place: the mark it stands under, and none of the three while the template's own place stands. */
+const alignIcon = (align: Align | null): IconName => (align === "left" ? "align-left" : align === "center" ? "align-center" : align === "right" ? "align-right" : "minus");
 
 /** The name the alignment menu shows of the block's place: its own word where it has one, and the template's otherwise. */
 const alignName = (align: Align | null): string => (align === "left" ? tx("editor.alignLeft") : align === "center" ? tx("editor.alignCenter") : align === "right" ? tx("editor.alignRight") : tx("editor.alignDefault"));
@@ -493,7 +497,7 @@ export function RichTextField(props: {
           <DropdownMenu
             items={alignItems()}
             onSelect={(id) => alignTo(id === "default" ? null : (id as Align))}
-            icon={active().align === "center" ? "align-center" : active().align === "right" ? "align-right" : "align-left"}
+            icon={alignIcon(active().align)}
             label={alignName(active().align)}
             variant="ghost"
             class="max-w-24"
