@@ -100,6 +100,7 @@ export const en: Record<MessageKey, string> = {
   "editor.alignLeft": "Align left",
   "editor.alignCenter": "Center",
   "editor.alignRight": "Align right",
+  "editor.alignJustify": "Justify",
   "editor.alignOfBlock": "Places this block across the line, or puts it back where the template sets it",
   "editor.bulletList": "Bulleted list",
   "editor.bulletListOfSelection": "Makes the selected paragraphs bulleted list items, or takes the list off them",

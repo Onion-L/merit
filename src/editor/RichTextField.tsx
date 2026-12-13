@@ -96,7 +96,7 @@ const classes: RichEditorClasses = {
   content: "px-3 py-2.5",
   selection: "bg-info/25",
   marks: { bold: "font-bold", italic: "italic", underline: "underline", link: "text-info underline", ...sizeClasses },
-  nodes: { "paragraph[textAlign=center]": "text-center", "paragraph[textAlign=right]": "text-right" },
+  nodes: { "paragraph[textAlign=center]": "text-center", "paragraph[textAlign=right]": "text-right", "paragraph[textAlign=justify]": "text-justify" },
 };
 
 /**
@@ -184,13 +184,14 @@ const alignItems = (): MenuEntry[] => [
   { id: "left", label: tx("editor.alignLeft"), icon: "align-left" },
   { id: "center", label: tx("editor.alignCenter"), icon: "align-center" },
   { id: "right", label: tx("editor.alignRight"), icon: "align-right" },
+  { id: "justify", label: tx("editor.alignJustify"), icon: "align-justify" },
 ];
 
 /** The icon the toolbar shows of the block's place: the mark it stands under, and none of the three while the template's own place stands. */
-const alignIcon = (align: Align | null): IconName => (align === "left" ? "align-left" : align === "center" ? "align-center" : align === "right" ? "align-right" : "minus");
+const alignIcon = (align: Align | null): IconName => (align === "left" ? "align-left" : align === "center" ? "align-center" : align === "right" ? "align-right" : align === "justify" ? "align-justify" : "minus");
 
 /** The name the alignment menu shows of the block's place: its own word where it has one, and the template's otherwise. */
-const alignName = (align: Align | null): string => (align === "left" ? tx("editor.alignLeft") : align === "center" ? tx("editor.alignCenter") : align === "right" ? tx("editor.alignRight") : tx("editor.alignDefault"));
+const alignName = (align: Align | null): string => (align === "left" ? tx("editor.alignLeft") : align === "center" ? tx("editor.alignCenter") : align === "right" ? tx("editor.alignRight") : align === "justify" ? tx("editor.alignJustify") : tx("editor.alignDefault"));
 
 /** A selection's two places where it is a range of text, the lower first: the whole document for one of all the text. `null` where it is a caret, or a node's. */
 const rangeOf = (selection: RichSelectionJSON): [number, number] | null => {

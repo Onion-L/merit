@@ -458,6 +458,35 @@ for (const template of templates) {
   });
 }
 
+test("classic: a justified block gives its lines the whole column but the last, in Chinese as in English", () => {
+  const sample = createSampleResume();
+  const margin = sample.style.margin;
+  const width = A4.width - margin * 2;
+  /** The lines of one justified paragraph, by the top of their box: what each ends at, and how many parts it is made of. */
+  const linesOf = (text: string) => {
+    const items = layoutResume({ ...sample, template: "classic", summary: [{ runs: [{ text }], align: "justify" }] }, measurer)
+      .document.pages.flatMap((page) => page.items)
+      .filter((item): item is TextItem => item.kind === "text" && item.ref.module === "summary");
+    const lines = new Map<number, TextItem[]>();
+    for (const item of items) {
+      const key = Math.round(item.y);
+      lines.set(key, [...(lines.get(key) ?? []), item]);
+    }
+    return [...lines.values()].sort((a, b) => a[0].y - b[0].y).slice(1);
+  };
+  const english = linesOf("Engineer with a long line of words that must wrap at the column's edge and keep going for another line or two.");
+  const chinese = linesOf("两端对齐的段落也要把字与字之间的空隙分配均匀，而不是只在词与词之间留下宽窄不一的缝，这样每一行的左右两端才会真正对齐，看起来才整齐。两端对齐的段落也要把字与字之间的空隙分配均匀。");
+  const right = (row: TextItem[]) => Math.max(...row.map((item) => item.x + item.width));
+  // Every line but the last ends at the column's right edge; a last line keeps the width of its words.
+  for (const rows of [english, chinese]) {
+    expect(rows.length).toBeGreaterThan(1);
+    rows.slice(0, -1).forEach((row) => expect(Math.abs(right(row) - (margin + width))).toBeLessThan(0.6));
+    expect(right(rows[rows.length - 1])).toBeLessThan(margin + width - 4);
+  }
+  // A justified line without a space to give its room to is stretched between its characters: a character is a part of its own.
+  expect(chinese[0].length).toBeGreaterThan(20);
+});
+
 test("classic: a run set in a size of its own is set in the points it says, and a block the writer aligned stands where they put it", () => {
   const sample = createSampleResume();
   const summary: RichText = [

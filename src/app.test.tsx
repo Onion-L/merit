@@ -1399,6 +1399,10 @@ test("a size and a place are given to the summary from its toolbar, each one ste
   await comesTo(app, [{ runs: [{ text: "Ship it.", size: 18 }] }]);
   await choose(app, "id:input-summary-align", "right");
   await comesTo(app, [{ runs: [{ text: "Ship it.", size: 18 }], align: "right" }]);
+  // Justified is the fourth place: the line is given the whole column, and the menu says so.
+  await choose(app, "id:input-summary-align", "justify");
+  await comesTo(app, [{ runs: [{ text: "Ship it.", size: 18 }], align: "justify" }]);
+  expect(app.texts()).toContain("两端对齐");
   // A headless run draws nothing: the picture of a size and a place is asked of a host that draws.
   if (await draws(app)) {
     await app.setColorScheme("light");
@@ -1407,7 +1411,7 @@ test("a size and a place are given to the summary from its toolbar, each one ste
   }
   // The menu says the size the selection shares, and reads 默认 while it shares none.
   await choose(app, "id:input-summary-size", "default");
-  await comesTo(app, [{ runs: [{ text: "Ship it." }], align: "right" }]);
+  await comesTo(app, [{ runs: [{ text: "Ship it." }], align: "justify" }]);
 });
 
 test("the summary field grows with its text, a line for each paragraph, and is no taller than its least height while its text is short", async () => {

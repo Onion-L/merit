@@ -35,7 +35,8 @@ export interface ParaOptions {
   indent?: number;
   /** Added to `indent` for the first line: negative hangs a bullet out to the left. */
   firstLine?: number;
-  align?: "left" | "center" | "right";
+  /** Where the lines stand; `justify` stretches every line but a paragraph's last to the column's end. */
+  align?: "left" | "center" | "right" | "justify";
   /** Text set at the right end of the first line: a date beside a company. */
   end?: Run[];
 }
@@ -254,7 +255,11 @@ export function wrap(measurer: Measurer, runs: Run[], column: ColumnStyle & { wi
   let line: Token[] = [];
   let width = 0;
 
-  const emit = () => {
+  /**
+   * Ends the line being laid. `last` is the line a paragraph ends on: a justified line stretches to the column's end, but the last one
+   * keeps its own width, as a line that a break of the writer's ended does — the ragged end of a paragraph is its own shape.
+   */
+  const emit = (last = false) => {
     while (line.length > 0 && line[line.length - 1].space) width -= line.pop()!.width;
     const first = lines.length === 0;
     if (line.length === 0 && !(first && end.length > 0)) {
@@ -265,23 +270,29 @@ export function wrap(measurer: Measurer, runs: Run[], column: ColumnStyle & { wi
     const start = first ? firstLine : indent;
     const available = room(lines.length) - (first ? endRoom : 0);
     const shift = align === "center" ? (available - width) / 2 : align === "right" ? available - width : 0;
+    // What a justified line has to give out: its spaces first, and between its characters where it has none to give.
+    const extra = align === "justify" && !last && line.length > 1 ? Math.max(0, available - width) : 0;
+    const spaces = line.reduce((count, token) => count + (token.space ? 1 : 0), 0);
+    const perSpace = spaces > 0 ? extra / spaces : 0;
+    const perGap = spaces === 0 && line.length > 1 ? extra / (line.length - 1) : 0;
     const height = line.reduce((tall, token) => Math.max(tall, lineOf(resolved[token.run].face)), 0);
-    // Tokens of one run set side by side are one part.
+    // Tokens of one run set side by side are one part — but a justified line keeps them apart, for the room between them is the stretch.
     const parts: LaidPart[] = [];
     const owners: number[] = [];
     let x = start + shift;
-    for (const token of line) {
+    line.forEach((token, at) => {
       const source = resolved[token.run];
       const previous = parts[parts.length - 1];
-      if (previous && owners[owners.length - 1] === token.run) {
+      const stretch = token.space ? perSpace : 0;
+      if (extra === 0 && previous && owners[owners.length - 1] === token.run) {
         previous.text += token.text;
         previous.width += token.width;
       } else {
-        parts.push({ text: token.text, x, width: token.width, face: source.face, color: source.color, link: source.link, underline: source.underline });
+        parts.push({ text: token.text, x, width: token.width + stretch, face: source.face, color: source.color, link: source.link, underline: source.underline });
         owners.push(token.run);
       }
-      x += token.width;
-    }
+      x += token.width + stretch + (at < line.length - 1 ? perGap : 0);
+    });
     lines.push({ parts: first ? [...parts, ...end] : parts, height, width });
     line = [];
     width = 0;
@@ -289,7 +300,7 @@ export function wrap(measurer: Measurer, runs: Run[], column: ColumnStyle & { wi
 
   for (const token of tokens) {
     if (token.text === "\n") {
-      emit();
+      emit(true);
       continue;
     }
     // No line starts with the space that ended the one before.
@@ -329,7 +340,7 @@ export function wrap(measurer: Measurer, runs: Run[], column: ColumnStyle & { wi
     line.push(word);
     width += word.width;
   }
-  emit();
+  emit(true);
   return lines;
 }
 

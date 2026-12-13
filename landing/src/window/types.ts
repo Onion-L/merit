@@ -23,7 +23,7 @@ export interface RichBlock {
   list?: ListKind;
   level?: number;
   /** Where the block's lines stand, where the user has said. */
-  align?: "left" | "center" | "right";
+  align?: "left" | "center" | "right" | "justify";
 }
 
 export type RichText = RichBlock[];

@@ -161,7 +161,7 @@ function metrics(text: string, face: Face): { width: number } {
 const measure = (text: string, face: Face): number => (text === "" ? 0 : metrics(text, face).width);
 
 /* ---- flow: lines, clusters ---- */
-type Align = "left" | "center" | "right";
+type Align = "left" | "center" | "right" | "justify";
 
 interface RunStyle {
   scale?: number;
@@ -261,7 +261,8 @@ function wrap(runs: KitRun[], column: Column, options: ParaOptions): Line[] {
   const lines: Line[] = [];
   let line: (typeof tokens)[number][] = [];
   let width = 0;
-  const emit = () => {
+  /** Ends the line being laid; `last` is the line the paragraph ends on, which a justified line leaves at its own width. */
+  const emit = (last = false) => {
     while (line.length > 0 && line[line.length - 1]!.space) width -= line.pop()!.width;
     const first = lines.length === 0;
     if (line.length === 0 && !(first && end.length > 0)) {
@@ -272,29 +273,35 @@ function wrap(runs: KitRun[], column: Column, options: ParaOptions): Line[] {
     const start = first ? firstLine : indent;
     const available = room(lines.length) - (first ? endRoom : 0);
     const shift = align === "center" ? (available - width) / 2 : align === "right" ? available - width : 0;
+    // What a justified line has to give out: its spaces first, and between its characters where it has none to give.
+    const extra = align === "justify" && !last && line.length > 1 ? Math.max(0, available - width) : 0;
+    const spaces = line.reduce((count, token) => count + (token.space ? 1 : 0), 0);
+    const perSpace = spaces > 0 ? extra / spaces : 0;
+    const perGap = spaces === 0 && line.length > 1 ? extra / (line.length - 1) : 0;
     const height = line.reduce((tall, token) => Math.max(tall, lineOf(resolved[token.run]!.face)), 0);
     const parts: Part[] = [];
     const owners: number[] = [];
     let x = start + shift;
-    for (const token of line) {
+    line.forEach((token, at) => {
       const source = resolved[token.run]!;
       const previous = parts[parts.length - 1];
-      if (previous && owners[owners.length - 1] === token.run) {
+      const stretch = token.space ? perSpace : 0;
+      if (extra === 0 && previous && owners[owners.length - 1] === token.run) {
         previous.text += token.text;
         previous.width += token.width;
       } else {
-        parts.push({ text: token.text, x, width: token.width, face: source.face, color: source.color, link: source.link, underline: source.underline });
+        parts.push({ text: token.text, x, width: token.width + stretch, face: source.face, color: source.color, link: source.link, underline: source.underline });
         owners.push(token.run);
       }
-      x += token.width;
-    }
+      x += token.width + stretch + (at < line.length - 1 ? perGap : 0);
+    });
     lines.push({ parts: first ? [...parts, ...end] : parts, height, width });
     line = [];
     width = 0;
   };
   for (const token of tokens) {
     if (token.text === "\n") {
-      emit();
+      emit(true);
       continue;
     }
     if (token.space && line.length === 0) continue;
@@ -332,7 +339,7 @@ function wrap(runs: KitRun[], column: Column, options: ParaOptions): Line[] {
     line.push(word);
     width += word.width;
   }
-  emit();
+  emit(true);
   return lines;
 }
 

@@ -98,6 +98,7 @@ export const zh = {
   "editor.alignLeft": "左对齐",
   "editor.alignCenter": "居中",
   "editor.alignRight": "右对齐",
+  "editor.alignJustify": "两端对齐",
   "editor.alignOfBlock": "设定这一段的横向位置，再按一次回到模板的位置",
   "editor.bulletList": "无序列表",
   "editor.bulletListOfSelection": "把选中的段落设为无序列表项，或取消列表项",

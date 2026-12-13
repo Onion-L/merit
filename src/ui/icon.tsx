@@ -6,6 +6,7 @@
 import { Image } from "nsh";
 import type { ImageAsset } from "nsh";
 import alignCenter from "../../assets/icons/align-center.svg";
+import alignJustify from "../../assets/icons/align-justify.svg";
 import alignLeft from "../../assets/icons/align-left.svg";
 import alignRight from "../../assets/icons/align-right.svg";
 import arrowDown from "../../assets/icons/arrow-down.svg";
@@ -71,6 +72,7 @@ import zoomOut from "../../assets/icons/zoom-out.svg";
 
 const icons = {
   "align-center": alignCenter,
+  "align-justify": alignJustify,
   "align-left": alignLeft,
   "align-right": alignRight,
   "arrow-down": arrowDown,

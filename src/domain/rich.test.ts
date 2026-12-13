@@ -2,7 +2,7 @@
 // from the other, and a place in one found in the other.
 import { expect, test } from "nsh/test";
 import type { RichNodeJSON } from "nsh/base";
-import { bulletRich, deeperThanKept, docOf, emptyRich, legacyRich, levelOfPos, numbersOf, offsetOfPos, placeAfter, plainRich, posOfOffset, richEmpty, richOfDoc, richOfJson, runsBetween, safeLink, sameRich, selectionAfter, sizeOfMark, textOf, tidyRich } from "./rich";
+import { alignOf, bulletRich, deeperThanKept, docOf, emptyRich, legacyRich, levelOfPos, numbersOf, offsetOfPos, placeAfter, plainRich, posOfOffset, richEmpty, richOfDoc, richOfJson, runsBetween, safeLink, sameRich, selectionAfter, sizeOfMark, textOf, tidyRich } from "./rich";
 import type { RichText } from "./rich";
 
 test("a rich text is kept tidy: runs made the same way are one, nothing empty stays, and a bullet goes only one deep", () => {
@@ -314,11 +314,15 @@ test("a run's size is written as the points it is printed in, and a place a bloc
     ],
   });
   expect(richOfDoc(docOf(sized))).toEqual(sized);
+  // Justified is the fourth place, and a file that says none of the four is no place.
+  expect(alignOf("justify")).toBe("justify");
+  expect(alignOf("middle")).toBeUndefined();
+  expect(richOfDoc(docOf([{ runs: [{ text: "a" }], align: "justify" }]))).toEqual([{ runs: [{ text: "a" }], align: "justify" }]);
   // A size of another tool's is read in the points it comes to: sixteen pixels are twelve points. What is no size of the app's is no size.
   expect(sizeOfMark("16px")).toBe(12);
   expect(sizeOfMark("12pt")).toBe(12);
   expect(sizeOfMark("13pt")).toBeUndefined();
   expect(sizeOfMark("huge")).toBeUndefined();
-  const read = richOfJson([{ runs: [{ text: "a", size: 14 }, { text: "b", size: 13 }], align: "right" }, { runs: [{ text: "c" }], align: "justify" }]);
+  const read = richOfJson([{ runs: [{ text: "a", size: 14 }, { text: "b", size: 13 }], align: "right" }, { runs: [{ text: "c" }], align: "middle" }]);
   expect(read).toEqual([{ runs: [{ text: "a", size: 14 }, { text: "b" }], align: "right" }, { runs: [{ text: "c" }] }]);
 });

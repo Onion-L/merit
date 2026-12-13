@@ -36,11 +36,11 @@ export function sizeIn(value: unknown): number | undefined {
   return found !== undefined && Math.abs(found - value) <= 0.5 ? found : undefined;
 }
 
-/** Where a block's lines stand: the two sides, or neither, where the text's own place decides. */
-export type Align = "left" | "center" | "right";
+/** Where a block's lines stand: a side, both of them, or neither, where the text's own place decides. */
+export type Align = "left" | "center" | "right" | "justify";
 
-/** The alignment a value stands for, where it is one of the three. */
-export const alignOf = (value: unknown): Align | undefined => (value === "left" || value === "center" || value === "right" ? value : undefined);
+/** The alignment a value stands for, where it is one of the four. */
+export const alignOf = (value: unknown): Align | undefined => (value === "left" || value === "center" || value === "right" || value === "justify" ? value : undefined);
 
 /** The two lists a rich text holds: points under a mark, or items a list numbers. */
 export type ListKind = "bullet" | "ordered";
