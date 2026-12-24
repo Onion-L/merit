@@ -1370,22 +1370,28 @@ test("a size and a place are given to the summary from its toolbar, each one ste
   await openSample(app);
   await write(app, "id:input-summary", "Ship it.");
   await comesTo(app, plainRich("Ship it."));
+  expect(app.layout("id:input-summary-toolbar")!.height).toBeLessThanOrEqual(34);
+  expect(app.layout("id:input-summary-clear")!.x).toBeGreaterThanOrEqual(app.layout("id:input-summary-align")!.x + app.layout("id:input-summary-align")!.width);
   await app.keyboard.press("mod+a");
   // A size is the points the page prints, chosen from the field's own menu.
   await choose(app, "id:input-summary-size", "14");
   await comesTo(app, [{ runs: [{ text: "Ship it.", size: 14 }] }]);
   expect(app.shows("id:input-summary-size")).toBe(true);
-  // The place is the writer's where they choose one, and the template's where they choose none again; the menu says which it is.
+  // The place is the writer's where they choose one, and the template's where they choose none again; the tool lights and names which it is.
   await choose(app, "id:input-summary-align", "center");
   await comesTo(app, [{ runs: [{ text: "Ship it.", size: 14 }], align: "center" }]);
-  expect(app.texts()).toContain("居中");
+  expect(app.accessibility("id:input-summary-align")?.label).toContain("居中");
+  expect(app.accessibility("id:input-summary-align")?.selected).toBe(true);
+  expect(app.shows("id:input-summary-align-icon-align-center")).toBe(true);
   // No key gives a block a place the page has no room for: the editor's own alignment keys are off, and its tools are the one way.
   await app.keyboard.press("shift+mod+j");
   await app.wait(300);
   await comesTo(app, [{ runs: [{ text: "Ship it.", size: 14 }], align: "center" }]);
   await choose(app, "id:input-summary-align", "default");
   await comesTo(app, [{ runs: [{ text: "Ship it.", size: 14 }] }]);
-  expect(app.texts()).not.toContain("居中");
+  expect(app.accessibility("id:input-summary-align")?.label).not.toContain("居中");
+  expect(app.accessibility("id:input-summary-align")?.selected).toBe(false);
+  expect(app.shows("id:input-summary-align-icon-align-left")).toBe(true);
   // One step of the history is one of them: the place comes back, and the size after it.
   await app.keyboard.press("mod+z");
   await comesTo(app, [{ runs: [{ text: "Ship it.", size: 14 }], align: "center" }]);
@@ -1399,10 +1405,12 @@ test("a size and a place are given to the summary from its toolbar, each one ste
   await comesTo(app, [{ runs: [{ text: "Ship it.", size: 18 }] }]);
   await choose(app, "id:input-summary-align", "right");
   await comesTo(app, [{ runs: [{ text: "Ship it.", size: 18 }], align: "right" }]);
-  // Justified is the fourth place: the line is given the whole column, and the menu says so.
+  // Justified is the fourth place: the line is given the whole column, and the tool shows so.
   await choose(app, "id:input-summary-align", "justify");
   await comesTo(app, [{ runs: [{ text: "Ship it.", size: 18 }], align: "justify" }]);
-  expect(app.texts()).toContain("两端对齐");
+  expect(app.accessibility("id:input-summary-align")?.label).toContain("两端对齐");
+  expect(app.accessibility("id:input-summary-align")?.selected).toBe(true);
+  expect(app.shows("id:input-summary-align-icon-align-justify")).toBe(true);
   // A headless run draws nothing: the picture of a size and a place is asked of a host that draws.
   if (await draws(app)) {
     await app.setColorScheme("light");
@@ -1412,6 +1420,18 @@ test("a size and a place are given to the summary from its toolbar, each one ste
   // The menu says the size the selection shares, and reads 默认 while it shares none.
   await choose(app, "id:input-summary-size", "default");
   await comesTo(app, [{ runs: [{ text: "Ship it." }], align: "justify" }]);
+});
+
+test("the summary toolbar stays on one row without overlapping controls in the medium layout", async () => {
+  const app = await start();
+  await app.setViewport(1200, 900);
+  await app.waitUntil(() => Math.abs((app.layout("id:app")?.width ?? 0) - 1200) < 1, { timeout: 3000 });
+  await openSample(app);
+  expect(app.layout("id:left-column")?.width).toBe(258);
+  expect(app.layout("id:input-summary-toolbar")!.height).toBeLessThanOrEqual(34);
+  const alignBox = app.layout("id:input-summary-align")!;
+  const clearBox = app.layout("id:input-summary-clear")!;
+  expect(clearBox.x).toBeGreaterThanOrEqual(alignBox.x + alignBox.width);
 });
 
 test("the summary field grows with its text, a line for each paragraph, and is no taller than its least height while its text is short", async () => {
@@ -1659,8 +1679,8 @@ test("a selection in the summary is set in bold, italic and underlined with the 
   await app.keyboard.press("mod+a");
   await app.press("id:input-summary-italic");
   await comesTo(app, line(`${text} x`, 0, text.length + 2, { italic: true }));
-  // The field's own history tools step through the resume's history, the one the header's do.
-  await app.press("id:input-summary-undo");
+  // The header's history tools step through the resume's history after a rich-field edit.
+  await app.press("id:undo");
   await comesTo(app, plainRich(`${text} x`));
   expect(app.enabled("id:redo")).toBe(true);
   await app.press("id:redo");
@@ -1972,6 +1992,9 @@ test("a record's points are written as a list: Return makes a point, a point goe
   const id = await settled(app, () => saved(app)[0].work.length === 3).then(() => saved(app)[0].work[2].id);
   const field = `id:points-${id}-description`;
   await app.waitUntil(() => app.shows(field), { timeout: 3000 });
+  // The record field's toolbar keeps two compact rows instead of wrapping to three, with dropdown triggers matching icon height.
+  expect(app.layout(`${field}-toolbar`)!.height).toBeLessThanOrEqual(58);
+  expect(app.layout(`${field}-size`)!.height).toBe(app.layout(`${field}-bold`)!.height);
   // A new description opens as a line, not a point: the list is the writer's to make, with the tool or the key.
   await app.type(field, "First point.");
   await settled(app, () => JSON.stringify(saved(app)[0].work[2].description) === JSON.stringify(plainRich("First point.")));

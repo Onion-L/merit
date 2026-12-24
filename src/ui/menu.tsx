@@ -6,7 +6,7 @@ import { Button as BaseButton, Menu, MenuItem, MenuSeparator } from "nsh/base";
 import { Text, keymap } from "nsh";
 import type { JSX } from "nsh";
 import { buttonIconLook, buttonLook, TextTooltip } from "./button";
-import type { ButtonVariant } from "./button";
+import type { ButtonSize, ButtonVariant } from "./button";
 import { Icon } from "./icon";
 import type { IconName } from "./icon";
 import { feedback } from "./motion";
@@ -32,8 +32,16 @@ export interface MenuProps {
   icon?: IconName;
   /** The trigger's look; a chevron follows the label. */
   variant?: ButtonVariant;
+  /** The trigger's size (`"sm"` by default). */
+  size?: ButtonSize;
   /** The icon alone triggers the menu (`icon`, or an ellipsis when there is none), with the label for screen readers and for the pointer that rests on it. */
   iconOnly?: boolean;
+  /** Shows the dropdown chevron even when `iconOnly` is set. */
+  chevron?: boolean;
+  /** Whether the trigger is shown in its active/selected state. */
+  selected?: boolean;
+  /** Tooltip shown when hovering the trigger. */
+  tooltip?: string;
   /** How the list lines up with its trigger; it drops below it. */
   align?: "start" | "end";
   /** The list's width in points (200). */
@@ -49,6 +57,11 @@ const look = "h-7 flex-row items-center gap-2 rounded-md px-2 text-xs text-foreg
 export function DropdownMenu(props: MenuProps) {
   const tint = buttonIconLook(props.variant ?? "secondary");
   const variant = props.variant ?? "secondary";
+  const size = props.size ?? "sm";
+  const solo = props.iconOnly === true && props.chevron !== true;
+  const iconSize = size === "xs" ? 13 : 14;
+  const chevronSize = size === "xs" ? 10 : 13;
+  const tip = props.tooltip ?? (props.iconOnly ? props.label : undefined);
   return (
     <Menu
       placement="bottom"
@@ -60,20 +73,20 @@ export function DropdownMenu(props: MenuProps) {
       trigger={
         // A press target of its own, so that it is one for a press, a finger and a screen reader alike.
         <BaseButton
-          class={`group ${buttonLook(variant)} ${props.iconOnly ? "w-7 justify-center px-0" : ""} ${props.disabled ? "pointer-events-none opacity-40" : ""} ${props.class ?? ""}`}
+          class={`group ${buttonLook(variant, size)} ${solo ? "w-7 justify-center px-0" : ""} ${props.disabled ? "pointer-events-none opacity-40" : ""} ${props.class ?? ""}`}
           accessibilityLabel={props.iconOnly ? props.label : undefined}
-          tooltip={props.iconOnly ? <TextTooltip text={props.label} /> : undefined}
+          tooltip={tip ? <TextTooltip text={tip} /> : undefined}
+          selected={props.selected}
           disabled={props.disabled}
           testID={props.testID}
         >
-          {props.icon && !props.iconOnly ? <Icon name={props.icon} size={14} class={tint} /> : null}
-          {props.iconOnly ? null : <Text>{props.label}</Text>}
+          {props.icon && !props.iconOnly ? <Icon name={props.icon} size={iconSize} class={tint} /> : null}
+          {props.iconOnly ? null : <Text class={size === "xs" ? "tabular-nums" : undefined}>{props.label}</Text>}
           {props.iconOnly ? (
             // The icon carries its name, so that a test can tell which one the trigger shows.
-            <Icon name={props.icon ?? "ellipsis"} size={16} class="tint-muted-foreground group-hover:tint-foreground" testID={props.testID ? `${props.testID}-icon-${props.icon ?? "ellipsis"}` : undefined} />
-          ) : (
-            <Icon name="chevron-down" size={13} class={tint} />
-          )}
+            <Icon name={props.icon ?? "ellipsis"} size={props.chevron ? iconSize : 16} class={props.chevron ? tint : "tint-muted-foreground group-hover:tint-foreground"} testID={props.testID ? `${props.testID}-icon-${props.icon ?? "ellipsis"}` : undefined} />
+          ) : null}
+          {!props.iconOnly || props.chevron ? <Icon name="chevron-down" size={chevronSize} class={tint} /> : null}
         </BaseButton>
       }
     >

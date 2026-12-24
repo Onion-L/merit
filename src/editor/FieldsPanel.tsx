@@ -12,7 +12,6 @@ import { customModuleOf, dateStyleOf, EXTRAS_LIMIT, formatMonth, isHidden, isPro
 import type { CustomKind, CustomModule, Entry, Extra, ListModule, OrderedModule, SectionKey } from "../domain/resume";
 import { moduleTitle, moduleTitleIn, tx } from "../i18n";
 import type { MessageKey, UiLanguage } from "../i18n";
-import { historyOf } from "../store/library";
 import { uiLanguage } from "../store/settings";
 import { sameBlock } from "../layout/document";
 import { base64 } from "../platform/files";
@@ -407,7 +406,6 @@ function EntryRow(props: { def: ModuleDef; section: SectionKey; entry: RecordSig
     props.follow.arrived();
     root.reveal({ vertical: "start" });
   });
-  const history = () => historyOf(state.resume().id);
   const value = (key: string) => {
     const field = entry()[key];
     return typeof field === "string" ? field : "";
@@ -521,6 +519,8 @@ function EntryRow(props: { def: ModuleDef; section: SectionKey; entry: RecordSig
                   return Array.isArray(held) ? (held as RichText) : emptyRich();
                 }}
                 onChange={(next, apart) => edit.points(props.section, id(), field().key, next, apart)}
+                framed
+                minHeight={84}
                 points
                 placeholder={tx("field.bulletPlaceholder")}
                 onFocus={focus}
@@ -529,7 +529,7 @@ function EntryRow(props: { def: ModuleDef; section: SectionKey; entry: RecordSig
                   return ask !== null && ask.entryId === id() ? ask : null;
                 }}
                 bodySize={() => state.resume().style.fontSize}
-                history={{ undo: () => edit.undo(), redo: () => edit.redo(), canUndo: () => history().canUndo, canRedo: () => history().canRedo }}
+                history={{ undo: () => edit.undo(), redo: () => edit.redo() }}
                 accessibilityLabel={tx(field().label)}
                 testID={`points-${id()}-${field().key}`}
               />
@@ -720,7 +720,6 @@ function Basics(props: { state: EditorState; edit: Edit; follow: Follow }) {
 function Summary(props: { tools: Tools; landing: Landing }) {
   const { state, edit } = props.tools;
   const folded = () => isFolded(state, "summary");
-  const history = () => historyOf(state.resume().id);
   return (
     <Section icon="align-left" title={nameOf(state, "summary")} count={0} folded={folded} onToggle={() => foldSection(state, "summary", !folded())} id="summary" section="summary" tools={props.tools} landing={props.landing}>
       <Card dim={isHidden(state.resume(), "summary")}>
@@ -731,7 +730,7 @@ function Summary(props: { tools: Tools; landing: Landing }) {
           minHeight={96}
           onFocus={() => state.lit.set(blockOf("summary"))}
           bodySize={() => state.resume().style.fontSize}
-          history={{ undo: () => edit.undo(), redo: () => edit.redo(), canUndo: () => history().canUndo, canRedo: () => history().canRedo }}
+          history={{ undo: () => edit.undo(), redo: () => edit.redo() }}
           accessibilityLabel={tx("field.summary")}
           testID="input-summary"
         />
@@ -744,7 +743,6 @@ function Summary(props: { tools: Tools; landing: Landing }) {
 function Skills(props: { tools: Tools; landing: Landing }) {
   const { state, edit } = props.tools;
   const folded = () => isFolded(state, "skills");
-  const history = () => historyOf(state.resume().id);
   return (
     <Section icon="sparkles" title={nameOf(state, "skills")} count={0} folded={folded} onToggle={() => foldSection(state, "skills", !folded())} id="skills" section="skills" tools={props.tools} landing={props.landing}>
       <Card dim={isHidden(state.resume(), "skills")}>
@@ -756,7 +754,7 @@ function Skills(props: { tools: Tools; landing: Landing }) {
           points
           onFocus={() => state.lit.set(blockOf("skills"))}
           bodySize={() => state.resume().style.fontSize}
-          history={{ undo: () => edit.undo(), redo: () => edit.redo(), canUndo: () => history().canUndo, canRedo: () => history().canRedo }}
+          history={{ undo: () => edit.undo(), redo: () => edit.redo() }}
           accessibilityLabel={tx("module.skills")}
           testID="input-skills"
         />
@@ -778,7 +776,6 @@ function OwnSection(props: { module: Accessor<SectionKey>; tools: Tools; landing
     return (found ?? known)!;
   };
   const folded = () => isFolded(state, own().id);
-  const history = () => historyOf(state.resume().id);
   return (
     <Section icon={iconOf(state, own().id)} title={nameOf(state, own().id)} count={countOf(state, own().id)} folded={folded} onToggle={() => foldSection(state, own().id, !folded())} id={own().id} section={own().id} tools={tools} landing={props.landing}>
       <Card dim={isHidden(state.resume(), own().id)}>
@@ -789,7 +786,7 @@ function OwnSection(props: { module: Accessor<SectionKey>; tools: Tools; landing
           minHeight={96}
           onFocus={() => state.lit.set(blockOf(own().id))}
           bodySize={() => state.resume().style.fontSize}
-          history={{ undo: () => tools.edit.undo(), redo: () => tools.edit.redo(), canUndo: () => history().canUndo, canRedo: () => history().canRedo }}
+          history={{ undo: () => tools.edit.undo(), redo: () => tools.edit.redo() }}
           accessibilityLabel={nameOf(state, own().id)}
           testID={`input-${own().id}`}
         />

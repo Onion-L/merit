@@ -11,17 +11,18 @@ import { Icon } from "./icon";
 import type { IconName } from "./icon";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "danger";
-export type ButtonSize = "sm" | "md";
+export type ButtonSize = "xs" | "sm" | "md";
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary: "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80",
   secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80 active:bg-secondary/70",
-  ghost: "text-muted-foreground hover:bg-accent hover:text-foreground active:bg-accent/70",
+  ghost: "text-muted-foreground hover:bg-accent hover:text-foreground active:bg-accent/70 selected:bg-primary selected:text-primary-foreground selected:hover:bg-primary/90",
   outline: "border border-input bg-surface text-foreground hover:bg-accent/60 active:bg-accent",
   danger: "bg-destructive text-destructive-foreground hover:bg-destructive/90 active:bg-destructive/80",
 };
 
 const buttonSizes: Record<ButtonSize, string> = {
+  xs: "h-[22px] gap-0.5 px-1 text-[11px] leading-4",
   sm: "h-7 gap-1.5 px-3 text-[12px]",
   md: "h-8 gap-2 px-3.5 text-[12.5px]",
 };
@@ -30,7 +31,7 @@ const buttonSizes: Record<ButtonSize, string> = {
 const buttonIcons: Record<ButtonVariant, string> = {
   primary: "tint-primary-foreground",
   secondary: "tint-secondary-foreground",
-  ghost: "tint-muted-foreground group-hover:tint-foreground",
+  ghost: "tint-muted-foreground group-hover:tint-foreground group-selected:tint-primary-foreground",
   outline: "tint-foreground",
   danger: "tint-destructive-foreground",
 };
@@ -69,7 +70,7 @@ export function Button(props: ButtonProps) {
       tooltip={props.tooltip}
       testID={props.testID}
     >
-      {props.icon ? <Icon name={props.icon} size={props.size === "md" ? 15 : 14} class={buttonIconLook(props.variant)} /> : null}
+      {props.icon ? <Icon name={props.icon} size={props.size === "md" ? 15 : props.size === "xs" ? 13 : 14} class={buttonIconLook(props.variant)} /> : null}
       {/* A label given as a word is set in a text of its own, in the button's color and size. */}
       {typeof props.children === "string" ? <Text>{props.children}</Text> : props.children}
     </BaseButton>

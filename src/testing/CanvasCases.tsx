@@ -141,7 +141,7 @@ function CanvasCases() {
             points
             minHeight={60}
             accessibilityLabel="points"
-            history={{ undo: () => false, redo: () => false, canUndo: () => false, canRedo: () => false }}
+            history={{ undo: () => false, redo: () => false }}
             testID="points"
           />
         </View>

@@ -7,3 +7,5 @@ docs/*
 .workflow/
 fixtures/import/
 node_modules/
+native-bridge/
+plans/

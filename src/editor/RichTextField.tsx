@@ -5,7 +5,7 @@
 // undo and redo are the résumé's, so that one step is one step wherever it is
 // taken, and the editor's document follows them, its selection going with the
 // words.
-import { Bold, Italic, RichEditor, RichTextStyle, StarterKit, TextAlign, Toolbar, ToolbarGroup, Underline, chain, createRichEditor, extendMarkRange, insertContent, liftListItem, selectAll, setLink, setMark, setTextSelection, sinkListItem, toggleList, toggleMark, unsetAllMarks, unsetLink, unsetMark, updateAttributes } from "nsh/base";
+import { Bold, Italic, RichEditor, RichTextStyle, StarterKit, TextAlign, Toolbar, ToolbarGroup, ToolbarSeparator, Underline, chain, createRichEditor, extendMarkRange, insertContent, liftListItem, selectAll, setLink, setMark, setTextSelection, sinkListItem, toggleList, toggleMark, unsetAllMarks, unsetLink, unsetMark, updateAttributes } from "nsh/base";
 import type { RichCommand, RichEditorClasses, RichEditorSession, RichNodeJSON, RichSelectionJSON } from "nsh/base";
 import { Text, View, effect, keymap, signal } from "nsh";
 import type { Accessor } from "nsh";
@@ -187,8 +187,8 @@ const alignItems = (): MenuEntry[] => [
   { id: "justify", label: tx("editor.alignJustify"), icon: "align-justify" },
 ];
 
-/** The icon the toolbar shows of the block's place: the mark it stands under, and none of the three while the template's own place stands. */
-const alignIcon = (align: Align | null): IconName => (align === "left" ? "align-left" : align === "center" ? "align-center" : align === "right" ? "align-right" : align === "justify" ? "align-justify" : "minus");
+/** The icon the toolbar shows of the block's place: its chosen mark, or left-align (unlit) while the template's own place stands. */
+const alignIcon = (align: Align | null): IconName => (align === "center" ? "align-center" : align === "right" ? "align-right" : align === "justify" ? "align-justify" : "align-left");
 
 /** The name the alignment menu shows of the block's place: its own word where it has one, and the template's otherwise. */
 const alignName = (align: Align | null): string => (align === "left" ? tx("editor.alignLeft") : align === "center" ? tx("editor.alignCenter") : align === "right" ? tx("editor.alignRight") : align === "justify" ? tx("editor.alignJustify") : tx("editor.alignDefault"));
@@ -304,14 +304,16 @@ export function RichTextField(props: {
   placeholder?: string;
   /** The field's least height in points (96). It grows with its text, and never scrolls inside. */
   minHeight?: number;
+  /** Draws the field inside a bordered surface box matching single-line form controls. */
+  framed?: boolean;
   /** A text of points: an empty text starts in an item of a list, so that what is typed first is a point, and the toolbar offers the list and its levels. */
   points?: boolean;
   /** A request to bring the field the focus (a record pressed on the page): read for its change. */
   takeFocus?: Accessor<{ nonce: number } | null>;
   accessibilityLabel: string;
   onFocus?: () => void;
-  /** The résumé's history, stepped while the field has the focus. */
-  history: { undo: () => boolean; redo: () => boolean; canUndo: Accessor<boolean>; canRedo: Accessor<boolean> };
+  /** The résumé's history, stepped by shortcut while the field has the focus. */
+  history: { undo: () => boolean; redo: () => boolean };
   /** The size the résumé's body is set in: what a run with no size of its own is printed in, which the toolbar names. */
   bodySize?: Accessor<number>;
   testID: string;
@@ -451,8 +453,8 @@ export function RichTextField(props: {
     <IconButton
       icon={name}
       variant="filled"
-      box={24}
-      iconSize={14}
+      box={22}
+      iconSize={13}
       label={tx(`editor.${name}`)}
       hint={tx(`editor.${name}OfSelection`)}
       selected={active()[name]}
@@ -466,8 +468,8 @@ export function RichTextField(props: {
     <IconButton
       icon="link"
       variant="filled"
-      box={24}
-      iconSize={14}
+      box={22}
+      iconSize={13}
       label={tx(active().hasLink ? "editor.editLink" : "editor.insertLink")}
       hint={tx("editor.linkOfSelection")}
       selected={active().link !== null}
@@ -479,39 +481,62 @@ export function RichTextField(props: {
   );
   const marks = (prefix: string) => <>{tool("bold", prefix)}{tool("italic", prefix)}{tool("underline", prefix)}{linkTool(prefix)}</>;
   const clearTool = (prefix: string) => (
-    <IconButton icon="remove-formatting" box={24} iconSize={14} label={tx("editor.clearFormat")} hint={tx("editor.clearFormatOfSelection")} disabled={!active().clear} onPress={clear} tooltip={tx("editor.clearFormat")} testID={`${prefix}-clear`} />
+    <IconButton icon="remove-formatting" box={22} iconSize={13} label={tx("editor.clearFormat")} hint={tx("editor.clearFormatOfSelection")} disabled={!active().clear} onPress={clear} tooltip={tx("editor.clearFormat")} testID={`${prefix}-clear`} />
   );
-
+  const sizeTool = () => (
+    <DropdownMenu
+      items={[{ id: "default", label: tx("editor.sizeDefault") }, ...richSizes.map((size) => ({ id: String(size), label: `${size} pt` }))]}
+      onSelect={(id) => sizeTo(id === "default" ? null : sizeIn(Number(id)) ?? null)}
+      label={shownSize() === null ? tx("editor.sizeDefault") : `${shownSize()} pt`}
+      tooltip={tx("editor.fontSize")}
+      variant="ghost"
+      size="xs"
+      testID={`${props.testID}-size`}
+    />
+  );
+  const alignTool = () => (
+    <DropdownMenu
+      items={alignItems()}
+      onSelect={(id) => alignTo(id === "default" ? null : (id as Align))}
+      icon={alignIcon(active().align)}
+      iconOnly
+      chevron
+      selected={active().align !== null}
+      label={tx("editor.alignValue", { align: alignName(active().align) })}
+      variant="ghost"
+      size="xs"
+      testID={`${props.testID}-align`}
+    />
+  );
   return (
-    <View class="flex-col">
-      <Toolbar class="flex-wrap items-center gap-0.5 border-b border-border bg-surface/60 px-1 pb-0.5 pt-[3px]" accessibilityLabel={tx("editor.formatting")} testID={`${props.testID}-toolbar`}>
-        <ToolbarGroup class="items-center">{marks(props.testID)}</ToolbarGroup>
-        <ToolbarGroup class="items-center border-l border-border pl-1">
-          <DropdownMenu
-            items={[{ id: "default", label: tx("editor.sizeDefault") }, ...richSizes.map((size) => ({ id: String(size), label: `${size} pt` }))]}
-            onSelect={(id) => sizeTo(id === "default" ? null : sizeIn(Number(id)) ?? null)}
-            label={shownSize() === null ? tx("editor.sizeDefault") : `${shownSize()} pt`}
-            variant="ghost"
-            class="max-w-20"
-            testID={`${props.testID}-size`}
-          />
-          <DropdownMenu
-            items={alignItems()}
-            onSelect={(id) => alignTo(id === "default" ? null : (id as Align))}
-            icon={alignIcon(active().align)}
-            label={alignName(active().align)}
-            variant="ghost"
-            class="max-w-24"
-            testID={`${props.testID}-align`}
-          />
-        </ToolbarGroup>
-        <If when={props.points === true}>
-          <ToolbarGroup class="items-center border-l border-border pl-1">
+    <View class={props.framed ? "flex-col overflow-hidden rounded-[7px] border border-input bg-surface transition-colors duration-150 focus-within:border-muted-foreground" : "flex-col"}>
+      <Toolbar class={`flex-wrap items-center gap-0.5 border-b border-border px-1 py-1 ${props.framed ? "bg-muted/60" : "bg-surface/60"}`} accessibilityLabel={tx("editor.formatting")} testID={`${props.testID}-toolbar`}>
+        <If
+          when={props.points === true}
+          else={
+            <>
+              <ToolbarGroup class="shrink-0 items-center">{marks(props.testID)}</ToolbarGroup>
+              <ToolbarGroup class="shrink-0 items-center gap-0.5">
+                {sizeTool()}
+                {alignTool()}
+              </ToolbarGroup>
+              <View class="min-w-0 flex-1" />
+              <ToolbarGroup class="shrink-0 items-center">{clearTool(props.testID)}</ToolbarGroup>
+            </>
+          }
+        >
+          <ToolbarGroup class="w-full flex-wrap items-center gap-0.5">
+            {marks(props.testID)}
+            <ToolbarSeparator class="mx-1 h-3.5 w-px bg-border" />
+            {sizeTool()}
+            {alignTool()}
+          </ToolbarGroup>
+          <ToolbarGroup class="w-full flex-wrap items-center gap-0.5">
             <IconButton
               icon="list"
               variant="filled"
-              box={24}
-              iconSize={14}
+              box={22}
+              iconSize={13}
               label={tx("editor.bulletList")}
               hint={tx("editor.bulletListOfSelection")}
               selected={active().bullet}
@@ -522,8 +547,8 @@ export function RichTextField(props: {
             <IconButton
               icon="list-ordered"
               variant="filled"
-              box={24}
-              iconSize={14}
+              box={22}
+              iconSize={13}
               label={tx("editor.orderedList")}
               hint={tx("editor.orderedListOfSelection")}
               selected={active().ordered}
@@ -531,15 +556,12 @@ export function RichTextField(props: {
               tooltip={tx("editor.orderedList")}
               testID={`${props.testID}-ordered`}
             />
-            <IconButton icon="indent-increase" box={24} iconSize={14} label={tx("editor.indent")} hint={tx("editor.indentOfSelection")} disabled={!active().indent} onPress={sink} tooltip={tx("editor.indent")} shortcut="tab" testID={`${props.testID}-indent`} />
-            <IconButton icon="indent-decrease" box={24} iconSize={14} label={tx("editor.outdent")} hint={tx("editor.outdentOfSelection")} disabled={!active().outdent} onPress={lift} tooltip={tx("editor.outdent")} shortcut="shift+tab" testID={`${props.testID}-outdent`} />
+            <IconButton icon="indent-increase" box={22} iconSize={13} label={tx("editor.indent")} hint={tx("editor.indentOfSelection")} disabled={!active().indent} onPress={sink} tooltip={tx("editor.indent")} shortcut="tab" testID={`${props.testID}-indent`} />
+            <IconButton icon="indent-decrease" box={22} iconSize={13} label={tx("editor.outdent")} hint={tx("editor.outdentOfSelection")} disabled={!active().outdent} onPress={lift} tooltip={tx("editor.outdent")} shortcut="shift+tab" testID={`${props.testID}-outdent`} />
+            <View class="min-w-1 flex-1" />
+            {clearTool(props.testID)}
           </ToolbarGroup>
         </If>
-        {clearTool(props.testID)}
-        <ToolbarGroup class="min-w-12 flex-1 justify-end">
-          <IconButton icon="undo-2" box={24} iconSize={14} label={tx("common.undo")} disabled={!props.history.canUndo()} onPress={() => step(props.history.undo)} tooltip={tx("common.undo")} shortcut="mod+z" testID={`${props.testID}-undo`} />
-          <IconButton icon="redo-2" box={24} iconSize={14} label={tx("common.redo")} disabled={!props.history.canRedo()} onPress={() => step(props.history.redo)} tooltip={tx("common.redo")} shortcut="shift+mod+z" testID={`${props.testID}-redo`} />
-        </ToolbarGroup>
       </Toolbar>
       {/* Focus can move from the text to a button in the bubble before the press is released. */}
       <View
