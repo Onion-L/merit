@@ -17,7 +17,7 @@ import { laidOut } from "../layout/use";
 import { Button, Card, Dialog, DropdownMenu, FieldControl, Heading, IconButton, SearchField, TextField } from "../ui";
 import type { MenuEntry } from "../ui";
 import { Count, EmptyState, Icon } from "../ui";
-import { cardEnter, motion, screenEnter, stagger } from "../ui/motion";
+import { claimCardEntrance, motion, screenEnter } from "../ui/motion";
 import { requestImport } from "../shell/overlays";
 import { duplicate, newBlankResume, newFromTemplate, remove, rename, saveAll } from "../shell/actions";
 import { NewResumeMenu } from "../shell/AppHeader";
@@ -93,9 +93,9 @@ function Unsaved(props: { resume: string }) {
 }
 
 /** One resume: its first page, its name, and what can be done with it. */
-function ResumeCard(props: { resume: Accessor<Resume>; index: number; onRename: (id: string) => void }) {
+function ResumeCard(props: { resume: Accessor<Resume>; index: number; enteredCards: Set<string>; onRename: (id: string) => void }) {
   const r = props.resume;
-  const enter = createMotion({ enter: cardEnter, delay: stagger(props.index) });
+  const enter = createMotion(claimCardEntrance(props.enteredCards, r().id, props.index));
   const over = signal(false);
   return (
     <View style={enter.style} class="min-w-0" testID={`resume-${r().id}`} onMouseEnter={() => over.set(true)} onMouseLeave={() => over.set(false)}>
@@ -192,6 +192,7 @@ export function Library() {
   const query = signal("");
   const sort = signal<Sort>("recent");
   const view = signal<ViewMode>("grid");
+  const enteredCards = new Set<string>();
   const renaming = signal<string | null>(null);
   const name = signal("");
   const enter = createMotion({ initial: { opacity: 1 } });
@@ -270,7 +271,7 @@ export function Library() {
             <If when={view() === "grid"}>
               <View class="grid w-full grid-cols-[repeat(auto-fill,minmax(236px,1fr))] gap-5" testID="resume-grid">
                 <Each of={shown()} key={(resume) => resume.id}>
-                  {(resume, index) => <ResumeCard resume={resume} index={index()} onRename={startRename} />}
+                  {(resume, index) => <ResumeCard resume={resume} index={index()} enteredCards={enteredCards} onRename={startRename} />}
                 </Each>
               </View>
             </If>

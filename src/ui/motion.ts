@@ -1,6 +1,7 @@
 // The app's motion: how long things take and how they move, in one place, so
 // that every transition in the app feels like the same hand. Motions follow
 // the user's reduced-motion setting on their own.
+import type { MotionOptions } from "nsh";
 
 export const motion = {
   /** Hover and press feedback. */
@@ -29,7 +30,14 @@ export const screenEnter: { opacity: number[]; translateY: ({ value: number; eas
 };
 
 /** A card arriving with the ones beside it, one after another. */
-export const cardEnter = "fadeInUp" as const;
+const cardEnter = "fadeInUp" as const;
 
 /** How far apart cards arrive, in milliseconds, and the most a card waits. */
-export const stagger = (index: number) => Math.min(index, 8) * 35;
+const stagger = (index: number) => Math.min(index, 8) * 35;
+
+/** Claims a résumé card's one entrance in this library, or gives its resting style on a later mount. */
+export function claimCardEntrance(entered: Set<string>, id: string, index: number): MotionOptions {
+  if (entered.has(id)) return { initial: { opacity: 1 } };
+  entered.add(id);
+  return { enter: cardEnter, delay: stagger(index) };
+}
