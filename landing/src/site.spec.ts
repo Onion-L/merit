@@ -3,7 +3,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { pageUrl, site, siteMeta, structuredData } from "./site.config";
+import { changelogByLocale } from "./changelog";
+import { changelogUrl, pageUrl, site, siteMeta, structuredData } from "./site.config";
 
 const read = (name: string) => readFileSync(resolve(import.meta.dir, "../public", name), "utf8");
 
@@ -24,16 +25,17 @@ describe("site download config", () => {
 });
 
 describe("what crawlers read", () => {
-  test("the sitemap lists the page in both languages, each with the same alternates", () => {
+  test("the sitemap lists the home and changelog pages in both languages, each with alternates", () => {
     const sitemap = read("sitemap.xml");
     const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
 
-    expect(urls).toEqual([pageUrl("zh"), pageUrl("en")]);
+    expect(urls).toEqual([pageUrl("zh"), pageUrl("en"), changelogUrl("zh"), changelogUrl("en")]);
     for (const url of urls) {
       expect(url.startsWith(site.url)).toBe(true);
-      expect(sitemap).toContain(`hreflang="x-default" href="${pageUrl("zh")}"`);
     }
-    expect(sitemap.match(/<url>/g)).toHaveLength(2);
+    expect(sitemap).toContain(`hreflang="x-default" href="${pageUrl("zh")}"`);
+    expect(sitemap).toContain(`hreflang="x-default" href="${changelogUrl("zh")}"`);
+    expect(sitemap.match(/<url>/g)).toHaveLength(4);
   });
 
   test("robots allows the page and names the sitemap at the site's own address", () => {
@@ -53,6 +55,24 @@ describe("what crawlers read", () => {
       expect(data.operatingSystem).toContain("macOS 14");
       expect(data.inLanguage).toBe(siteMeta[locale].htmlLang);
       expect(data.offers).toEqual({ "@type": "Offer", price: "0", priceCurrency: "USD" });
+    }
+  });
+});
+
+describe("changelog data", () => {
+  test("keeps versions, ISO dates, and GitHub release links aligned across Chinese and English", () => {
+    const zh = changelogByLocale.zh.releases;
+    const en = changelogByLocale.en.releases;
+
+    expect(zh.map((r) => r.version)).toEqual(en.map((r) => r.version));
+    expect(zh.map((r) => r.date)).toEqual(en.map((r) => r.date));
+    for (const release of zh) {
+      expect(release.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(release.tagUrl).toBe(`${site.github}/releases/tag/${release.version}`);
+      expect(release.groups.length).toBeGreaterThan(0);
+    }
+    for (let i = 1; i < zh.length; i++) {
+      expect(zh[i - 1].date >= zh[i].date).toBe(true);
     }
   });
 });

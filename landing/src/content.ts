@@ -27,6 +27,7 @@ export interface PageContent {
     titleLine2: string;
   };
   footer: {
+    changelog: string;
     github: string;
   };
 }
@@ -110,6 +111,7 @@ export const contentByLocale: Record<Locale, PageContent> = {
     },
 
     footer: {
+      changelog: "更新日志",
       github: "GitHub",
     },
   },
@@ -189,6 +191,7 @@ export const contentByLocale: Record<Locale, PageContent> = {
     },
 
     footer: {
+      changelog: "Changelog",
       github: "GitHub",
     },
   },

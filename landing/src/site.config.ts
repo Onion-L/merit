@@ -16,6 +16,22 @@ export function pageUrl(locale: Locale): string {
   return locale === "en" ? `${site.url}/?lang=en` : `${site.url}/`;
 }
 
+/** The changelog page's address in each language. */
+export function changelogUrl(locale: Locale): string {
+  return locale === "en" ? `${site.url}/changelog?lang=en` : `${site.url}/changelog`;
+}
+
+export const changelogMeta: Record<Locale, { title: string; description: string }> = {
+  zh: {
+    title: "更新日志 — Merit",
+    description: "记录 Merit for Mac 每个版本的新功能、排版改进与问题修复。",
+  },
+  en: {
+    title: "Changelog — Merit",
+    description: "New features, layout refinements, and fixes for every Merit for Mac release.",
+  },
+};
+
 export const siteMeta: Record<Locale, { title: string; description: string; requirement: string; ogLocale: string; htmlLang: string }> = {
   zh: {
     title: "Merit — 专注内容与排版的 Mac 本地简历编辑器",

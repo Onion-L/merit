@@ -12,4 +12,16 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://merit.onionl.dev/?lang=en"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://merit.onionl.dev/"/>
   </url>
+  <url>
+    <loc>https://merit.onionl.dev/changelog</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://merit.onionl.dev/changelog"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://merit.onionl.dev/changelog?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://merit.onionl.dev/changelog"/>
+  </url>
+  <url>
+    <loc>https://merit.onionl.dev/changelog?lang=en</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://merit.onionl.dev/changelog"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://merit.onionl.dev/changelog?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://merit.onionl.dev/changelog"/>
+  </url>
 </urlset>
