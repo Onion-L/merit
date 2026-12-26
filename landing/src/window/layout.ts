@@ -1,6 +1,3 @@
-/* Résumé layout: a port of the app's src/layout (flow, compose, paginate), its text measured by a browser's canvas
-   where the app asks the platform's own text engine. It gives the pages the window shows: the same items the app's
-   preview draws, in page points. It runs in a page only: it measures as it loads. */
 import { A4, blockKey } from "./types";
 import type { BlockRef, Entry, Face, Item, LaidOut, ListModule, Page, PlacedBlock, Resume, ResumeStyle, RichBlock, RichText, TemplateId } from "./types";
 
@@ -38,7 +35,6 @@ export const DENSITY_PRESETS: Record<Density, DensityStyle> = {
 };
 const DENSITY_TOLERANCE = 0.15;
 const KEPT_TO_HUNDREDTHS = 0.001;
-/** The density a style reads as, read off its four numbers alone (app D25). */
 export function densityOf(style: ResumeStyle): Density | null {
   let match: Density | null = null;
   let nearest = Infinity;
@@ -77,7 +73,6 @@ function luminance(red: number, green: number, blue: number): number {
   return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
 }
 
-/** An accent darkened until it stands out from white. */
 function readableAccent(accent: string): string {
   const match = /^#([0-9a-f]{6})$/i.exec(accent);
   if (!match) return PAPER.ink;
@@ -112,7 +107,6 @@ function resumeLanguage(resume: Resume): "zh" | "en" {
   const sample = [
     resume.basics.name,
     resume.basics.title,
-    // The head's extras are words of the page as any section's are, as the app's `dateStyleOf` reads them.
     ...resume.basics.extras.flatMap((extra) => [extra.label, extra.value]),
     ...resume.summary.flatMap((b) => b.runs.map((r) => r.text)),
     ...resume.work.flatMap((e) => [e.company, e.role]),
@@ -143,8 +137,7 @@ function moduleEmpty(resume: Resume, module: string): boolean {
 const hiddenSection = (resume: Resume, module: string): boolean => resume.hidden.includes(module);
 const showsSection = (resume: Resume, module: string): boolean => !hiddenSection(resume, module) && !moduleEmpty(resume, module);
 
-/* ---- measuring: the browser's own text engine, asked as the app asks the platform's ---- */
-const measureContext = document.createElement("canvas").getContext("2d")!; // a page always has a 2D context
+const measureContext = document.createElement("canvas").getContext("2d")!;
 const measured = new Map<string, { width: number }>();
 function metrics(text: string, face: Face): { width: number } {
   const key = `${face.italic ? "i" : ""}${face.weight}|${face.size}|${face.family}|${face.tracking ?? 0}|${text}`;
@@ -160,12 +153,10 @@ function metrics(text: string, face: Face): { width: number } {
 }
 const measure = (text: string, face: Face): number => (text === "" ? 0 : metrics(text, face).width);
 
-/* ---- flow: lines, clusters ---- */
 type Align = "left" | "center" | "right" | "justify";
 
 interface RunStyle {
   scale?: number;
-  /** A size in points of its own, where a run is set in one. */
   size?: number;
   weight?: number;
   color?: string;
@@ -173,11 +164,9 @@ interface RunStyle {
   tracking?: number;
   link?: string;
   underline?: boolean;
-  /** A face other than the column's; none is set by the templates, which set the résumé's font once. */
   family?: string;
 }
 
-/** A run as a column lays it: its face's size, weight and color resolved. */
 interface KitRun extends RunStyle {
   text: string;
   size: number;
@@ -192,7 +181,6 @@ interface Style {
   color: string;
 }
 
-/** A column of text: a style, and its width. */
 interface Column extends Style {
   width: number;
 }
@@ -204,7 +192,6 @@ interface ParaOptions {
   firstLine?: number;
   align?: Align;
   lineHeight?: number;
-  /** Runs set at the end of the first line, as a date is: a paragraph too long for them goes without them. */
   end?: KitRun[];
 }
 
@@ -261,7 +248,6 @@ function wrap(runs: KitRun[], column: Column, options: ParaOptions): Line[] {
   const lines: Line[] = [];
   let line: (typeof tokens)[number][] = [];
   let width = 0;
-  /** Ends the line being laid; `last` is the line the paragraph ends on, which a justified line leaves at its own width. */
   const emit = (last = false) => {
     while (line.length > 0 && line[line.length - 1]!.space) width -= line.pop()!.width;
     const first = lines.length === 0;
@@ -273,7 +259,6 @@ function wrap(runs: KitRun[], column: Column, options: ParaOptions): Line[] {
     const start = first ? firstLine : indent;
     const available = room(lines.length) - (first ? endRoom : 0);
     const shift = align === "center" ? (available - width) / 2 : align === "right" ? available - width : 0;
-    // What a justified line has to give out: its spaces first, and between its characters where it has none to give.
     const extra = align === "justify" && !last && line.length > 1 ? Math.max(0, available - width) : 0;
     const spaces = line.reduce((count, token) => count + (token.space ? 1 : 0), 0);
     const perSpace = spaces > 0 ? extra / spaces : 0;
@@ -318,7 +303,6 @@ function wrap(runs: KitRun[], column: Column, options: ParaOptions): Line[] {
         if (token.space && line.length === 0) continue;
       }
     }
-    // A word wider than the room it has — a URL, a code name — is broken between its characters: a page keeps all its words.
     let word = token;
     while (word.text.length > 1) {
       const available = room(lines.length) - (lines.length === 0 ? endRoom : 0);
@@ -343,7 +327,6 @@ function wrap(runs: KitRun[], column: Column, options: ParaOptions): Line[] {
   return lines;
 }
 
-/** How many characters of `text` fit `room` in `face`: one, even when not even one does, so a word always moves a line at a time. */
 function longestPrefix(text: string, face: Face, room: number): number {
   let low = 1;
   let high = text.length;
@@ -437,7 +420,6 @@ class Flow {
   }
 }
 
-/* ---- compose: the templates ---- */
 interface Look {
   nameScale: number;
   nameWeight: number;
@@ -458,7 +440,6 @@ interface Look {
   mark: string;
   entryGap: number;
   headRule: boolean;
-  /** A tinted band behind the head, the width of the column: the head the template sets apart. */
   headBand: boolean;
   entryRule: boolean;
   rail: boolean;
@@ -518,7 +499,6 @@ class Kit {
 function point(group: Group, kit: Kit, runs: KitRun[], ref: BlockRef, mark: string, markColor: string, top: number, options: { level?: number; align?: Align } = {}) {
   const lead = `${mark}  `;
   const hang = measure(lead, { family: kit.family, size: kit.size, weight: 400 }) + 1;
-  // A deeper item's mark stands under what the item above it says, and no lower than its own.
   const inset = (options.level ?? 0) * (hang + 12);
   group.para([kit.run(lead, { color: markColor }), ...runs], { ref, indent: hang + inset, firstLine: -hang, top, align: options.align });
 }
@@ -541,7 +521,6 @@ function contacts(resume: Resume, kit: Kit): KitRun[] {
   add(phone);
   add(location);
   add(website, { link: kit.address(website), underline: true });
-  // What the user added to the head beside its fields: a pair with both its sides in, said as the résumé's language says a label and its value.
   const colon = kit.lang === "zh" ? "：" : ": ";
   for (const extra of extras) {
     if (!extra.label.trim() || !extra.value.trim()) continue;
@@ -553,9 +532,7 @@ function contacts(resume: Resume, kit: Kit): KitRun[] {
 function head(flow: Flow, kit: Kit, look: Look) {
   const resume = kit.resume;
   const ref: BlockRef = { module: "basics" };
-  // The photo is drawn only while its résumé shows it: hidden, the head lays out as if there were none, and the photo's data stays.
   const photo = look.photo && resume.basics.avatar && resume.basics.showAvatar ? { ...look.photo, src: resume.basics.avatar } : null;
-  // A look that centers its words hangs the photo over them; the others set the words beside it.
   const above = photo !== null && look.centered;
   const beside = photo === null || above ? 0 : photo.width + 12;
   const align: Align = look.centered ? "center" : "left";
@@ -573,8 +550,6 @@ function head(flow: Flow, kit: Kit, look: Look) {
     }
     if (photo) group.add([{ kind: "image", x: above ? (flow.width - photo.width) / 2 : 0, y: 0, width: photo.width, height: photo.height, radius: photo.radius, src: photo.src, ref }], 0, 0);
     group.atLeast(photo ? (above ? photo.height + 8 : photo.height) : 0);
-    // A look that bands its head sets the tint down first, so every word of the head stands on it; the words keep the
-    // place the photo's box gives them, the band breathing six points above and below and no further.
     if (look.headBand) {
       const content = Math.max(y, photo ? photo.height : 0);
       group.items.unshift({ kind: "fill", x: 0, y: -6, width: flow.width, height: content + 12, radius: 6, color: tint(resume.style.accent, 0.08), ref });
@@ -638,7 +613,6 @@ function summarySection(flow: Flow, kit: Kit, look: Look, open: Open) {
   });
 }
 
-/** The number each item of a numbered list is given, by the block's place in the text, and `null` for every block that is not one. */
 function numbersOf(rich: RichText): (number | null)[] {
   const count = [0, 0];
   return rich.map((block) => {
@@ -653,7 +627,6 @@ function numbersOf(rich: RichText): (number | null)[] {
   });
 }
 
-/** The mark an item of a list hangs under: the template's bullet, or its number — a letter for a list a level deep, as the app draws it. */
 const markOf = (look: Look, block: RichBlock, number: number | null): string => {
   if (block.list !== "ordered" || number === null) return look.mark;
   return block.level ? `${String.fromCharCode(96 + ((number - 1) % 26) + 1)}.` : `${number}.`;
@@ -756,7 +729,6 @@ function listOfPoints(flow: Flow, kit: Kit, look: Look, open: Open, module: stri
   });
 }
 
-/** What the person knows: one text, a paragraph or a point for each of its blocks, as the summary is. */
 function skillSection(flow: Flow, kit: Kit, look: Look, open: Open) {
   const ref: BlockRef = { module: "skills" };
   open("skills", ref);
@@ -830,7 +802,6 @@ function oneColumn(kit: Kit, width: number): Cluster[] {
 const BESIDE = ["languages", "certificates"];
 const isBeside = (module: string) => BESIDE.includes(module);
 
-/** The sections the asymmetric template sets in its narrow column: what the person knows. Its certificates and everything else it says go in the main column. */
 const NARROW = ["languages"];
 const isNarrow = (module: string) => NARROW.includes(module);
 
@@ -852,7 +823,6 @@ function twoColumns(kit: Kit, margin: number, width: number): Item[][] {
   const basics: BlockRef = { module: "basics" };
   const order = sectionOrderOf(resume);
 
-  // The photo is drawn only while its résumé shows it.
   if (resume.basics.avatar && resume.basics.showAvatar) side.image({ ref: basics, width: 64, height: 64, radius: 32, src: resume.basics.avatar, align: "center", keepWithNext: true });
   const ways = contacts(resume, kit).filter((run) => run.text !== "  ·  ");
   ways.forEach((run, index) => {
@@ -881,7 +851,6 @@ function twoColumns(kit: Kit, margin: number, width: number): Item[][] {
     languages: () => named("languages", (entry) => kit.level(entry.proficiency)),
     certificates: () => named("certificates", (entry) => [entry.issuer.trim(), kit.date(entry.date)].filter(Boolean).join(" · ")),
   };
-  // Skills is a text: its heading, then its paragraphs and points.
   const sideSkills = () => {
     sideHeading("skills", { module: "skills" });
     side.group({ ref: { module: "skills" }, top: 6, breakable: true }, (group) => points(group, kit, resume.skills, { module: "skills" }, LOOKS.classic!, 0));
@@ -907,10 +876,6 @@ function twoColumns(kit: Kit, margin: number, width: number): Item[][] {
   return pages;
 }
 
-/**
- * The asymmetric template: a narrow column of about a third — who the person is and what they know — beside a main
- * column of about two thirds of what they did, so a résumé with little in it still fills its page (D30).
- */
 function sidebar(kit: Kit, margin: number, width: number): Item[][] {
   const resume = kit.resume;
   const sideWidth = Math.round(width * 0.3);
@@ -921,20 +886,16 @@ function sidebar(kit: Kit, margin: number, width: number): Item[][] {
   const basics: BlockRef = { module: "basics" };
   const order = sectionOrderOf(resume);
 
-  // The narrow column: a card over the photo and the ways to reach the person, then a card for each thing they know.
-  // Each card is a cluster of its own, so it moves whole between pages and never straddles a page's edge.
   const card = (top: number, ref: BlockRef, build: (inner: Group) => void): void => {
     side.group({ ref, top }, (group) => {
       const inner = new Group(side.width - 12, side.style);
       build(inner);
-      // The tint goes down first, so the card's words stand on it.
       group.items.push({ kind: "fill", x: 0, y: 0, width: side.width, height: inner.y + 10, radius: 5, color: tint(resume.style.accent, 0.06), ref });
       group.add(inner.items, 6, 5);
       group.y = inner.y + 10;
     });
   };
   const ways = contacts(resume, kit).filter((run) => run.text !== "  ·  ");
-  // The photo is drawn only while its résumé shows it, centered in the card as it is in the column.
   const photoSrc = resume.basics.avatar && resume.basics.showAvatar ? resume.basics.avatar : null;
   if (photoSrc || ways.length > 0) {
     card(0, basics, (inner) => {
@@ -945,7 +906,6 @@ function sidebar(kit: Kit, margin: number, width: number): Item[][] {
       ways.forEach((run) => inner.para([run], { ref: basics, top: 5, align: "center" }));
     });
   }
-  // A thing they know is named over its entries, on a card of its own (D30).
   const carded = (module: ListModule, detail: (entry: Entry) => string) => {
     const entries = kit.resume[module].filter((entry) => !entryEmpty(entry));
     if (entries.length === 0) return;
@@ -963,7 +923,6 @@ function sidebar(kit: Kit, margin: number, width: number): Item[][] {
   const known: Record<string, () => void> = {
     languages: () => carded("languages", (entry) => kit.level(entry.proficiency)),
   };
-  // Skills is a text of its own on a card, as the summary is a text in the main column.
   const sideSkills = () => {
     card(gap, { module: "skills" }, (inner) => {
       const ref: BlockRef = { module: "skills" };
@@ -973,7 +932,6 @@ function sidebar(kit: Kit, margin: number, width: number): Item[][] {
       points(inner, kit, resume.skills, ref, LOOKS.classic!, 0);
     });
   };
-  // The main column opens with the name and the title, before any section: the head is always first, however the sections are ordered.
   main.para([kit.run(resume.basics.name, { scale: 1.9, weight: 700, tracking: -0.2 })], { ref: basics, lineHeight: kit.lineHeight * 1.9 }, { keepWithNext: true });
   if (resume.basics.title.trim()) main.para([kit.run(resume.basics.title, { scale: 1.1, weight: 500, color: kit.accent })], { ref: basics, top: 2 }, { keepWithNext: true });
   for (const module of order) {
@@ -994,7 +952,6 @@ function sidebar(kit: Kit, margin: number, width: number): Item[][] {
   return pages;
 }
 
-/* ---- paginate ---- */
 const KEPT = 2;
 
 interface Row {
@@ -1125,7 +1082,6 @@ function paginate(clusters: Cluster[], height: number): Item[][] {
   return pages;
 }
 
-/** A résumé on its A4 pages: the items of each page in page points, and the box of each block on it. */
 export function layoutResume(resume: Resume): LaidOut {
   const kit = new Kit(resume);
   const margin = resume.style.margin;

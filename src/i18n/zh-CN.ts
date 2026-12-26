@@ -1,5 +1,3 @@
-// The app's words in Simplified Chinese: the source of every message key.
-// The other languages (en.ts) must have each of these keys.
 export const zh = {
 
   "common.ok": "好",

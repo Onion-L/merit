@@ -1,4 +1,3 @@
-// The animation's script, without a page: the engine is pure, so any moment can be sought and checked.
 import { describe, expect, test } from "bun:test";
 import { FIT_SCALE } from "./sizes";
 import { standInForThePage } from "./testing";
@@ -8,7 +7,6 @@ const { meritEngine } = await import("./engine");
 const { SAMPLE } = await import("./sample");
 import type { Resume } from "./types";
 
-/** The résumé as it is written, without what the animation keeps of each entry's arrival. */
 const written = (resume: Resume): Resume => JSON.parse(JSON.stringify(resume, (key: string, value: unknown) => (key.startsWith("_") ? undefined : value))) as Resume;
 
 describe("the window's animation", () => {
@@ -23,7 +21,7 @@ describe("the window's animation", () => {
 
   test("seeked to its end, the whole sample is written and saved, the page still in view whole", () => {
     const S = engine.seek(engine.duration);
-    expect(written(S.resume)).toEqual({ ...SAMPLE, name: "Sam Taylor" }); // a résumé not yet named takes the person's name
+    expect(written(S.resume)).toEqual({ ...SAMPLE, name: "Sam Taylor" });
     expect(S.tabTitle).toBe("Sam Taylor");
     expect([S.dirty, S.saving]).toEqual([false, false]);
     expect([S.zoom, S.scale]).toEqual(["fit", FIT_SCALE]);

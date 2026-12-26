@@ -1,5 +1,3 @@
-// A résumé's page as wide as its frame is: the window's own drawing of the app's layout (`window/pages.ts` gives what
-// it holds). Its frame keeps the page's shape before anything is drawn in it, so nothing moves when the page arrives.
 import { useEffect, useRef, useState } from "react";
 import { A4 } from "../window/types";
 

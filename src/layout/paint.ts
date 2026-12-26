@@ -1,5 +1,3 @@
-// A page painted on a canvas, for the PNG export: the same items the preview
-// shows, at the same places, so the image is what was on screen.
 import { OffscreenCanvas } from "nsh";
 import type { CanvasRenderingContext2D } from "nsh";
 import { paper } from "./document";
@@ -8,7 +6,6 @@ import { baselineOf } from "./measure";
 import type { Measurer } from "./measure";
 import { coverIn } from "./picture";
 
-/** The pixels of a page exported as an image, per point: twice the page's points, sharp on any screen and in print. */
 export const EXPORT_SCALE = 2;
 
 export function roundedPath(cx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number): void {
@@ -22,14 +19,12 @@ export function roundedPath(cx: CanvasRenderingContext2D, x: number, y: number, 
   cx.closePath();
 }
 
-/** The picture in its box: its centered piece, where its own size can be read, else the whole of it as it was drawn. */
 function drawPicture(cx: CanvasRenderingContext2D, item: ImageItem): void {
   const piece = coverIn(item.src, item.width, item.height);
   if (piece) cx.drawImage(item.src, piece.x, piece.y, piece.width, piece.height, item.x, item.y, item.width, item.height);
   else cx.drawImage(item.src, item.x, item.y, item.width, item.height);
 }
 
-/** Paints the page on a canvas of the page's size, in points. */
 export function paintPage(page: Page, cx: CanvasRenderingContext2D, measurer: Measurer): void {
   cx.fillStyle = paper.white;
   cx.fillRect(0, 0, page.width, page.height);
@@ -64,7 +59,6 @@ export function paintPage(page: Page, cx: CanvasRenderingContext2D, measurer: Me
         const y = baselineOf(measurer, item.face, item.y, item.height);
         const tracking = item.face.tracking ?? 0;
         if (tracking) {
-          // Letter spacing the text engine is not asked for here: each character is set on its own.
           let x = item.x;
           for (const char of item.text) {
             cx.fillText(char, x, y);
@@ -82,7 +76,6 @@ export function paintPage(page: Page, cx: CanvasRenderingContext2D, measurer: Me
   }
 }
 
-/** The page as a PNG image. Not on a platform that renders off its screen: there it rejects. */
 export async function pageToPng(page: Page, measurer: Measurer, scale = EXPORT_SCALE): Promise<Blob> {
   const canvas = new OffscreenCanvas(page.width, page.height);
   paintPage(page, canvas.getContext("2d"), measurer);

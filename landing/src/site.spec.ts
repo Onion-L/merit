@@ -1,5 +1,3 @@
-// Verifies the landing site's release download URL stays aligned with the Release workflow asset name, and that what
-// crawlers read (robots, sitemap, structured data) points at the same address.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";

@@ -12,7 +12,6 @@ const measurer = new Measurer();
 
 installTranslations();
 
-/** Builds a sample-based resume with `jobCount` extra work entries, set in standard density by default. */
 function extendedSample(options: { template?: Resume["template"]; extraJobs?: number; bulletsPerJob?: number; summaryRepeat?: number; density?: keyof typeof densityPresets } = {}): Resume {
   const sample = createSampleResume();
   const preset = densityPresets[options.density ?? "standard"];
@@ -51,7 +50,6 @@ test("page analysis reports single page without flagging sparse last page", () =
 });
 
 test("page analysis flags two pages below 30% fill across classic and twocolumn, and ignores pages at or above 30% or 3+ pages", () => {
-  // Sparse two-page classic resume (< 30% on page 2).
   let sparseClassic: Resume | null = null;
   for (let repeat = 2; repeat <= 16; repeat++) {
     const candidate = extendedSample({ extraJobs: 1, bulletsPerJob: 2, summaryRepeat: repeat });
@@ -65,7 +63,6 @@ test("page analysis flags two pages below 30% fill across classic and twocolumn,
   }
   expect(sparseClassic).not.toBeNull();
 
-  // Sparse two-page twocolumn resume must ignore the full-page sidebar tint fill when measuring fill.
   let sparseTwoCol: Resume | null = null;
   for (let extra = 1; extra <= 4; extra++) {
     for (let repeat = 1; repeat <= 16; repeat++) {
@@ -82,14 +79,12 @@ test("page analysis flags two pages below 30% fill across classic and twocolumn,
   }
   expect(sparseTwoCol).not.toBeNull();
 
-  // Dense two-page resume (>= 30% fill on page 2) is NOT flagged as sparse.
   const denseTwoPage = extendedSample({ extraJobs: 3, bulletsPerJob: 4 });
   const denseAnalysis = analyzePages(layoutResume(denseTwoPage, measurer).document, denseTwoPage.style.margin);
   expect(denseAnalysis.totalPages).toBe(2);
   expect(denseAnalysis.lastPageFill).toBeGreaterThanOrEqual(SPARSE_LAST_PAGE_THRESHOLD);
   expect(denseAnalysis.sparseLastPage).toBe(false);
 
-  // 3+ pages is NOT flagged as sparse even if page 3 is tiny.
   const threePage = extendedSample({ extraJobs: 7, bulletsPerJob: 5 });
   const threeAnalysis = analyzePages(layoutResume(threePage, measurer).document, threePage.style.margin);
   expect(threeAnalysis.totalPages).toBeGreaterThanOrEqual(3);
@@ -107,7 +102,6 @@ test("one-page optimization is a no-op when already 1 page", () => {
 });
 
 test("one-page optimization follows strict priority order margin -> sectionGap -> lineHeight -> fontSize", () => {
-  // Stage 1: Margin reduction alone fits a barely overflowing resume -> stops cleanly before touching sectionGap/lineHeight/fontSize.
   let stage1: Resume | null = null;
   for (let repeat = 2; repeat <= 18; repeat++) {
     const candidate = extendedSample({ extraJobs: 1, bulletsPerJob: 1, summaryRepeat: repeat });
@@ -126,7 +120,6 @@ test("one-page optimization follows strict priority order margin -> sectionGap -
   }
   expect(stage1).not.toBeNull();
 
-  // Stage 2: Tighter overflow reaches sectionGap after margin hits its floor, leaving lineHeight and fontSize untouched.
   let stage2: Resume | null = null;
   for (let bullets = 2; bullets <= 4; bullets++) {
     for (let repeat = 1; repeat <= 16; repeat++) {
@@ -147,7 +140,6 @@ test("one-page optimization follows strict priority order margin -> sectionGap -
   }
   expect(stage2).not.toBeNull();
 
-  // Stage 3: Tighter overflow reaches lineHeight after margin and sectionGap hit their floors, leaving fontSize untouched.
   let stage3: Resume | null = null;
   for (let extra = 1; extra <= 2; extra++) {
     for (let bullets = 2; bullets <= 4; bullets++) {
@@ -173,7 +165,6 @@ test("one-page optimization follows strict priority order margin -> sectionGap -
   }
   expect(stage3).not.toBeNull();
 
-  // Stage 4: Deeper 2-page overflow reaches fontSize only after margin, sectionGap, and lineHeight hit their floors.
   let stageFont: Resume | null = null;
   for (let extra = 2; extra <= 3; extra++) {
     for (let bullets = 2; bullets <= 5; bullets++) {
@@ -212,7 +203,6 @@ test("one-page optimization tightens to readable limits when looser settings sti
   expect(hasTightenHeadroom(before)).toBe(true);
   expect(hasTightenHeadroom(tightened.style)).toBe(false);
 
-  // Repeating once already at the readable floor keeps style untouched with the exact overflow line count.
   const atFloor: Resume = { ...heavy, style: tightened.style };
   const repeat = optimizeToOnePage(atFloor, measurer);
   expect(repeat.fit).toBe(false);
@@ -221,14 +211,12 @@ test("one-page optimization tightens to readable limits when looser settings sti
   expect(repeat.style).toEqual(tightened.style);
   expect(repeat.overflowLines).toBe(overflowLinesOf(layoutResume(atFloor, measurer).document, atFloor.style));
 
-  // Even when a user previously set a tighter margin below the floor, optimization never loosens it back up.
   const tightUser: Resume = { ...heavy, style: { ...heavy.style, margin: styleLimits.margin.min } };
   const customRes = optimizeToOnePage(tightUser, measurer);
   expect(customRes.fit).toBe(false);
   expect(customRes.applied).toBe(true);
   expect(customRes.style.margin).toBe(styleLimits.margin.min);
 
-  // Line heights and margins stay free of floating-point noise (e.g. "1.2999999999999998").
   const slightlySmaller = extendedSample({ extraJobs: 1, bulletsPerJob: 2, summaryRepeat: 6 });
   const clean = optimizeToOnePage(slightlySmaller, measurer);
   expect(clean.fit).toBe(true);

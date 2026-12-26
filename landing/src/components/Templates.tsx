@@ -1,5 +1,3 @@
-// The app's nine templates, laid out by the app's own layout. The viewer holds still while scrolling wipes each template
-// into the next; reduced motion keeps the ordinary, manually controlled viewer.
 import { useEffect, useRef, useState } from "react";
 import { getContent } from "../content";
 import { useLocale } from "../i18n";
@@ -28,7 +26,6 @@ export function Templates() {
   const [position, setPosition] = useState(0);
   const currentPosition = useRef(position);
   currentPosition.current = position;
-  /** A custom accent belongs to the viewer, so it stays chosen across template boundaries. */
   const [accent, setAccent] = useState<string | null>(null);
   const [defaultAccents, setDefaultAccents] = useState<Record<TemplateId, string> | null>(null);
   const [pageSet, setPageSet] = useState<PageSet | null>(null);
@@ -41,11 +38,11 @@ export function Templates() {
     let alive = true;
     import("../window/pages")
       .then((module) => {
-        if (!alive) return; // the page went while the module was loading
+        if (!alive) return;
         pages.current = module;
         setReady(true);
       })
-      .catch(() => setReady(true)); // a page that cannot measure shows the frame, empty
+      .catch(() => setReady(true));
     return () => {
       alive = false;
     };

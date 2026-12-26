@@ -1,6 +1,3 @@
-// The fields panel's foot, without a browser: the quiet row that makes a module of the user's own stands
-// at its end, in the window's own words. The row is a picture of the app's ([D27](../../../docs/DECISION.md));
-// how the window is drawn beside the app is read off the two of them (see AGENTS.md).
 import { describe, expect, test } from "bun:test";
 import { standInForThePage } from "./testing";
 

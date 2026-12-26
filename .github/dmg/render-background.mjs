@@ -1,5 +1,3 @@
-// Renders the Retina DMG installer background (@1x 660x400 and @2x 1320x800) with headless Chrome.
-// Re-run with `bun .github/dmg/render-background.mjs` whenever the installer window artwork changes.
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

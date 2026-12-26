@@ -1,6 +1,3 @@
-// The controls a resume's fields are written in: a line of text checked as
-// what it claims to be, and a start and an end. A record's points are written
-// in `RichTextField`, as the summary is.
 import { Button as BaseButton, Popover } from "nsh/base";
 import { Text, View, effect, signal, untracked } from "nsh";
 import type { Accessor, InputRef, JSX } from "nsh";
@@ -11,11 +8,9 @@ import { uiLanguage } from "../store/settings";
 import { FieldControl, Icon, IconButton, TextField, Toggle, monthIsOff } from "../ui";
 import { easeOutCurve, popupMotion } from "../ui/motion";
 
-/** A field's name over its control, and what is wrong with the value under it once the user has left it. */
 export function Field(props: {
   label: string;
   optional?: boolean;
-  /** Why the value does not read as what the field asks for. */
   problem?: string | null;
   children?: JSX.Element;
   testID?: string;
@@ -37,7 +32,6 @@ export function Field(props: {
   );
 }
 
-/** What is wrong with a line of text, if anything. */
 export function problemOf(kind: "text" | "email" | "url" | "month", value: string): string | null {
   const text = value.trim();
   if (text === "") return null;
@@ -47,7 +41,6 @@ export function problemOf(kind: "text" | "email" | "url" | "month", value: strin
   return null;
 }
 
-/** Only a month's digits and its one dash, in the order the format has them. */
 const monthShape = (text: string): string => {
   const digits = text.replace(/[^\d]/g, "").slice(0, 6);
   return digits.length > 4 ? `${digits.slice(0, 4)}-${digits.slice(4)}` : digits;
@@ -61,10 +54,8 @@ export interface LineInputProps {
   onFocus?: () => void;
   onBlur?: () => void;
   onSubmit?: () => void;
-  /** Return reports `onSubmit` and leaves the focus where it is, as a list needs. */
   keepFocusOnReturn?: boolean;
   autoFocus?: boolean;
-  /** The whole value is selected when the field takes the focus. */
   selectAllOnFocus?: boolean;
   ref?: (node: InputRef) => void;
   onKeyDown?: (event: { key: string; modifiers: { alt: boolean; altGraph: boolean; shift: boolean }; preventDefault?: () => void }) => void;
@@ -72,7 +63,6 @@ export interface LineInputProps {
   testID?: string;
 }
 
-/** A line of text in the panel's box; a month's digits fall into place around its dash. */
 export function LineInput(props: LineInputProps) {
   const month = props.kind === "month";
   return (
@@ -97,24 +87,17 @@ export function LineInput(props: LineInputProps) {
   );
 }
 
-/** The months as the app's languages name them, for the picker's grid: a month is chosen by its name under its year. */
 const monthNames: Record<UiLanguage, string[]> = {
   zh: ["1 月", "2 月", "3 月", "4 月", "5 月", "6 月", "7 月", "8 月", "9 月", "10 月", "11 月", "12 月"],
   en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
 };
 
-/** The months of the picker's grid, three to a row. */
 const monthsByRow: number[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12]];
 
-/**
- * A month written or picked: the line stays, and a calendar beside it opens the year's months to choose. The picker opens on the
- * month the field holds, or on this one where it holds none; a month chosen is the field's value, and the picker closes.
- */
 function MonthPicker(props: { value: string; onChange: (value: string) => void; accessibilityLabel: string; testID: string }) {
   const open = signal(false);
   const shown = signal(fieldYear(props.value));
   const chosen = () => (isMonth(props.value.trim()) ? Number(props.value.trim().slice(5, 7)) : 0);
-  // Each opening starts on the month the field holds: what was paged through last time is not there for the next.
   effect(() => {
     if (open()) untracked(() => shown.set(fieldYear(props.value)));
   });
@@ -193,10 +176,8 @@ function MonthPicker(props: { value: string; onChange: (value: string) => void; 
   );
 }
 
-/** The year a month field's picker opens on: the field's own, or this one where the field holds no month. */
 const fieldYear = (value: string): number => (isMonth(value.trim()) ? Number(value.trim().slice(0, 4)) : new Date().getFullYear());
 
-/** A month's line, with the picker beside it: the field as it was, and the calendar's button where it now stands. */
 function MonthInput(props: { value: string; onChange: (value: string) => void; onFocus?: () => void; onBlur?: () => void; accessibilityLabel: string; testID: string }) {
   return (
     <View class="flex-row items-center gap-1">
@@ -208,12 +189,10 @@ function MonthInput(props: { value: string; onChange: (value: string) => void; o
   );
 }
 
-/** A start and an end: two months side by side; one still going ends in the present. */
 export function PeriodInput(props: {
   start: string;
   end: string;
   current: boolean;
-  /** The record can still be going, so it offers "Present". */
   allowCurrent: boolean;
   onStart: (value: string) => void;
   onEnd: (value: string) => void;

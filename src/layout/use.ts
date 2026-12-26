@@ -1,5 +1,3 @@
-// A resume's pages as a screen keeps them: laid out again when the resume
-// changes, and once the app's fonts are all there to measure with.
 import { computed } from "nsh";
 import type { Accessor } from "nsh";
 import type { Resume } from "../domain/resume";

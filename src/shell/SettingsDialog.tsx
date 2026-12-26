@@ -1,6 +1,3 @@
-// What the user chooses for the app itself: the language of its words, its
-// appearance, and whether a change is written as it is made. Each takes
-// effect at once.
 import { Text, View, appInfo } from "nsh";
 import { tx } from "../i18n";
 import { appearanceChoice, autoSaveChoice, chooseAppearance, chooseAutoSave, chooseLanguage, languageChoice } from "../store/settings";
@@ -8,7 +5,6 @@ import type { Appearance, LanguageChoice } from "../store/settings";
 import { Dialog, FieldRow, SegmentedControl, Toggle } from "../ui";
 import { settingsOpen, showSettings } from "./overlays";
 
-// Asked for when drawn: the words are those of the language shown then, not the one when the app loaded.
 const languageItems = () => [
   { id: "system", label: tx("settings.languageSystem") },
   { id: "zh", label: "简体中文" },

@@ -1,8 +1,3 @@
-// The top of the window: one row. On the desktops the system's window
-// controls sit at its left, over a `TitleBar` layer that keeps the window
-// movable; the row itself holds the library as its icon, each open resume as
-// a pill, and the way to start one, with the actions the screen in front has
-// at its right. The name of what is shown is the name of its tab.
 import { Tab, TitleBar } from "nsh/base";
 import { isAvailable } from "nsh/desktop";
 import { View } from "nsh";
@@ -15,13 +10,10 @@ import { Button, DocTab, DropdownMenu, Icon, IconButton } from "../ui";
 import { requestExport, requestImport, requestTemplate, showSettings } from "./overlays";
 import { closeTab, newBlankResume } from "./actions";
 
-/** The header's height, in points. The row keeps the room the system's controls need at its left, and nothing in it is taller than 28. */
 export const HEADER_ROW = 48;
 
-/** How far the row's content sits from its left edge, past the system's window controls. */
 const CONTROLS_ROOM = 88;
 
-/** The tab of the library, among the tabs of the resumes that are open. */
 const LIBRARY = "library";
 
 interface TabDef {
@@ -31,21 +23,18 @@ interface TabDef {
   closable?: boolean;
 }
 
-/** The ways to start a resume, as the header's menu and the library's both offer them. */
 const startItems = (): MenuEntry[] => [
   { id: "blank", label: tx("library.blankResume"), icon: "file-plus", shortcut: "mod+n" },
   { id: "template", label: tx("library.fromTemplate"), icon: "layout-template" },
   { id: "import", label: tx("library.importFile"), icon: "file-up", shortcut: "mod+i" },
 ];
 
-/** Starts a resume the way its menu's item says: empty, from a template, or from a file. */
 export function startWith(id: string): void {
   if (id === "blank") newBlankResume();
   else if (id === "template") requestTemplate();
   else requestImport();
 }
 
-/** The way to start a resume. The header shows it as a plus; the library, as its own button. */
 export function NewResumeMenu(props: { testID: string; variant?: ButtonVariant; iconOnly?: boolean }) {
   return <DropdownMenu testID={props.testID} label={tx("library.newResume")} icon="plus" iconOnly={props.iconOnly ?? true} variant={props.variant} items={startItems()} onSelect={startWith} />;
 }
@@ -69,12 +58,10 @@ export function AppHeader() {
         style={{ height: HEADER_ROW, paddingLeft: isAvailable ? CONTROLS_ROOM : undefined }}
         testID="app-tab-strip"
       >
-        {/* `TitleBar` keeps the window movable and the system's controls clear of this row */}
         <If when={isAvailable}>
           <TitleBar class="absolute inset-0" testID="app-title-bar" />
         </If>
 
-        {/* The tabs give up their width before they push the actions off the window; past that they are cut, as they were. The way to add one stays outside the cut, where its tip can show. */}
         <View class="min-w-0 shrink flex-row items-center gap-1" testID="doc-tabs">
           <View class="min-w-0 shrink flex-row items-center gap-1 overflow-hidden" testID="doc-tab-list">
             <Each of={tabs()} key={(tab) => tab.id}>
@@ -106,7 +93,6 @@ export function AppHeader() {
           <NewResumeMenu testID="new-tab" />
         </View>
 
-        {/* the room between the tabs and the actions moves the window */}
         <View class="min-w-0 flex-1 self-stretch" desktop={{ windowDrag: true }} />
 
         <View class="flex-row items-center gap-2" testID="title-actions">

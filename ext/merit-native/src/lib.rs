@@ -1,41 +1,25 @@
-//! The app's own Rust: the system's save panel, where an export goes.
-//!
-//! TSX makes the files and hands them here by name and bytes. The user picks
-//! where the first goes in the platform's save dialog (macOS's
-//! `NSSavePanel`); the rest of a set — the pages of a PNG export — are
-//! written beside it under their own names, numbered apart from what is
-//! already there. A cancelled dialog writes nothing.
-
 use std::path::{Path, PathBuf};
 
 use nsh_core::file_dialog::{FileFilter, SaveDialog};
 use nsh_core::prelude::*;
 
-/// A file to save: the name the dialog suggests, and its bytes.
 #[derive(JsObject)]
 pub struct SaveFile {
-    /// Its name, with the extension the dialog offers.
     pub name: String,
-    /// Its bytes.
     pub bytes: Vec<u8>,
 }
 
-/// What became of the save dialog and the files.
 #[derive(JsObject)]
 pub struct SavedFiles {
-    /// Whether the user cancelled: nothing was written.
     pub cancelled: bool,
-    /// Where each file was written, in the order given.
     pub paths: Vec<String>,
 }
 
-/// The system's save panel.
 #[module]
 pub struct SavePanel;
 
 #[module]
 impl SavePanel {
-    /// Shows the system's save dialog for `files`, the first suggesting its name, and writes them where the user chose. A set's other files go beside the first under their own names, numbered apart from files already there. Resolves with where they went; cancelled writes nothing.
     pub async fn save(
         title: String,
         button_label: String,
@@ -81,13 +65,11 @@ impl SavePanel {
     }
 }
 
-/// The file type the dialog offers for `name`, by its extension.
 fn filter_for(name: &str) -> Option<FileFilter> {
     let extension = Path::new(name).extension()?.to_str()?.to_lowercase();
     Some(FileFilter::new(extension.to_uppercase(), [extension]))
 }
 
-/// `path`, or `path` with `2`, `3`, ... after its stem while a file is there.
 fn unique(path: PathBuf) -> PathBuf {
     if !path.exists() {
         return path;

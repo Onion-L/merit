@@ -1,4 +1,3 @@
-// The ask again, at the end of the page: open typography and the download action resting directly on the frost canvas.
 import { getContent } from "../content";
 import { useLocale } from "../i18n";
 import { siteMeta } from "../site.config";

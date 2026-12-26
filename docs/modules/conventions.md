@@ -1,42 +1,27 @@
 # Conventions
 
-The rules that hold across all of `src/` and belong to no single module. A module's own rules are in its document, under `docs/modules/`.
+## Code and documentation
 
-There is no linter and no formatter here (no `package.json` to configure one), so the files are the only standard. These notes say what a file cannot say about itself.
+Code, configuration and tests are the source of truth for the current implementation. Read them before making assumptions. Verify uncertain behavior by running the relevant tests.
 
-## Style
+Do not write comments in source, tests, scripts or configuration. This includes file headers, documentation comments, inline explanations and disabled code. If the intent is unclear, improve the names, simplify the control flow or give the behavior a focused test. Keep generated files with their build tools. Preserve third-party license notices.
 
-- **Write like the file you are in.** Semicolons, double quotes, two-space indentation, trailing commas in multiline object, array and import literals. Lines are not wrapped: long JSX and call chains are normal, and an edit does not re-wrap the code around it.
-- **Every module opens with a comment** saying what it is and where it sits, in plain prose. Every exported function has a one-sentence JSDoc of what it does or returns ("Gives the user a file.", "Whether the library was read from the device."). Comments say why, not what.
-- **Imports are relative and extensionless** (`../domain/resume`); there are no path aliases. External modules come first. Types come on their own `import type` line, after the value import of the same module.
-- **A dependency is a decision.** Allowed external imports and NSH runtime rules are defined in [AGENTS.md](../../AGENTS.md); any new dependency requires an entry in [DECISION.md](../DECISION.md) first (and `nsh add` for NSH modules).
+Documentation records user needs, reasons for decisions and rules for future changes. Give each rule one home and link to it from elsewhere. Never duplicate implementation facts in prose. Link to the source for signatures, fields, constants, versions, call sequences and test cases.
 
-## State and data
+Before editing a guide, ask whether a refactor that preserves every requirement would make the text stale. If so, remove the implementation detail. Update a rule in the same change that revises it. Keep the history of superseded choices in the [decision log](../DECISION.md).
 
-- A signal is private to its module and exported as a getter function; a derived value is `computed`.
-- What is persisted sits under a `merit.<area>.v1` key and is read as if it were older or damaged.
-- A failure reaches the user as a toast or a dialog state. There is no `console` call anywhere in the app.
+## Writing code
 
-## Tests
+- Match the surrounding style. Keep unrelated formatting out of the diff. Use double quotes, semicolons, two-space indentation and trailing commas in multiline literals and imports.
+- Use relative, extensionless local imports. Put external imports first and separate type imports from values.
+- Keep npm dependencies out of the editor. Check installed NSH declarations in `.nsh/types/` before using an API. Request only the host permissions the feature needs.
+- Keep mutable state private. Read signals in reactive expressions, derive dependent values and give repeated items stable identities.
+- Remove unused exports, icons and translations with their last caller. Make failures visible to the user and keep personal data out of logs.
 
-- A test sits beside the code it tests, as `*.test.ts` or `*.test.tsx`, and its name is a sentence stating the behavior.
-- Changed behavior comes with a test that fails without it.
-- **Use the lowest layer that proves the behavior.** Use `src/app.test.tsx` when the screen, interaction or host is part of the behavior.
-- **A file a test reads is made by hand, and small.** `src/testing/files.ts` writes a PDF from its objects and a picture as a PDF holds it, so that a test says in a line or two which quirk of a format it stands for. A PDF from a real tool is for trying the import by hand, not for a test: its bytes are not the point, and a test that leans on them says nothing.
-- **Run host-sensitive checks on macOS and Web.** Read app state through the NSH handle. Imported modules in the runner are separate instances from the app's. Probe the capability a check needs, such as a screenshot or a simulated picker.
-- **Wait for the observable result.** For a save, check both the stored value and any save status the user relies on. `app.texts()` returns whole text nodes. Use substring matching when looking for part of one.
-- **What nothing calls goes with the last of its callers**: an export, an icon, a message key. `nsh check` cannot see these; a count of their uses can.
+## Testing
 
-## Documentation
-
-- **Tests verify *what*; docs explain *why*.** Do not repeat behavioral descriptions in both. Docs should reference tests for verification.
-- **Module docs** cover: responsibilities, architecture boundaries, when to change, test references. Keep implementation details in code comments.
-- **Decision docs** cover: context, decision, why, alternatives, consequences. Never delete; mark superseded instead.
-- **Link from docs to tests** using relative paths: "See [library tests](../../src/store/library.test.ts) for save state behaviors."
-- **When a rule is enforceable by a type or a test**, shorten it to a pointer to that type or test.
-
-## When to update
-
-- In the change that makes a rule here true or false.
-- When a rule becomes enforceable by a type or a test: shorten it to a pointer to that type or test.
-- When a rule turns out to belong to one module: move it to that module's document. A convention is what holds everywhere.
+- Name tests after the user-visible guarantee or invariant. Place them beside the code they exercise. Use `*.test.ts` or `*.test.tsx` for the app and [the website convention](../../landing/AGENTS.md) for the site.
+- Choose the lowest level that can demonstrate the behavior. Use a running app when the interaction or host matters. Observe the running instance through its test handle.
+- Wait for the outcome. A save check should verify both durable data and the status the user sees.
+- Use small, synthetic fixtures that isolate one format or layout problem. Keep real documents out of the repository.
+- Check platform differences on both hosts. Probe required capabilities and compare with a foreground run when investigating focus problems.

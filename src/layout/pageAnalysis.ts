@@ -1,13 +1,9 @@
-// How full a resume's pages sit, when the second page holds little enough
-// to suggest pulling back onto one, and how far style settings can tighten
-// within readable limits to fit onto one A4 page.
 import { PT_PER_MM, readabilityLimits, styleLimits } from "../domain/resume";
 import type { DensityStyle, Resume, ResumeStyle } from "../domain/resume";
 import { layoutResume } from "./compose";
 import type { Document, Page } from "./document";
 import type { Measurer } from "./measure";
 
-/** Share of the last page below which a two-page resume shows a fit-to-one-page hint. */
 export const SPARSE_LAST_PAGE_THRESHOLD = 0.3;
 
 export type OnePageAxis = "margin" | "sectionGap" | "lineHeight" | "fontSize";
@@ -26,7 +22,6 @@ export interface OnePageResult {
   overflowLines: number;
 }
 
-/** Content height used on `page` below `margin`, ignoring full-page background tints such as `twocolumn`'s sidebar band. */
 function contentHeight(page: Page, margin: number): number {
   let bottom = 0;
   let hasContent = false;
@@ -38,7 +33,6 @@ function contentHeight(page: Page, margin: number): number {
   return hasContent ? Math.max(0, bottom - margin) : 0;
 }
 
-/** Measures page count, last-page fill share, and whether a two-page resume has a sparse second page. */
 export function analyzePages(document: Document, margin: number): PageAnalysis {
   const totalPages = document.pages.length;
   const last = document.pages[totalPages - 1];
@@ -52,7 +46,6 @@ export function analyzePages(document: Document, margin: number): PageAnalysis {
   };
 }
 
-/** Candidate margins stepping down by 1mm from `fromPt` to `toPt`, landing on exact `toPt`. */
 function marginSteps(fromPt: number, toPt: number): number[] {
   if (fromPt <= toPt + 0.01) return [];
   const fromMm = fromPt / PT_PER_MM;
@@ -68,7 +61,6 @@ function marginSteps(fromPt: number, toPt: number): number[] {
   return steps;
 }
 
-/** Candidate values stepping down by `step` from `from` to `to`, landing on exact `to`. */
 function linearSteps(from: number, to: number, step: number): number[] {
   if (from <= to + 1e-6) return [];
   const round = (v: number) => Number(v.toFixed(2));
@@ -83,17 +75,11 @@ function linearSteps(from: number, to: number, step: number): number[] {
   return steps;
 }
 
-/**
- * Tightens style settings along margin -> sectionGap -> lineHeight -> fontSize until the resume
- * fits on one page, stopping at the first passing step. When one page cannot be reached within `limits`,
- * applies those readable bounds if doing so measurably reduces spillover rather than discarding all progress.
- */
 export function optimizeToOnePage(resume: Resume, measurer: Measurer, limits: DensityStyle = readabilityLimits): OnePageResult {
   const current = resume.style;
   const initial = layoutResume(resume, measurer).document;
   if (initial.pages.length <= 1) return { fit: true, applied: false, style: { ...current }, changed: [], overflowLines: 0 };
 
-  // Never loosen an axis the user already set tighter than the readable floor, nor go below inspector bounds.
   const floor: DensityStyle = {
     margin: Math.max(styleLimits.margin.min, Math.min(current.margin, limits.margin)),
     sectionGap: Math.max(styleLimits.sectionGap.min, Math.min(current.sectionGap, limits.sectionGap)),
@@ -139,7 +125,6 @@ export function optimizeToOnePage(resume: Resume, measurer: Measurer, limits: De
   return { fit: true, applied: true, style: floorStyle, changed, overflowLines: 0 };
 }
 
-/** Whether any style axis sits looser than `limits`, meaning one-page fitting still has room to tighten. */
 export function hasTightenHeadroom(style: ResumeStyle, limits: DensityStyle = readabilityLimits): boolean {
   return (
     style.margin > Math.max(styleLimits.margin.min, limits.margin) + 0.01
@@ -149,7 +134,6 @@ export function hasTightenHeadroom(style: ResumeStyle, limits: DensityStyle = re
   );
 }
 
-/** Rough count of body lines remaining beyond Page 1 on a laid-out multi-page document. */
 export function overflowLinesOf(document: Document, style: Pick<ResumeStyle, "margin" | "fontSize" | "lineHeight">): number {
   if (document.pages.length <= 1) return 0;
   const room = Math.max(1, document.height - style.margin * 2);
@@ -160,7 +144,6 @@ export function overflowLinesOf(document: Document, style: Pick<ResumeStyle, "ma
   return Math.max(1, Math.ceil(Math.max(1, extraHeight - firstRemaining) / bodyLine));
 }
 
-/** Canonical string of everything in a resume that affects its laid-out pages. */
 export function layoutFingerprint(resume: Resume): string {
   return JSON.stringify({
     template: resume.template,

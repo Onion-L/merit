@@ -1,6 +1,3 @@
-// The entry: the app's one window. What it reads from the device (the
-// resumes, the session, the user's choices) is read once before the first
-// screen shows.
 import { mount, View } from "nsh";
 import "./src/ui/fonts";
 import { Shell } from "./src/shell/Shell";

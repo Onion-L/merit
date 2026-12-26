@@ -1,4 +1,3 @@
-// The drawing host's font measurement, raster exports, portraits and list indentation.
 import { expect, open, test } from "nsh/test";
 import { A4 } from "../layout/document";
 import { decodePng } from "./png";
@@ -82,8 +81,6 @@ test("the web editor indents the text of a nested point past its parent", async 
   const scale = width / root.width;
   const lines: { sum: number; count: number }[] = [];
   let blank = true;
-  // The repeated text has many more dark pixels per row than a bullet or
-  // the field's border. Measure each line's ink horizontally.
   for (let y = Math.ceil((field.y + 3) * height / root.height); y < Math.floor((field.y + field.height - 3) * height / root.height); y++) {
     let sum = 0;
     let count = 0;

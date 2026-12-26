@@ -7,6 +7,7 @@
     "dev": "vite dev",
     "build": "vite build",
     "preview": "vite preview",
+    "precheck": "bun -e \"import { resolveConfig } from 'vite'; await resolveConfig({}, 'build')\"",
     "check": "tsc --noEmit && oxlint",
     "test": "bun test",
     "icons": "bun scripts/icons.ts"

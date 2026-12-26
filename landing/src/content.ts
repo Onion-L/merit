@@ -1,4 +1,3 @@
-// What the page says in Simplified Chinese and English, apart from the app's own UI strings inside the window.
 import type { Locale } from "./i18n";
 
 export interface PageContent {
@@ -40,7 +39,6 @@ export const contentByLocale: Record<Locale, PageContent> = {
     download: "下载 Mac 版",
     languageSwitchLabel: "切换界面语言",
 
-    /** Three things worth knowing before anything else, just under the first screen. */
     pillars: [
       {
         title: "预览即成品",
@@ -68,7 +66,6 @@ export const contentByLocale: Record<Locale, PageContent> = {
       title: "从导入到交付，步步顺手。",
       tag: "功能一览",
       lead: "左侧填写内容，右侧实时呈现 A4 排版。点击预览中的任意段落，左侧会自动定位到对应条目，所点即所改。",
-      /** Each with one of the app's own icons (`window/icons.ts`). */
       list: [
         {
           icon: "file-up",
@@ -105,7 +102,6 @@ export const contentByLocale: Record<Locale, PageContent> = {
 
     cta: {
       ariaLabel: "下载 Merit",
-      /** The ask, in two halves: one line where there is room for it, two on a phone. */
       titleLine1: "无需注册，",
       titleLine2: "打开就能写。",
     },

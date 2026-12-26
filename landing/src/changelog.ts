@@ -1,4 +1,3 @@
-// Release history shown on `/changelog` in Simplified Chinese and English, ordered newest first.
 import type { Locale } from "./i18n";
 
 export type ChangeKind = "added" | "improved" | "fixed";

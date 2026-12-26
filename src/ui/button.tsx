@@ -1,7 +1,3 @@
-// Actions with a label and, optionally, a leading icon. `Button` is the one
-// way a screen offers an action; `IconButton` the one way it offers one that
-// an icon alone says. Both wrap `nsh/base`'s press target, which owns press,
-// keyboard, focus and accessibility; this layer only gives them the app's look.
 import { Button as BaseButton } from "nsh/base";
 import type { ButtonProps as BaseButtonProps } from "nsh/base";
 import { Text, keymap } from "nsh";
@@ -27,7 +23,6 @@ const buttonSizes: Record<ButtonSize, string> = {
   md: "h-8 gap-2 px-3.5 text-[12.5px]",
 };
 
-/** An icon takes its button's color, in each look and state. */
 const buttonIcons: Record<ButtonVariant, string> = {
   primary: "tint-primary-foreground",
   secondary: "tint-secondary-foreground",
@@ -37,27 +32,21 @@ const buttonIcons: Record<ButtonVariant, string> = {
 };
 
 export interface ButtonProps extends Omit<BaseButtonProps, "class"> {
-  /** The action's look: the one filled emphasis of a screen (`primary`), a quiet fill, an outline, none, or one that destroys (`danger`). */
   variant?: ButtonVariant;
   size?: ButtonSize;
-  /** The icon before the label. */
   icon?: IconName;
-  /** Layout for the caller to set (width, margins); the look stays here. */
   class?: string;
   children?: JSX.Element;
 }
 
-/** The look of an action with a label, for a press target of its own: a menu's trigger, a tab that acts like one. */
 export function buttonLook(variant: ButtonVariant = "secondary", size: ButtonSize = "sm") {
   return `group flex-row items-center rounded-(--radius) ${buttonSizes[size]} ${buttonVariants[variant]} ${feedback} active:scale-[0.97]`;
 }
 
-/** The icon classes that go with `buttonLook`'s variant. */
 export function buttonIconLook(variant: ButtonVariant = "secondary") {
   return buttonIcons[variant];
 }
 
-/** An action with a label. */
 export function Button(props: ButtonProps) {
   return (
     <BaseButton
@@ -71,35 +60,22 @@ export function Button(props: ButtonProps) {
       testID={props.testID}
     >
       {props.icon ? <Icon name={props.icon} size={props.size === "md" ? 15 : props.size === "xs" ? 13 : 14} class={buttonIconLook(props.variant)} /> : null}
-      {/* A label given as a word is set in a text of its own, in the button's color and size. */}
       {typeof props.children === "string" ? <Text>{props.children}</Text> : props.children}
     </BaseButton>
   );
 }
 
 export interface IconButtonProps {
-  /** The icon's name in the app's icon family. */
   icon: IconName;
-  /** What screen readers say: an icon-only control has no text of its own. */
   label: string;
-  /** What activating the button does, for screen readers: what the icon alone does not say. */
   hint?: string;
-  /** The icon's side, in points. */
   iconSize?: number;
-  /** The button's side, in points. */
   box?: number;
-  /**
-   * How being selected shows: `quiet` brightens the icon (the view shown), `filled`
-   * fills the button with the primary color (the tool in use).
-   */
   variant?: "quiet" | "filled";
-  /** The current tool or view. */
   selected?: boolean;
   disabled?: boolean;
   onPress?: () => void;
-  /** What the pointer learns by resting on the button; a key's name, such as `keymap.label("mod+z")`, is added to it. */
   tooltip?: string;
-  /** A key the button's action also has, shown with its tooltip. */
   shortcut?: string;
   class?: string;
   testID?: string;
@@ -115,10 +91,8 @@ const iconButtonIcons = {
   filled: "tint-muted-foreground group-hover:tint-foreground group-selected:tint-primary-foreground",
 };
 
-/** What the pointer learns by resting on a control that also has a key: its name, and the key as the keyboard writes it. */
 const withKey = (tooltip: string, shortcut?: string) => (shortcut ? `${tooltip} (${keymap.label(shortcut)})` : tooltip);
 
-/** An action shown by its icon alone. */
 export function IconButton(props: IconButtonProps) {
   const variant = props.variant ?? "quiet";
   const tip = props.tooltip ? withKey(props.tooltip, props.shortcut) : undefined;
@@ -139,7 +113,6 @@ export function IconButton(props: IconButtonProps) {
   );
 }
 
-/** The look of every tooltip of the app: a control of the kit that has something to say shows it through this. */
 export function TextTooltip(props: { text: string }) {
   return (
     <Text class="rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-foreground shadow-menu">

@@ -1,5 +1,3 @@
-/* Lucide icons (ISC), the app's own assets/icons: each icon's inner markup; the <svg> wrapper is added with the size.
-   Written by scripts/icons.ts from those files: do not edit by hand. */
 export const ICONS: Record<string, string> = {
   "align-left": "<path d=\"M15 12H3\" /> <path d=\"M17 18H3\" /> <path d=\"M21 6H3\" />",
   "arrow-down": "<path d=\"M12 5v14\" /> <path d=\"m19 12-7 7-7-7\" />",

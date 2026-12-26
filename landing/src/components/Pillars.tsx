@@ -1,4 +1,3 @@
-// Three things worth knowing before anything else, said once, in a line each: the first screen has shown the rest.
 import { getContent } from "../content";
 import { useLocale } from "../i18n";
 import { Reveal } from "./Reveal";

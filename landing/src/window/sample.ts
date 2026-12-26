@@ -1,10 +1,7 @@
-/* The sample résumé the animation writes: the app's own sample (src/domain/sample.ts), as the landing reads it.
-   It is fictional, and stays so (the app's D9). */
 import { DEFAULT_STYLE, ORDERED } from "./layout";
 import { entry } from "./types";
 import type { Resume, RichBlock, RichText } from "./types";
 
-/** The sample's portrait, as the page shows it. */
 export const PORTRAIT = "/portrait.png";
 
 const plain = (text: string): RichText => text.split("\n").map((line) => ({ runs: line === "" ? [] : [{ text: line }] }));

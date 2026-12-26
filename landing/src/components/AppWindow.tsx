@@ -1,5 +1,3 @@
-// The first screen's app window on desktop, and the finished A4 page itself on a phone: cropping a desktop workspace
-// into a phone would only show empty panels around the paper. The editor loads once its frame is visible.
 import { useEffect, useRef, useState } from "react";
 import { useLocale } from "../i18n";
 import type { WindowMount } from "../window/mount";
@@ -29,7 +27,7 @@ export function AppWindow({ className = "" }: { className?: string }) {
     if (!element) return;
     let left = false;
     import("../window/mount").then(({ mountWindow }) => {
-      if (left) return; // the host went while the module was loading
+      if (left) return;
       mounted.current = mountWindow(element, latestLocale.current);
     });
     return () => {

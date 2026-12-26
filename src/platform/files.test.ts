@@ -15,7 +15,6 @@ test("a file is never named as one already in the folder, and a set is numbered 
   const pages = [file("Resume-1.png"), file("Resume-2.png")];
   const names = (named: MadeFile[]) => named.map((entry) => entry.name);
   expect(names(uniqueFileNames(pages, ["Resume-1.png", "Resume-2.png", "Resume-3.png"]))).toEqual(["Resume-1 2.png", "Resume-2 2.png"]);
-  // The pages before them are left as they are, and each set keeps its own number on every page.
   expect(names(uniqueFileNames(pages, ["Resume-1 2.png", "Resume-2.png"]))).toEqual(["Resume-1 3.png", "Resume-2 3.png"]);
   expect(names(uniqueFileNames(pages, []))).toEqual(["Resume-1.png", "Resume-2.png"]);
 });
@@ -29,7 +28,6 @@ test("an archive of pages opens again with the same names and bytes, and carries
   const back = readZip(zip.bytes);
   expect([...back.keys()]).toEqual(["简历-1.png", "简历-2.png"]);
   expect(new TextDecoder().decode(back.get("简历-1.png"))).toBe("first page");
-  // The sum of the digits 1 to 9, as every CRC-32 gives it.
   expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcbf43926);
   expect(new DataView(zip.bytes.buffer, zip.bytes.byteOffset).getUint32(14, true)).toBe(crc32(pages[0].bytes));
 });

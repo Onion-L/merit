@@ -1,6 +1,3 @@
-// What the app tells the user about how something went, briefly, at the
-// bottom of the window: saved, exported, deleted. A toast can carry the one
-// action that follows from it, such as undoing what was just done.
 import { Button as BaseButton } from "nsh/base";
 import { Overlay, Text, View, createMotion, effect, signal } from "nsh";
 import { tx } from "../i18n";
@@ -12,13 +9,10 @@ export type ToastTone = "info" | "success" | "error";
 
 export interface ToastOptions {
   title: string;
-  /** A line under the title: which file, what to do next. */
   detail?: string;
   tone?: ToastTone;
-  /** An action offered from the toast, and its label. */
   actionLabel?: string;
   onAction?: () => void;
-  /** How long it stays, in milliseconds (4500; 7500 with an action). */
   duration?: number;
 }
 
@@ -28,12 +22,8 @@ interface Shown extends ToastOptions {
 
 const shown = signal<Shown[]>([]);
 let next = 1;
-/** The most a stack holds; the oldest goes first. */
 const LIMIT = 3;
 
-/**
- * Shows a toast. Resolves nothing; returns a function that dismisses it.
- */
 export function toast(options: ToastOptions): () => void {
   const item: Shown = { ...options, id: next++ };
   shown.set([...shown(), item].slice(-LIMIT));
@@ -109,7 +99,6 @@ function Card(props: { item: Shown }) {
   );
 }
 
-/** Where the app's toasts show. Put once, at the root. */
 export function ToastHost() {
   return (
     <Overlay class="pointer-events-none absolute inset-x-0 bottom-10 items-center" testID="toasts">

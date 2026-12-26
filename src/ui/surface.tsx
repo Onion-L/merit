@@ -1,9 +1,7 @@
-// A surface: a card one presses to open what it shows.
 import { Button as BaseButton } from "nsh/base";
 import type { JSX } from "nsh";
 import { easeOutCurve } from "./motion";
 
-/** A card one presses to open what it shows; its content is the caller's. */
 export function Card(props: {
   onPress?: () => void;
   accessibilityLabel?: string;

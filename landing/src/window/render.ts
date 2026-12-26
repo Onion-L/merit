@@ -1,7 +1,3 @@
-/* The Merit window: one frame in, the editor's own DOM out, the app's interface drawn in a 1440×900 design space
-   (see window.css beside it). A part is drawn again only when what it shows has changed since the frame before, and
-   what moves every frame (the pointer, a hover, a caret, the sheet's zoom) is set on the elements it touches.
-   It runs in a page only. */
 import type { Locale } from "../i18n";
 import { DEFAULT_STYLE, densityOf, FONT_OPTIONS, PT_PER_MM } from "./layout";
 import type { Density } from "./layout";
@@ -12,19 +8,15 @@ import { controlOf, focusAfterRedraw } from "./focus";
 import type { BlockRef, Entry, Item, ListModule, Page, PlacedBlock, Resume, ResumeStyle, RichBlock, TemplateId } from "./types";
 import type { Frame } from "./engine";
 
-/* How a text is set in a box of its own: the app's interface has no flow layout, every label a measured box. */
 interface TextOptions {
   weight?: number;
   family?: string;
   ls?: number;
-  /** The box's least width, and its width: the text's own when neither is given. */
   min?: number;
   w?: number;
   tabular?: boolean;
-  /** Room kept free on the left and on the right of the box. */
   pl?: number;
   pr?: number;
-  /** Where the text starts in the box; else as `align` says. */
   at?: number;
   align?: "c" | "r";
   cls?: string;
@@ -38,7 +30,6 @@ interface TextOptions {
   deco?: string;
 }
 
-/** A block lit on the page, and how far the light has come. */
 export interface Tint extends PlacedBlock {
   p?: number;
 }
@@ -204,16 +195,14 @@ const WIN_COPY: Record<Locale, {
 };
 
 const esc = (s: unknown): string => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-/** The switch the head's photo is drawn by, as the app's own toggle is. `dim` says there is nothing for it to draw. */
 const toggleHTML = (on: boolean, dim: boolean, testId: string, label: string): string =>
   `<span class="tgl${on ? " on" : ""}${dim ? " dim" : ""}" role="switch" aria-checked="${on}"${dim ? ' aria-disabled="true"' : ""} aria-label="${esc(label)}" data-testid="${testId}"><span class="thb"></span></span>`;
 const n = (v: number): string => String(+v.toFixed(4));
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
-const nr2 = (v: number): number => Math.round(v * 2 + 1e-7) / 2; // a horizontal edge: the nearest half point
-const fl2 = (v: number): number => Math.floor(v * 2 + 1e-7) / 2; // a vertical edge: the half point below
+const nr2 = (v: number): number => Math.round(v * 2 + 1e-7) / 2;
+const fl2 = (v: number): number => Math.floor(v * 2 + 1e-7) / 2;
 
-/* ---- measuring: the same text engine the app asks ---- */
-const uiCanvas = document.createElement("canvas").getContext("2d")!; // a page always has a 2D context
+const uiCanvas = document.createElement("canvas").getContext("2d")!;
 const widthCache = new Map<string, number>();
 function textWidth(text: string, size: number, weight = 400, family = FAMILY, ls = 0): number {
   const key = `${weight}|${size}|${family}|${ls}|${text}`;
@@ -226,7 +215,6 @@ function textWidth(text: string, size: number, weight = 400, family = FAMILY, ls
   return w;
 }
 const lineCache = new Map<string, number>();
-/** A font's own line at `size`: what a browser sets a line of it in when nothing says otherwise. */
 function lineN(size: number, family = FAMILY, weight = 400): number {
   const key = `${weight}|${size}|${family}`;
   let h = lineCache.get(key);
@@ -243,7 +231,6 @@ function lineN(size: number, family = FAMILY, weight = 400): number {
   }
   return h;
 }
-/** The same with figures each as wide as the next, as a count or a measure is set. */
 const tabularWidth = (text: string, size: number, weight = 400, family = FAMILY, ls = 0): number => {
   const key = `t|${weight}|${size}|${family}|${ls}|${text}`;
   let w = widthCache.get(key);
@@ -258,9 +245,7 @@ const tabularWidth = (text: string, size: number, weight = 400, family = FAMILY,
 };
 const textWidthTabular = (text: string, size: number, weight = 400, family = FAMILY, ls = 0): number => tabularWidth(text, size, weight, family, ls);
 const boxWidthTabular = (text: string, size: number, weight = 400, family = FAMILY, ls = 0): number => Math.ceil(tabularWidth(text, size, weight, family, ls) - 0.01);
-/** The box a text takes: its width rounded up to the point, as the app's host lays it out. */
 const boxWidth = (text: string, size: number, weight = 400, family = FAMILY, ls = 0): number => Math.ceil(textWidth(text, size, weight, family, ls) - 0.01);
-/** `text` cut to `max` with an ellipsis, as a row's truncation shows it. */
 function fitText(text: string, max: number, size: number, weight = 400, family = FAMILY): string {
   if (textWidth(text, size, weight, family) <= max) return text;
   const chars = [...text];
@@ -272,7 +257,6 @@ function fitText(text: string, max: number, size: number, weight = 400, family =
   }
   return chars.slice(0, lo).join("") + "…";
 }
-/** A rich editor's text in its lines, wrapped at its words. */
 function wrapRich(text: string, max: number, size = 12): string[] {
   const lines: string[] = [];
   for (const para of text.split("\n")) {
@@ -289,7 +273,6 @@ function wrapRich(text: string, max: number, size = 12): string[] {
   return lines;
 }
 
-/* ---- small builders ---- */
 function T(text: string, size: number, line: number, o: TextOptions = {}): string {
   const weight = o.weight ?? 400, family = o.family ?? FAMILY, ls = o.ls ?? 0;
   const half = (line - lineN(size, family, weight)) / 2;
@@ -303,14 +286,11 @@ function T(text: string, size: number, line: number, o: TextOptions = {}): strin
   return `<div class="t${o.cls ? ` ${o.cls}` : ""}"${o.id ? ` data-testid="${o.id}"` : ""} style="width:${n(width)}px;height:${n(line)}px;${o.clip ? "overflow:hidden;" : ""}font-size:${n(size)}px;font-weight:${weight};font-family:${family};line-height:${n(line)}px;${ls ? `letter-spacing:${n(ls)}px;` : ""}${o.color ? `color:${o.color};` : ""}${o.pad ? `padding:${o.pad};` : ""}${o.radius ? `border-radius:${o.radius};` : ""}${o.bg ? `background:${o.bg};` : ""}${o.style ?? ""}"><span style="${span}">${esc(text)}</span></div>`;
 }
 const ic = (name: string, size: number, color: string = MUTED, extra = ""): string => `<svg width="${size}" height="${size}" viewBox="0 0 24 24"${color ? ` style="color:${color}"` : ""}${extra}>${ICONS[name]}</svg>`;
-/* ---- what a control does under the pointer: the app's own feedback, painted over it each frame ---- */
 const FB = { accent: "#ECECEA", secondary: "#E4E4E2", input: "#DADAD7", muted: "#7B7B78", fg: "#1B1B1A", bg: "#F7F7F5" };
 const rgb = (hex: string): number[] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 const alpha = (hex: string, a: number): string => `rgba(${rgb(hex).join(",")},${n(a)})`;
 const blend = (a: string, b: string, p: number): string => `rgb(${rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * clamp01(p))).join(",")})`;
-/** A control the pointer can rest on or press: `key` is what the state calls it, `kind` is how it answers (see FEEDBACK). */
 const fb = (key: string, kind?: string): string => `data-h="${key}"${kind ? ` data-f="${kind}"` : ""}`;
-/** `hp`: how far a hover has come in (or out), `pp` a press, `fp` a field's focus ring; each over 100, 100 and 150ms. */
 const FEEDBACK: Record<string, (c: CSSStyleDeclaration, hp: number, pp: number, fp: number) => void> = {
   icon: (c, hp) => { c.backgroundColor = alpha(FB.accent, hp); c.color = hp > 0 ? blend(FB.muted, FB.fg, hp) : ""; },
   newTab: (c, hp, pp) => { c.backgroundColor = blend(FB.secondary, FB.bg, Math.min(0.3, 0.2 * hp + 0.1 * pp)); },
@@ -330,16 +310,13 @@ const FEEDBACK: Record<string, (c: CSSStyleDeclaration, hp: number, pp: number, 
   count: (c, hp) => { c.opacity = n(1 - hp); },
   menu: (c, hp) => { c.opacity = n(0.6 + 0.4 * hp); },
   field: (c, hp, pp, fp) => { c.borderColor = fp > 0 ? blend(FB.input, FB.muted, fp) : ""; },
-  /* the zoom control's buttons and its label: the accent under the pointer, a little dimmed and pressed down to 95% while held */
   pill: (c, hp, pp) => { c.backgroundColor = alpha(FB.accent, hp * (1 - 0.3 * pp)); c.transform = pp > 0 ? `scale(${n(1 - 0.05 * pp)})` : ""; },
 };
 
-/* ---- the header ---- */
-const TAB_FIXED = 58; // a document tab's room around its name: its padding, icon, the gaps and the close
+const TAB_FIXED = 58;
 function headerHTML(S: Frame, locale: Locale): string {
   const w = WIN_COPY[locale];
   const title = S.tabTitle === "未命名" ? w.untitled : S.tabTitle;
-  // the tab keeps to its content — icon, name, a dot when due, and its close — within 88 and 240 points
   const titleW = Math.min(240, Math.max(88, TAB_FIXED + (S.dirty ? 12 : 0) + boxWidth(title, 13, 500))) - TAB_FIXED - (S.dirty ? 12 : 0);
   return `<div class="lights"><i class="r"></i><i class="y"></i><i class="g"></i></div>
   <div class="tabs" data-testid="doc-tabs">
@@ -354,7 +331,6 @@ function headerHTML(S: Frame, locale: Locale): string {
   </div>`;
 }
 
-/* ---- the status bar ---- */
 function statusHTML(S: Frame, locale: Locale): string {
   const w = WIN_COPY[locale];
   const state = S.saving ? "saving" : S.dirty ? "dirty" : "saved";
@@ -365,20 +341,11 @@ function statusHTML(S: Frame, locale: Locale): string {
 `;
 }
 
-/* ---- the page: what the app lays out, at the zoom of the moment ---- */
-const nrh = (v: number): number => Math.round(v * 2 + 1e-7) / 2; // a page's edge: the half point nearest, as the app's host sets it on a Retina screen
-/** The sheet's size at a zoom: the page's points by it. */
+const nrh = (v: number): number => Math.round(v * 2 + 1e-7) / 2;
 const sheetSize = (scale: number): string => `width:${n(nrh(A4.width * scale))}px;height:${n(nrh(A4.height * scale))}px;`;
 const THUMB_SCALE = 62 / A4.width;
 const ff = (family: string): string => `${family},-apple-system,'system-ui','Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif`;
-const ce2 = (v: number): number => Math.ceil(v * 2 - 1e-6) / 2; // a vertical edge, in a thumbnail: the half point above
-/**
- * `thumb`: an item as the inspector's small pages set it (their vertical edges are set upward), else as the page does
- * at its zoom: a vertical edge of the writing goes to the half point below while a whole page is in view, and to the
- * nearest half point once the page is zoomed in past its own size. Both as the app's host sets them, read off the app
- * at each (the whole page, 110% and 125%); a rule's edges stay at the half point below. The script keeps the page whole
- * (`engine.ts`): the second is for a frame that says otherwise.
- */
+const ce2 = (v: number): number => Math.ceil(v * 2 - 1e-6) / 2;
 function pageItemHTML(item: Item, thumb = false, zoomed = false): string {
   const writing = item.kind === "text" && zoomed;
   const vx = thumb ? ce2 : writing ? nr2 : fl2;
@@ -393,10 +360,8 @@ function pageItemHTML(item: Item, thumb = false, zoomed = false): string {
   if (item.kind === "image") return `<img class="it" src="${item.src}" style="${box}border-radius:${item.radius}px;object-fit:cover;">`;
   return `<div class="it" style="${box}background:${item.color};border-radius:${item.radius}px;"></div>`;
 }
-/** Whether an item is a link: drawn last, over the rest, as the app draws it. */
 const linked = (item: Item): boolean => item.kind === "text" && !!item.link;
 
-/** What a page holds, as the app draws it: its writing and rules, the links over them. A whole page in view, as the site shows one (`pages.ts`). */
 export function pageMarkup(page: Page): string {
   const links: Item[] = [], paper: Item[] = [];
   for (const item of page.items) (linked(item) ? links : paper).push(item);
@@ -405,11 +370,10 @@ export function pageMarkup(page: Page): string {
   for (const item of links) out += pageItemHTML(item);
   return out;
 }
-/** The page's items as the app draws them: the paper, the lit parts' tints over it, the links over them; the sheet at `scale`. */
 function pageHTML(page: Page, tints: Tint[] | undefined, scale: number, blocks: PlacedBlock[]): string {
   const links: Item[] = [], paper: Item[] = [];
   for (const item of page.items) (linked(item) ? links : paper).push(item);
-  const zoomed = scale > 1; // shown larger than its own points
+  const zoomed = scale > 1;
   let out = "";
   for (const item of paper) out += pageItemHTML(item, false, zoomed);
   for (const tint of tints ?? []) {
@@ -425,21 +389,17 @@ function pageHTML(page: Page, tints: Tint[] | undefined, scale: number, blocks: 
   }
   return `<div class="sheet" data-testid="sheet-0" style="${sheetSize(scale)}"><div class="paper" style="width:595px;height:842px;transform:scale(${scale});">${out}</div></div>`;
 }
-/* ---- the zoom control: the page's zoom, and, once it has left a whole page in view, the way back ---- */
-/** What the control holds at a zoom: a button out, the zoom said in its label (the same room whether it is a word or a share), a button in, and then the way back. */
 function zoomPillInner(S: Pick<Frame, "zoom">, locale: Locale): string {
   const fit = S.zoom === "fit";
   const said = fit ? WIN_COPY[locale].fitPage : `${Math.round((S.zoom as number) * 100)}%`;
   return `<span class="bord"></span><span class="zb" role="button" tabindex="0" data-zoom="out" ${fb("zoom-out", "pill")} data-testid="zoom-out">${ic("zoom-out", 14)}</span><span class="zl" ${fit ? "" : 'role="button" tabindex="0" data-zoom="fit" '} ${fb("zoom-label", "pill")} data-testid="zoom-label">${T(said, 11, 14, { weight: 500, tabular: true, w: 76, at: (76 - boxWidthTabular(said, 11, 500)) / 2 })}</span><span class="zb" role="button" tabindex="0" data-zoom="in" ${fb("zoom-in", "pill")} data-testid="zoom-in">${ic("zoom-in", 14)}</span>${fit ? "" : `<span class="zb" role="button" tabindex="0" data-zoom="fit" ${fb("zoom-fit", "pill")} data-testid="zoom-fit">${ic("move-horizontal", 14)}</span>`}`;
 }
-/** A template as the inspector shows it: the sample résumé on a small page. The grid is three columns of 86⅓ with 8 between, each box then set on half pixels, as the app's host sets them on a Retina screen; the name is centred in the column's unscaled width. */
 const THUMB_COL_WIDTH = (275 - 16) / 3;
 const THUMB_COLS = [{ left: 0, width: 86.5, inset: 12 }, { left: 94.5, width: 86, inset: 12 }, { left: 188.5, width: 86.5, inset: 12.5 }];
 const floor64 = (v: number): number => Math.floor(v * 64) / 64;
 function thumbHTML(page: Page, id: TemplateId, S: { resume: Pick<Resume, "template"> }, locale: Locale): string {
   const on = S.resume.template === id;
   const index = TEMPLATE_IDS.indexOf(id), col = THUMB_COLS[index % 3];
-  // Three rows of three since the asymmetric template arrived: the first row keeps the half pixel the app's host set it, the rows under it are whole.
   const row = Math.floor(index / 3), top = row === 0 ? 0 : 123.5 * row, tall = row === 0 ? 111.5 : 112;
   let inner = "";
   for (const item of page.items) if (!linked(item)) inner += pageItemHTML(item, true);
@@ -460,7 +420,6 @@ const FONT_LABEL: Record<string, string> = {
   times: "Times New Roman",
 };
 
-/* ---- the inspector ---- */
 function inspectorHTML(S: { resume: { template: TemplateId; style: ResumeStyle; basics: { avatar: string | null; showAvatar: boolean } } }, thumbs: Record<TemplateId, Page>, locale: Locale, fontMenuOpen = false): string {
   const w = WIN_COPY[locale];
   const st = S.resume.style;
@@ -471,9 +430,7 @@ function inspectorHTML(S: { resume: { template: TemplateId; style: ResumeStyle; 
     const setW = 251 - boxWidth(label, 13) - (unit ? 24 + boxWidth(unit, 13) : 12);
     return `<div class="srow" data-testid="${rowId}">${T(label, 13, 16)}<span class="set" data-testid="${setId}" style="width:${setW}px;">${T(value, 13, 16, { color: MUTED, align: "r", w: setW })}</span>${unit ? T(unit, 13, 16, { color: MUTED }) : ""}</div>`;
   };
-  // The sample starts in standard density, so that segment is the one lit (D25). The row sits above the font, and the font menu opens under the font row.
   const activeDensity = densityOf(st);
-  // The photo's switch, above the density: dimmed where the head keeps no photo, as the app's is.
   const avatarRow = `<div class="srow" data-testid="row-avatar">${T(w.showAvatar, 13, 16)}<span class="sp"></span>${toggleHTML(S.resume.basics.showAvatar, S.resume.basics.avatar === null, "setting-avatar", w.showAvatar)}</div>`;
   const densities = [["loose", w.densityLoose], ["standard", w.densityStandard], ["compact", w.densityCompact]] as const;
   const segW = (251 - boxWidth(w.density, 13) - 12 - 8) / 3;
@@ -524,7 +481,6 @@ function inspectorHTML(S: { resume: { template: TemplateId; style: ResumeStyle; 
   </div>`;
 }
 
-/* ---- the left panel ---- */
 const pill = (count: number): string => T(String(count), 10.5, 16, { weight: 500, color: MUTED, align: "c", w: Math.max(16, Math.ceil(textWidth(String(count), 10.5, 500) + 12 - 0.01)), pl: 6, pr: 6, pad: "0 6px", radius: "9999px", bg: "var(--well)" });
 function sectionTitleHTML(S: Frame, module: string, tools: boolean, count: number, locale: Locale): string {
   return `<div class="sectitle" ${fb(`section-${module}`, "title")} data-testid="section-${module}">
@@ -533,7 +489,6 @@ function sectionTitleHTML(S: Frame, module: string, tools: boolean, count: numbe
   ${count ? `<span class="count" data-h="section-${module}" data-f="count" data-testid="section-${module}-count">${pill(count)}</span>` : ""}
 </div>`;
 }
-/** The line a record shows under its name: what it was, and when. */
 function subtitleOf(module: string, entry: Entry, locale: Locale): string {
   const w = WIN_COPY[locale];
   const value = (key: string): string => String(entry[key as keyof Entry] ?? "").trim();
@@ -547,7 +502,6 @@ function richCaret(x: number, y: number): string {
   return `<span class="rcaret" data-testid="rich-editor-caret" style="left:${n(x)}px;top:${n(y + 2)}px;"></span>`;
 }
 
-/** The toolbar's formatting, list and history groups, as the field draws them. */
 function richToolbar(id: string, points: boolean, inList = false): string {
   const tool = (icon: string, name: string, on = false): string => `<span class="tb${on ? " on" : ""}" ${fb(`${id}-${name}`, on ? "toolOn" : "tool")} data-testid="${id}-${name}">${ic(icon, 14, on ? WHITE : undefined)}</span>`;
   return `<div class="toolbar" data-testid="${id}-toolbar">
@@ -557,7 +511,6 @@ function richToolbar(id: string, points: boolean, inList = false): string {
   </div>`;
 }
 
-/** The summary, written as a rich editor shows it. */
 function richCardHTML(S: Frame, locale: Locale, module: "summary" | "skills", placeholder: string): string {
   const text = (module === "summary" ? S.resume.summary : S.resume.skills).map((para) => para.runs.map((run) => run.text).join("")).join("\n");
   const focused = S.focus?.kind === "rich" && S.focus.module === module;
@@ -580,7 +533,6 @@ function richCardHTML(S: Frame, locale: Locale, module: "summary" | "skills", pl
 const addRow = (S: Frame, module: string, locale: Locale): string => {
   return `<div class="add" ${fb(`add-${module}`, "add")} data-testid="add-${module}">${ic("plus", 14)}${T(WIN_COPY[locale].addEntry(module), 13, 16, { color: MUTED })}</div>`;
 };
-/** A form's text box: what the user wrote, or what it asks for. */
 function controlHTML(S: Frame, key: string, text: string, o: { month?: boolean; boxW?: number; placeholder?: string } = {}): string {
   const focused = S.focus?.key === key;
   let shown = text;
@@ -588,7 +540,6 @@ function controlHTML(S: Frame, key: string, text: string, o: { month?: boolean; 
     const digits = text.replace(/[^\d]/g, "").slice(0, 6);
     shown = digits.length > 4 ? `${digits.slice(0, 4)}-${digits.slice(4)}` : digits;
   }
-  // A value wider than its box is scrolled to its end while it is written, and shows its start once it is left.
   const room = (o.boxW ?? 236) - 14, natural = textWidth(shown, 12), over = natural > room + 0.01;
   const out = T(shown || o.placeholder || "", 12, 16, { color: shown ? FG : MUTED, clip: over, at: over && focused ? room - natural : 0 });
   const caret = focused && S.caret ? `<span class="icare" style="left:${n(over ? room - 1 : natural)}px;top:0;height:15px;background:var(--fg);"></span>` : "";
@@ -600,7 +551,6 @@ function fieldHTML(id: string, label: string, optional: boolean, control: string
   ${control}
 </div>`;
 }
-/** Two colors, one into the other. */
 function mix(a: string, b: string, p: number): string {
   const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
   const ch = (sh: number): number => Math.round(((pa >> sh) & 255) * (1 - p) + ((pb >> sh) & 255) * p);
@@ -610,7 +560,6 @@ const TITLE_KEY: Record<string, string> = { work: "company", education: "school"
 const titleOf = (module: string, entry: Entry): string => String(entry[TITLE_KEY[module] as keyof Entry] ?? "").trim();
 export const paraText = (para: RichBlock): string => para.runs.map((run) => run.text).join("");
 
-/** A work record's form, as it stands open under its row. */
 function workFormHTML(S: Frame, entry: Entry, locale: Locale, closing = false): { html: string; height: number } {
   const w = WIN_COPY[locale];
   const id = entry.id,
@@ -634,8 +583,8 @@ function workFormHTML(S: Frame, entry: Entry, locale: Locale, closing = false): 
     }
   }
   const descH = Math.max(96, 20 + lines * 16);
-  const height = 318 + descH; // The record's narrower field wraps the history group onto a second row.
-  if (closing) return { html: "", height }; // folded away: the app drops what was in the form at once, and the room closes
+  const height = 318 + descH;
+  if (closing) return { html: "", height };
   if (S.focus?.key === key("description") && S.caret) body += richCaret(12 + textWidth(last, 12), 10 + (lines - 1) * 16);
   const description = `<div class="field" data-testid="field-${id}-description">
   <div class="flabel">${T(w.description, 11, 14, { weight: 500, color: MUTED })}</div>
@@ -663,7 +612,6 @@ function entryHTML(S: Frame, module: string, entry: Entry, locale: Locale): stri
   const built = open ? workFormHTML(S, entry, locale, open.closing) : null;
   const reveal = entry._reveal ?? 1, revealL = entry._revealL ?? 1;
   const form = built && open ? `<div class="fold" style="height:${n(built.height * (open.p ?? 0))}px;">${built.html}</div>` : "";
-  // an entry just added takes its room under the layout spring (a little past it, then settled), its ink fading in
   const style = revealL < 1 ? `height:${n((rowH + 1 + (built ? built.height : 0)) * revealL)}px;overflow:hidden;${reveal < 1 ? `opacity:${n(reveal)};` : ""}` : "";
   return `<div class="entry" data-testid="entry-${id}"${style ? ` style="${style}"` : ""}>
   <div class="erow" style="height:${rowH}px;">
@@ -675,7 +623,6 @@ function entryHTML(S: Frame, module: string, entry: Entry, locale: Locale): stri
 </div>`;
 }
 
-/** The left panel: the head, the summary, and a section for each kind of record. */
 function leftHTML(S: Frame, locale: Locale): string {
   const copy = WIN_COPY[locale];
   const R = S.resume, b = R.basics;
@@ -691,11 +638,9 @@ function leftHTML(S: Frame, locale: Locale): string {
     const focused = S.focus?.key === `basics.${key}`;
     const off = key === "website" ? 0.5 : 0;
     const shown = value || (key === "name" ? "" : copy.optional), natural = textWidth(shown, 13), over = natural > w + 0.01;
-    // A value wider than its box is scrolled to its end while it is written, and shows its start once it is left.
     const end = w - natural;
     out += `<div class="brow${key === copy.basicsRows[copy.basicsRows.length - 1][0] && b.extras.length === 0 ? " last" : ""}" data-h="field-basics-${key}" data-testid="field-basics-${key}">${T(label, 13, 16, { style: `top:${off}px;` })}<div class="val" data-testid="input-basics-${key}" style="top:${off}px;">${T(shown, 13, 16, { color: MUTED, align: "r", w, clip: over, at: over && !focused ? 0 : undefined, style: "top:1px;" })}${focused && S.caret ? `<span class="icare" style="left:${n(over ? w - 1 : end)}px;top:1.5px;height:16px;background:var(--muted);"></span>` : ""}</div></div>`;
   }
-  // What the user added to the head beside its fields, and the quiet row that adds one — drawn still, where the animation never goes (the window's script adds none).
   for (const extra of b.extras) {
     out += `<div class="brow" data-testid="extra-${esc(extra.id)}">${T(extra.label || copy.extrasLabel, 13, 16, { color: MUTED })}<div class="val">${T(extra.value || copy.extrasValue, 13, 16, { color: MUTED, align: "r" })}</div></div>`;
   }
@@ -705,7 +650,6 @@ function leftHTML(S: Frame, locale: Locale): string {
   return out;
 }
 
-/** The sections after the head, and at their foot the quiet row that makes a module of the user's own — a picture of the app's panel, in the window's own words. */
 export function fieldsPanelHTML(S: Frame, locale: Locale): string {
   const R = S.resume;
   let out = "";
@@ -718,7 +662,6 @@ export function fieldsPanelHTML(S: Frame, locale: Locale): string {
   return out;
 }
 
-/** One window: mounted into its host, drawn again from each frame it is given. `k` is the scale the design space is shown at. */
 export interface Window {
   host: HTMLElement;
   mw: HTMLDivElement;
@@ -775,7 +718,6 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
   el.zoom.innerHTML = zoomPillInner({ zoom: "fit" }, locale);
   el.insp.innerHTML = inspectorHTML({ resume: lastInspectorResume }, thumbs, locale, fontMenuOpen);
   const redrawInspector = () => {
-    // The inspector is set whole, so the control under the keyboard focus is a new element after it: the focus keeps its place by the rule in `focus.ts`.
     const active = document.activeElement;
     const was = active instanceof Element && el.insp.contains(active) ? controlOf(active) : null;
     el.insp.innerHTML = inspectorHTML({ resume: lastInspectorResume }, thumbs, locale, fontMenuOpen);
@@ -882,7 +824,6 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
   });
   const win: Window = {
     host, mw, k: 1,
-    /** The key of the control under a point of the design space, as a pointer resting there would find it. */
     hit(x: number, y: number): string[] {
       const base = mw.getBoundingClientRect(), k = this.k;
       const clip = el.fscroll.getBoundingClientRect();
@@ -897,7 +838,7 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
         const key = h.getAttribute("data-h");
         if (key && !keys.includes(key)) keys.push(key);
       }
-      return keys; // a section's title and the tool under the pointer are hovered together, as the app's groups are
+      return keys;
     },
     render(S: Frame) {
       const C = S.changed!;
@@ -918,9 +859,8 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
         redrawInspector();
       }
       if (C.page || C.scale) {
-        // the page laid out again, or only brought closer: the sheet's size and the paper's scale, without drawing the page again
         const sheet = el.pages.firstElementChild as HTMLElement | null;
-        if (C.page || !sheet) el.pages.innerHTML = pageHTML(S.page!, tintsOf(S), S.scale, S.blocks); // laid out by the first frame, before anything is drawn
+        if (C.page || !sheet) el.pages.innerHTML = pageHTML(S.page!, tintsOf(S), S.scale, S.blocks);
         else {
           sheet.style.cssText = sheetSize(S.scale);
           (sheet.firstElementChild as HTMLElement).style.transform = `scale(${S.scale})`;
@@ -945,7 +885,6 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
       }
       this.paint(S);
     },
-    /** The feedback the moment has: for each control with a hover, a press or a focus ring under way. */
     paint(S: Frame) {
       for (const [key, p] of Object.entries(S.paint)) {
         const hp = p.hp ?? 0, pp = p.pp ?? 0, fp = p.fp ?? 0;
@@ -974,7 +913,6 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
   };
   return win;
 }
-/** What is lit on the page: the part being edited, and the one before it while the tint moves. */
 function tintsOf(S: Frame): Tint[] {
   const out: Tint[] = [];
   const add = (ref: BlockRef | null, p: number) => {

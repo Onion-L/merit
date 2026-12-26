@@ -1,5 +1,3 @@
-// A development entry: the three templates side by side, as the pages come
-// out. Opened by its test, to look at the layout while it is worked on.
 import { Image, Scroll, Text, View, mount, signal } from "nsh";
 import "../ui/fonts";
 import { installScrollbars } from "../ui/scroll";
@@ -24,7 +22,6 @@ void settleFonts()
   })
   .catch((error) => note.set(`failed: ${String(error)}`));
 
-/** The page as its PNG export comes out, under the page as the preview draws it. */
 function Exported(props: { page: Page; scale: number }) {
   const url = signal<string | null>(null);
   const note = signal("");

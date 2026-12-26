@@ -1,4 +1,3 @@
-// The download CTA button: the one thing the site asks of a visitor.
 import { getContent } from "../content";
 import { useLocale } from "../i18n";
 import { site } from "../site.config";

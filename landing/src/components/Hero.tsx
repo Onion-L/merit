@@ -1,5 +1,3 @@
-// The first screen: what this is, the one thing to do, and the app writing a résumé. Its measures are in the
-// viewport's own units, so it is one composition at every size: the window keeps its share of the width.
 import { useEffect, useRef } from "react";
 import { getContent } from "../content";
 import { useLocale } from "../i18n";

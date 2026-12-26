@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Packages a macOS .app bundle into a styled, Retina-ready DMG using dmgbuild.
-# Usage: .github/dmg/build.sh <path-to-Merit.app> <output.dmg> [volume-name]
 set -euo pipefail
 
 if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then

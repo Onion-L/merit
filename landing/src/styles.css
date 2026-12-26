@@ -1,9 +1,5 @@
-/* The page's own look. The editor window in the first screen has a stylesheet of its own (`window/window.css`):
-   it copies the app pixel for pixel, which utility classes are not the way to. */
-
 @import "tailwindcss";
 
-/* The app's Inter, under a name of its own, so the page's text keeps the system font it has. */
 @font-face {
   font-family: "MeritInter";
   font-style: normal;
@@ -34,7 +30,6 @@
 }
 
 @theme {
-  /* the page is set in the system font; Inter is the app's, and only the window's */
   --font-sans:
     -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB",
     "Noto Sans SC", sans-serif;
@@ -47,17 +42,14 @@
   --color-frost: #dce6f2;
   --color-line: rgb(19 34 59 / 0.1);
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  /* the button: lit from above, floating over the page */
   --shadow-cta: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 10px 26px -6px rgb(18 38 74 / 0.36);
   --shadow-cta-hover: inset 0 1px 0 rgb(255 255 255 / 0.26), 0 14px 32px -6px rgb(18 38 74 / 0.44);
-  /* the glass frame round the window: a lit top edge, a white rim, and its own shadow under the page */
   --shadow-bezel:
     inset 0 1.5px 0 rgb(255 255 255 / 0.95), 0 0 0 1px rgb(255 255 255 / 0.78),
     0 34px 86px -14px rgb(24 48 86 / 0.22), 0 12px 28px -10px rgb(24 48 86 / 0.1);
   --shadow-bezel-hover:
     inset 0 1.5px 0 rgb(255 255 255 / 0.98), 0 0 0 1px rgb(255 255 255 / 0.88),
     0 42px 98px -14px rgb(24 48 86 / 0.28);
-  /* a résumé's page lying on the page: the app's own shadow for a sheet */
   --shadow-sheet: 0 1px 2px rgb(0 0 0 / 0.06), 0 6px 22px rgb(0 0 0 / 0.12);
   --color-mist: #f1f5fa;
 }
@@ -74,7 +66,6 @@
 }
 
 @layer components {
-  /* what a part of the page does as it is scrolled to (`components/Reveal.tsx`) */
   [data-revealed="waiting"] {
     opacity: 0;
     translate: 0 16px;
@@ -86,7 +77,6 @@
       opacity 700ms var(--ease-out-soft),
       translate 700ms var(--ease-out-soft);
   }
-  /* The next page is clipped by the scroll position, with a crisp line at the seam. */
   .template-next {
     position: absolute;
     inset: 0;
@@ -104,7 +94,6 @@
     transform: translateX(-50%);
     will-change: left, opacity;
   }
-  /* Compact stages also fit a short phone viewport. */
   @media (max-width: 639px) and (max-height: 740px) {
     .template-scroll-stage {
       padding-top: 8px !important;

@@ -1,8 +1,3 @@
-// A resume's pages as a PDF: what is sent to employers. The same items the
-// preview shows, at the same places, with every text in a font written into
-// the file with only its characters — so the pages read the same on every
-// machine, and the text in them can be found, copied and read by the
-// systems that sort applications.
 import { OffscreenCanvas } from "nsh";
 import { deflateSync } from "zlib";
 import type { FillItem, ImageItem, Item, Page, RuleItem, TextItem } from "../layout/document";
@@ -15,19 +10,14 @@ import type { Picture, Typeface } from "./pdfFonts";
 import { decodePng } from "./png";
 import type { Pixels } from "./png";
 
-/** Pixels a point in the pictures: three times the page's points is sharp in print and on any screen. */
 const PICTURE_SCALE = 3;
-/** The most pixels a side of a portrait is written with: what was picked is smaller than this, as a rule. */
 const IMAGE_LIMIT = 960;
-/** A synthetic slant, for an italic the app has no font of: twelve degrees. */
 const SLANT = 0.21;
 
-/** The pages as a PDF file. Rejects when a font could not be read or a picture could not be drawn. `beside` is what the file says of itself beside its pages, as the app's envelope (D32). */
 export async function exportPdf(pages: readonly Page[], measurer: Measurer, title: string, beside?: unknown): Promise<Uint8Array> {
   const setter = new TypeSetter(measurer);
   await setter.load(pages.flatMap((page) => page.items.filter((item): item is TextItem => item.kind === "text")));
 
-  // Every page is placed first: the fonts and the pictures it names are written once all of them are known.
   const placed = pages.map((page) => page.items.map((item) => place(item, setter, measurer)));
   const pdf = new Pdf();
   const names = new Names(pdf, setter, measurer);
@@ -49,12 +39,10 @@ export async function exportPdf(pages: readonly Page[], measurer: Measurer, titl
   return pdf.build();
 }
 
-/** A number as a PDF writes it: three places at most, no trailing zeros. */
 function num(value: number): string {
   return String(Math.round(value * 1000) / 1000);
 }
 
-/** What the file says beside its pages, as one hex string the Info dictionary may hold: the JSON's bytes, two characters each, so no mark of it needs a way out of a string. Nothing when there is nothing to say. */
 function meritOf(beside: unknown): string {
   if (typeof beside !== "object" || beside === null) return "";
   let hex = "";
@@ -62,7 +50,6 @@ function meritOf(beside: unknown): string {
   return ` /Merit <${hex}>`;
 }
 
-/** A color as the pages write it — `#rgb`, `#rrggbb` or `#rrggbbaa` — as red, green, blue and how opaque it is, from 0 to 1. */
 function colorOf(color: string): [number, number, number, number] {
   let text = color.trim().replace(/^#/, "");
   if (text.length === 3 || text.length === 4) text = [...text].map((char) => char + char).join("");
@@ -72,14 +59,12 @@ function colorOf(color: string): [number, number, number, number] {
   return text.length === 8 ? [channel(24), channel(16), channel(8), channel(0)] : [channel(16), channel(8), channel(0), 1];
 }
 
-/** A text as a PDF text string: UTF-16 with its mark, in hex. */
 function textString(text: string): string {
   let out = "<FEFF";
   for (let n = 0; n < text.length; n++) out += text.charCodeAt(n).toString(16).padStart(4, "0");
   return `${out}>`;
 }
 
-/** A text between parentheses, as a PDF writes it: what means something there is escaped, and the rest of its bytes go as octal. */
 function literal(text: string): string {
   let out = "(";
   for (const byte of new TextEncoder().encode(text)) {
@@ -89,40 +74,32 @@ function literal(text: string): string {
   return `${out})`;
 }
 
-/** When the file was made, as a PDF writes it. */
 function today(): string {
   const now = new Date();
   const pair = (n: number) => String(n).padStart(2, "0");
-  // Without a zone, the time is the machine's own.
   return `D:${now.getFullYear()}${pair(now.getMonth() + 1)}${pair(now.getDate())}${pair(now.getHours())}${pair(now.getMinutes())}${pair(now.getSeconds())}`;
 }
 
-/** Glyphs in one font, set one after the other: where the first starts (from the text's left edge, before it is fitted) and how far each after it moves back. */
 interface Run {
   kind: "run";
   face: Typeface;
   glyphs: number[];
   at: number;
-  /** In thousandths of the size: the kerning of each pair, and the tracking. */
   shifts: number[];
-  /** Set bolder than its font file: the outline is stroked as well as filled. */
   thickened: boolean;
 }
 
-/** A character drawn as a picture: which one, and where it starts. */
 interface PlacedPicture {
   kind: "picture";
   id: string;
   at: number;
 }
 
-/** An item as the PDF draws it. */
 type Placed =
-  | { kind: "text"; item: TextItem; baseline: number; /** How wide the PDF's fonts are drawn for each point the preview's measured. */ fit: number; parts: (Run | PlacedPicture)[] }
+  | { kind: "text"; item: TextItem; baseline: number; fit: number; parts: (Run | PlacedPicture)[] }
   | { kind: "image"; item: ImageItem }
   | { kind: "shape"; item: RuleItem | FillItem };
 
-/** Places an item: its text in glyphs of the app's fonts, in runs that add up to the width the preview measured for it. */
 function place(item: Item, setter: TypeSetter, measurer: Measurer): Placed {
   if (item.kind === "image") return { kind: "image", item };
   if (item.kind !== "text") return { kind: "shape", item };
@@ -140,7 +117,6 @@ function place(item: Item, setter: TypeSetter, measurer: Measurer): Placed {
       run = null;
       continue;
     }
-    // Two letters next to each other in one font are set as close as the font sets them.
     const kern = run === null ? 0 : run.face.kerning.get(last, piece.glyph);
     if (run === null || run.face !== piece.face) {
       run = { kind: "run", face: piece.face, glyphs: [], at, shifts: [], thickened: piece.thickened };
@@ -150,12 +126,10 @@ function place(item: Item, setter: TypeSetter, measurer: Measurer): Placed {
     last = piece.glyph;
     at += piece.em * size + (kern * size) / piece.face.font.unitsPerEm + tracking;
   }
-  // The preview measured the text in the machine's own fonts; the PDF's fonts are drawn to the width it found.
   const fit = at > 0 ? Math.min(1.5, Math.max(0.5, item.width / at)) : 1;
   return { kind: "text", item, baseline: baselineOf(measurer, item.face, item.y, item.height), fit, parts };
 }
 
-/** The operators that draw an item. Coordinates run from the page's bottom left; the preview's run from its top left. */
 function draw(placed: Placed, names: Names, pageHeight: number): string {
   if (placed.kind === "image") {
     const { x, y, width, height } = placed.item;
@@ -174,7 +148,6 @@ function draw(placed: Placed, names: Names, pageHeight: number): string {
     let text = false;
     for (const part of placed.parts) {
       if (part.kind === "picture") {
-        // A picture is not drawn inside a text object: the text ends, the picture is placed, and the text starts again.
         if (text) out.push("ET");
         text = false;
         const picture = names.picture(part.id);
@@ -198,7 +171,6 @@ function draw(placed: Placed, names: Names, pageHeight: number): string {
   return out.join("\n");
 }
 
-/** A run's glyphs as a PDF shows them: two bytes each, with the moves between them that set them as their font does. */
 function show(run: Run, names: Names): string {
   const codes = run.glyphs.map((glyph) => names.code(run.face, glyph));
   if (run.shifts.every((shift) => shift === 0)) return `[<${codes.join("")}>] TJ`;
@@ -207,13 +179,11 @@ function show(run: Run, names: Names): string {
   return `[${parts.join(" ")}] TJ`;
 }
 
-/** A filled rectangle, with rounded corners where it has them. */
 function rectangle(x: number, top: number, width: number, height: number, radius: number, pageHeight: number): string {
   const bottom = pageHeight - top - height;
   const upper = pageHeight - top;
   const r = Math.max(0, Math.min(radius, width / 2, height / 2));
   if (r === 0) return `${num(x)} ${num(bottom)} ${num(width)} ${num(height)} re f`;
-  // A corner is a curve with its controls a little along each side.
   const k = 0.4477 * r;
   const right = x + width;
   return [
@@ -230,12 +200,10 @@ function rectangle(x: number, top: number, width: number, height: number, radius
   ].join(" ");
 }
 
-/** A link over a text, to where the text leads. */
 function link(item: TextItem, pageHeight: number): string {
   return `<< /Type /Annot /Subtype /Link /Rect [${num(item.x)} ${num(pageHeight - item.y - item.height)} ${num(item.x + item.width)} ${num(pageHeight - item.y)}] /Border [0 0 0] /A << /S /URI /URI ${literal(item.link ?? "")} >> >>`;
 }
 
-/** A picture in the file: its name in the pages, the object that holds it, its size in points, and where it sits beside the place it is drawn for. */
 interface Image {
   name: string;
   ref: number;
@@ -245,7 +213,6 @@ interface Image {
   dy: number;
 }
 
-/** What the pages name: the fonts, the pictures, the degrees of opacity. All are written after every page has asked for its own. */
 class Names {
   resources = 0;
   private readonly fonts = new Map<Typeface, string>();
@@ -259,7 +226,6 @@ class Names {
     private readonly measurer: Measurer,
   ) {}
 
-  /** A font's name in the pages. */
   font(face: Typeface): string {
     let name = this.fonts.get(face);
     if (!name) {
@@ -269,17 +235,14 @@ class Names {
     return name;
   }
 
-  /** A glyph's two bytes in the pages: its number in the font written to the file. */
   code(face: Typeface, glyph: number): string {
     return (this.numbers.get(face)?.get(glyph) ?? 0).toString(16).padStart(4, "0");
   }
 
-  /** A portrait's name in the pages, by the item that draws it. */
   image(item: ImageItem): string {
     return this.entry(`item:${item.src}`).name;
   }
 
-  /** The entry a picture is written under, made the first time it is asked for. */
   private entry(key: string): Image {
     let image = this.images.get(key);
     if (!image) {
@@ -289,12 +252,10 @@ class Names {
     return image;
   }
 
-  /** Where a picture sits beside the place it is drawn for. */
   picture(id: string): Image {
     return this.images.get(`picture:${id}`)!;
   }
 
-  /** The graphics state that draws at this opacity. */
   opacity(alpha: number): string {
     const key = num(alpha);
     let name = this.opacities.get(key);
@@ -305,7 +266,6 @@ class Names {
     return name;
   }
 
-  /** Draws the pictures and the portraits, writes the fonts, and the resources that name them all. */
   async write(placed: readonly Placed[]): Promise<void> {
     const drawn: Promise<void>[] = [];
     for (const [id, picture] of this.setter.pictureList()) drawn.push(this.drawPicture(id, picture));
@@ -313,7 +273,6 @@ class Names {
       if (item.kind === "image") drawn.push(this.drawPortrait(item.item));
     }
     await Promise.all(drawn);
-    // What is drawn see-through is named before the pages are drawn, as the page that names it is written first.
     for (const item of placed) {
       if (item.kind !== "image" && colorOf(item.item.color)[3] < 1) this.opacity(colorOf(item.item.color)[3]);
     }
@@ -327,12 +286,10 @@ class Names {
     this.resources = this.pdf.add(`<< /Font << ${fonts.map((font) => `/${font.name} ${font.ref} 0 R`).join(" ")} >> /XObject << ${images.join(" ")} >> /ExtGState << ${states.join(" ")} >> >>`);
   }
 
-  /** A character no font of the app has, drawn as the preview draws it. */
   private async drawPicture(id: string, picture: Picture): Promise<void> {
     const char = String.fromCodePoint(picture.code);
     const face = { family: picture.family, size: picture.size, weight: picture.weight, italic: picture.italic, tracking: 0 };
     const metrics = this.measurer.metrics(char, face);
-    // Room around the character for what overhangs its box: the tail of a `j`, the mark of a `´`.
     const margin = Math.ceil(face.size * 0.35);
     const width = Math.ceil(metrics.width + margin * 2);
     const height = Math.ceil(metrics.ascent + metrics.descent + margin * 2);
@@ -345,7 +302,6 @@ class Names {
     this.set(`picture:${id}`, await rendered(canvas, PICTURE_SCALE), width, height, -margin, -metrics.descent - margin);
   }
 
-  /** A portrait, clipped to its rounded corners as the preview clips it. */
   private async drawPortrait(item: ImageItem): Promise<void> {
     const canvas = new OffscreenCanvas(item.width, item.height);
     const cx = canvas.getContext("2d");
@@ -353,7 +309,6 @@ class Names {
       roundedPath(cx, 0, 0, item.width, item.height, item.radius);
       cx.clip();
     }
-    // The centered piece, where the picture's own size can be read, else the whole of it as it was drawn.
     const piece = coverIn(item.src, item.width, item.height);
     if (piece) cx.drawImage(item.src, piece.x, piece.y, piece.width, piece.height, 0, 0, item.width, item.height);
     else cx.drawImage(item.src, 0, 0, item.width, item.height);
@@ -372,13 +327,11 @@ class Names {
   }
 }
 
-/** What a canvas drew, as pixels. */
 async function rendered(canvas: OffscreenCanvas, scale: number): Promise<Pixels> {
   const blob = await canvas.convertToBlob({ type: "image/png", scale });
   return decodePng(new Uint8Array(await blob.arrayBuffer()));
 }
 
-/** The names the app's fonts go by in a PDF. */
 const FONT_NAMES: Record<string, string> = {
   "inter-400": "Inter-Regular",
   "inter-500": "Inter-Medium",
@@ -391,25 +344,15 @@ const FONT_NAMES: Record<string, string> = {
   han: "NotoSansSC-Regular",
 };
 
-/**
- * Writes a font as the PDF holds it: its file with only the glyphs the pages
- * use, and the way from each back to its character. Gives the object's
- * number, and each glyph's number in the file: a composite's parts have
- * numbers too, so the glyphs of a page are named by these and not by their
- * order of first use.
- */
 function writeFont(pdf: Pdf, face: Typeface, index: number): { ref: number; numbers: ReadonlyMap<number, number> } {
   const units = face.font.unitsPerEm;
-  /** Font units as thousandths of an em, the measure a PDF keeps a font's in. */
   const em = (unitsValue: number) => Math.round((unitsValue * 1000) / units);
-  // A font written with some of its glyphs is a new font, named with a tag that says so.
   const name = `MERIT${String.fromCharCode(65 + (index % 26))}+${FONT_NAMES[face.key] ?? "Font"}`;
   const written = face.font.subset(face.order(), face.codes());
   const file = pdf.stream(`/Length1 ${written.file.length} /Filter /FlateDecode`, deflateSync(written.file));
   const descriptor = pdf.add(
     `<< /Type /FontDescriptor /FontName /${name} /Flags ${4 | (face.font.italic ? 16 : 0)} /FontBBox [${face.font.bounds.map(em).join(" ")}] /ItalicAngle ${num(face.font.italicAngle)} /Ascent ${em(face.font.ascent)} /Descent ${em(face.font.descent)} /CapHeight ${em(face.font.capHeight)} /StemV ${Math.round(20 + face.weight / 5)} /FontFile2 ${file} 0 R >>`,
   );
-  // From glyph 1: glyph 0, the one for what is missing, takes the default width above.
   const widths = [...written.numbers.keys()].slice(1).map((glyph) => em(face.font.advance(glyph)));
   const descendant = pdf.add(
     `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${descriptor} 0 R /DW 500 /W [1 [${widths.join(" ")}]] /CIDToGIDMap /Identity >>`,
@@ -419,7 +362,6 @@ function writeFont(pdf: Pdf, face: Typeface, index: number): { ref: number; numb
   return { ref, numbers: written.numbers };
 }
 
-/** The table from each glyph of a written font back to its character, so the text of the pages can be found and copied. */
 function charactersOf(face: Typeface, numbers: ReadonlyMap<number, number>): string {
   const lines = [
     "/CIDInit /ProcSet findresource begin",
@@ -443,7 +385,6 @@ function charactersOf(face: Typeface, numbers: ReadonlyMap<number, number>): str
   return `${lines.join("\n")}\n`;
 }
 
-/** Writes an image: its colors, and apart from them its transparency, where it has any. */
 function writeImage(pdf: Pdf, pixels: Pixels): number {
   const count = pixels.width * pixels.height;
   const colors = new Uint8Array(count * 3);
@@ -465,7 +406,6 @@ function writeImage(pdf: Pdf, pixels: Pixels): number {
 
 const HEADER = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0a, 0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]);
 
-/** A PDF file being written: its objects, by number. The first is the catalog, the second its pages, the third what it says of itself. */
 class Pdf {
   private readonly bodies: (string | Uint8Array)[][] = [];
 
@@ -475,28 +415,23 @@ class Pdf {
     this.reserve();
   }
 
-  /** Writes an object, and gives its number. */
   add(...body: (string | Uint8Array)[]): number {
     this.bodies.push(body);
     return this.bodies.length;
   }
 
-  /** Takes a number for an object to be written later, once what it refers to is known. */
   reserve(): number {
     return this.add("");
   }
 
-  /** Writes the object that took a number. */
   set(number: number, ...body: (string | Uint8Array)[]): void {
     this.bodies[number - 1] = body;
   }
 
-  /** An object that holds a stream, as a PDF calls a block of bytes: `attributes` before its length. */
   stream(attributes: string, data: Uint8Array): number {
     return this.add(`<< ${attributes} /Length ${data.length} >>\nstream\n`, data, "\nendstream");
   }
 
-  /** The file. */
   build(): Uint8Array {
     const encoder = new TextEncoder();
     const pieces: Uint8Array[] = [];
@@ -514,7 +449,6 @@ class Pdf {
       body.forEach(push);
       push("\nendobj\n");
     });
-    // The table of where each object starts, from the end of the file.
     const table = length;
     let xref = `xref\n0 ${this.bodies.length + 1}\n0000000000 65535 f \n`;
     for (const start of starts) xref += `${String(start).padStart(10, "0")} 00000 n \n`;

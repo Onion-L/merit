@@ -1,6 +1,3 @@
-// How a resume leaves the app: as a PDF to send, as pictures, as text, or
-// as a backup to come back by. Each is made from the pages the preview
-// shows, so what goes out is what was on screen.
 import { Button as BaseButton } from "nsh/base";
 import { Clipboard, Text, View, effect, signal } from "nsh";
 import { Button, IconButton } from "../ui/button";
@@ -27,7 +24,6 @@ interface Look {
   icon: IconName;
   label: MessageKey;
   description: MessageKey;
-  /** Text through and through: it can be copied to the clipboard instead of saved. */
   copy?: boolean;
 }
 
@@ -43,13 +39,11 @@ export function ExportDialog() {
   const busy = signal<ExportFormat | null>(null);
   const failed = signal(false);
   const last = signal<ExportFormat | null>(null);
-  // Each time it opens it starts over: a way out that failed last time is offered again as the others.
   effect(() => {
     if (resume() !== undefined) failed.set(false);
   });
 
   const close = () => {
-    // While a file is being made the dialog stays: its result is what is told next.
     if (busy() === null) closeExport();
   };
 
@@ -61,7 +55,6 @@ export function ExportDialog() {
     try {
       const given = await give(await makeExport(current, format), fileStem(current.name));
       closeExport();
-      // A cancelled save panel wrote nothing: nothing to tell.
       if (given.how === "cancelled") return;
       const body = given.how === "downloaded" ? "export.downloadedBody" : given.how === "panel" ? "export.savedBody" : "export.doneBody";
       const share = given.how === "exports" && canShare();
@@ -72,7 +65,6 @@ export function ExportDialog() {
         actionLabel: share ? tx("export.share") : undefined,
         onAction: share ? () => void offer(given.paths, current.name) : undefined,
       });
-      // Where there was no save panel, the file is in the app's Exports folder; the system's sheet is where it goes on from there.
       if (given.how === "exports") await offer(given.paths, current.name);
     } catch {
       failed.set(true);
@@ -187,10 +179,8 @@ export function ExportDialog() {
   );
 }
 
-/** How the files went: where the user chose, in the app's folder where there is no save panel, or to the browser. */
 type Delivery = "panel" | "exports" | "downloaded" | "cancelled";
 
-/** Hands the files to the user: to the system's save panel on the desktops, to the browser on the web as one when there are several, to the app's Exports folder where there is no save panel. Says how they went, and by what names, which the folder or the user may have changed. */
 async function give(files: MadeFile[], stem: string): Promise<{ how: Delivery; paths: string[]; names: string }> {
   if (!canWriteFiles()) {
     const out = files.length > 1 ? [zipFiles(files, `${stem}.zip`)] : files;
@@ -206,7 +196,6 @@ async function give(files: MadeFile[], stem: string): Promise<{ how: Delivery; p
     if (saved.cancelled) return { how: "cancelled", paths: [], names: "" };
     return { how: "panel", paths: saved.paths, names: saved.paths.map(nameOfPath).join(", ") };
   } catch {
-    // A platform without the dialog (or one that could not show it) keeps the app's own folder as the way out.
     const given = await deliver(files);
     return {
       how: "exports",

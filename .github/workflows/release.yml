@@ -22,10 +22,6 @@ permissions:
 jobs:
   release-macos:
     name: Package & release macOS DMG
-    # The runner's Xcode decides the SDK the app is linked against, and AppKit
-    # picks the window controls by that SDK: macOS 15 gives the older glossy
-    # traffic lights, macOS 26 the current flat ones. `latest` is macOS 26
-    # today; anything older here brings the old controls back.
     runs-on: macos-latest
     timeout-minutes: 60
     env:
@@ -33,7 +29,7 @@ jobs:
       APP_BUNDLE: Merit.app
       LATEST_DMG: Merit-macos-universal.dmg
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
 
@@ -119,7 +115,7 @@ jobs:
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - name: Cache Cargo registry and build targets
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: |
             ~/.cargo/registry
@@ -175,7 +171,6 @@ jobs:
       - name: Package universal macOS app
         shell: bash
         env:
-          # Avoid stripping proc-macro dylibs with modern Apple ld during profile.runner builds.
           CARGO_PROFILE_RUNNER_STRIP: none
           APP_VERSION: ${{ steps.meta.outputs.app_version }}
           SIGN_MODE: ${{ steps.meta.outputs.sign_mode }}
@@ -272,7 +267,6 @@ jobs:
             xcrun stapler validate "$VERSIONED_DMG"
           fi
 
-          # Fixed latest filename so the landing page downloads the newest release directly via /releases/latest/download/.
           cp "$VERSIONED_DMG" "dist/release/$LATEST_DMG"
           (
             cd dist/release

@@ -1,5 +1,3 @@
-// The templates, each with what a resume in it looks like: the choice to
-// make before starting a resume from one.
 import { Scroll, Text, View, signal } from "nsh";
 import { tx, templateDescription, templateName } from "../i18n";
 import { sampleIn } from "../domain/sample";
@@ -14,7 +12,6 @@ import { newFromTemplate } from "../shell/actions";
 
 const THUMB = 176;
 
-/** One template, large enough to judge, and the way to start in it. */
 function Choice(props: { template: TemplateId; onChoose: (template: TemplateId) => void }) {
   const sample = signal(sampleIn(props.template));
   const pages = laidOut(sample);
@@ -44,7 +41,6 @@ export function TemplateChooser() {
       width={720}
       testID="template-chooser"
     >
-      {/* Nine cards are more than a window holds: the grid scrolls, so the last of them is as reachable as the first. */}
       <Scroll class="h-[640px]" contentClass="grid w-full grid-cols-3 gap-3" testID="template-chooser-scroll">
         <Each of={templateIds} key={(template) => template}>
           {(template) => (

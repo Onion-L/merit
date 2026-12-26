@@ -1,5 +1,3 @@
-// Brings what it holds in once it has scrolled into view: a short rise out of a fade, and no more. What is in view
-// already, and anyone whose system asks for less motion, sees it at once.
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -10,7 +8,7 @@ export function Reveal({ children, className = "", delay = 0 }: { children: Reac
   useEffect(() => {
     const element = host.current;
     if (!element || !("IntersectionObserver" in window) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    if (element.getBoundingClientRect().top < window.innerHeight * 0.94) return; // in view as it is
+    if (element.getBoundingClientRect().top < window.innerHeight * 0.94) return;
     setShown("waiting");
     const watching = new IntersectionObserver(
       (entries) => {

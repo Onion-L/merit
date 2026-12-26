@@ -1,5 +1,3 @@
-// How each part of the page below the first screen opens: a title with a rule under it, and a small note at the rule's far
-// end, as a résumé's own sections are set (a heading, a line, and a date at the end of it).
 import type { ReactNode } from "react";
 import { Reveal } from "./Reveal";
 
@@ -15,7 +13,6 @@ export function SectionHeading({ title, tag, lead }: { title: string; tag: strin
   );
 }
 
-/** The width every part of the page keeps to, and the room it takes above and below itself. */
 export function Section({ children, className = "", id }: { children: ReactNode; className?: string; id?: string }) {
   return (
     <section id={id} className={`mx-auto w-full max-w-[1200px] px-6 py-20 md:px-10 md:py-32 ${className}`}>

@@ -1,4 +1,3 @@
-// The page's last line: changelog and source links.
 import { Link } from "@tanstack/react-router";
 import { getContent } from "../content";
 import { useLocale } from "../i18n";

@@ -1,8 +1,3 @@
-// One icon component over one icon family (Lucide), drawn from SVG assets
-// and colored from theme tokens with `tint-*` classes.
-//
-// The imports and the table below list every file in assets/icons; add an
-// icon there and here together.
 import { Image } from "nsh";
 import type { ImageAsset } from "nsh";
 import alignCenter from "../../assets/icons/align-center.svg";
@@ -139,7 +134,6 @@ const icons = {
 
 export type IconName = keyof typeof icons;
 
-/** An icon of the app's icon family, `size` points square. Its color is the `tint-*` class. */
 export function Icon(props: { name: IconName; size?: number; class?: string; testID?: string; accessibilityLabel?: string }) {
   const size = props.size ?? 16;
   return (

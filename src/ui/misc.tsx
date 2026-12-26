@@ -1,6 +1,3 @@
-// The small pieces every screen uses: what to say when there is nothing
-// yet, that something is on its way, a count, a field to search by, and the
-// one-line text field the panels are written in.
 import { Button as BaseButton, Input } from "nsh/base";
 import type { InputProps } from "nsh/base";
 import { Text, View } from "nsh";
@@ -10,7 +7,6 @@ import { Icon } from "./icon";
 import type { IconName } from "./icon";
 import { feedback } from "./motion";
 
-/** A place with nothing in it yet: what it is for, and how to start. */
 export function EmptyState(props: { icon: IconName; title: string; body?: string; children?: JSX.Element; testID?: string }) {
   return (
     <View class="flex-col items-center gap-3 px-8 py-14 text-center" testID={props.testID}>
@@ -24,7 +20,6 @@ export function EmptyState(props: { icon: IconName; title: string; body?: string
   );
 }
 
-/** That something is on its way and will take a moment. The turning carries meaning, so it turns even under reduced motion. */
 export function Spinner(props: { size?: number; label?: string; class?: string }) {
   return (
     <View class={`flex-row items-center justify-center gap-2 ${props.class ?? ""}`} accessibilityLabel={props.label} testID="spinner">
@@ -34,7 +29,6 @@ export function Spinner(props: { size?: number; label?: string; class?: string }
   );
 }
 
-/** How many of something: a record's count beside its section's name. */
 export function Count(props: { n: number }) {
   return (
     <Text class="min-w-4 rounded-full bg-well px-1.5 text-center text-[10.5px] font-medium leading-4 text-muted-foreground">
@@ -47,15 +41,12 @@ export interface SearchFieldProps {
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
-  /** Asked when the user presses Return. */
   onSubmit?: () => void;
-  /** The field's width in points; without it the field takes the room there is. */
   width?: number;
   autoFocus?: boolean;
   testID?: string;
 }
 
-/** A field to search by, with a way to clear it. */
 export function SearchField(props: SearchFieldProps) {
   const input: TextFieldProps = {
     value: props.value,
@@ -84,7 +75,6 @@ export function SearchField(props: SearchFieldProps) {
   );
 }
 
-/** A one-line text field without a box of its own. */
 export interface TextFieldProps extends Omit<InputProps, "class" | "children" | "style"> {
   class?: string;
 }

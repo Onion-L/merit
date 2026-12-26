@@ -1,5 +1,3 @@
-// Runs preview-sheet cases that need the platform's own text layout: a line's
-// box is its words, not only the width the flow reserved for it.
 import { View, mount } from "nsh";
 import type { Page, TextItem } from "../layout/document";
 import { Sheet } from "../layout/render";
@@ -10,7 +8,6 @@ const item: TextItem = {
   kind: "text",
   x: 20,
   y: 20,
-  // Far narrower than the words: the flow's share, not the line's own width.
   width: 40,
   height: 16,
   text: WIDE_TEXT,

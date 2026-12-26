@@ -1,14 +1,10 @@
-// Several files as one, for the browser: it asks before it downloads more
-// than one file at a time, so the pages of a resume go out together.
 import { deflateRawSync } from "zlib";
 import type { MadeFile } from "./files";
 
 const encoder = new TextEncoder();
 
-// Every field of a ZIP is little-endian, whatever the machine writes.
 const little = true;
 
-/** `files` as one ZIP archive, their names kept, each compressed. */
 export function zipFiles(files: readonly MadeFile[], name: string): MadeFile {
   const locals: Uint8Array[] = [];
   const directory: Uint8Array[] = [];
@@ -24,7 +20,6 @@ export function zipFiles(files: readonly MadeFile[], name: string): MadeFile {
     const head = new DataView(local.buffer);
     head.setUint32(0, 0x04034b50, true);
     head.setUint16(4, 20, true);
-    // The names are written as UTF-8, which the eleventh flag says.
     head.setUint16(6, 0x0800, true);
     head.setUint16(8, 8, true);
     head.setUint16(10, time, true);
@@ -70,14 +65,12 @@ export function zipFiles(files: readonly MadeFile[], name: string): MadeFile {
   return { name, type: "application/zip", bytes: out };
 }
 
-/** What each byte adds to the sum, by the eight bits summed before it: the CRC-32 polynomial, worked out once. */
 const SUMS = Uint32Array.from({ length: 256 }, (_, byte) => {
   let sum = byte;
   for (let n = 0; n < 8; n++) sum = (sum >>> 1) ^ (0xedb88320 & -(sum & 1));
   return sum;
 });
 
-/** The sum a ZIP keeps of a file's bytes, to find when one is damaged. */
 export function crc32(bytes: Uint8Array): number {
   let sum = 0xffffffff;
   for (let at = 0; at < bytes.length; at++) sum = (sum >>> 8) ^ SUMS[(sum ^ bytes[at]) & 0xff];

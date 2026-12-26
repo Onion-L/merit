@@ -1,10 +1,3 @@
-// The resume the library starts with, so a new user sees what the app makes
-// before writing a word of their own.
-//
-// Everything in it is made up, and meant to stay that way: the person is
-// nobody in particular, the companies and schools are not real ones, and the
-// ways to reach them are the ones set aside for examples — the domain
-// `example.com`, and the 555 numbers that are never given to a phone.
 import { createResume, templateDefaults, uid } from "./resume";
 import { bulletRich, emptyRich, plainRich } from "./rich";
 import type { Resume, TemplateId } from "./resume";
@@ -12,13 +5,11 @@ import { samplePortrait } from "./samplePortrait";
 
 export const sampleResumeName = "Sam Taylor — Resume";
 
-/** The sample resume set in a template's own style (its font and accent): what a resume in that template looks like once written. */
 export function sampleIn(template: TemplateId): Resume {
   const sample = createSampleResume();
   return { ...sample, template, style: { ...sample.style, ...templateDefaults[template] } };
 }
 
-/** The sample resume, freshly made: a new one each time, never the caller's to share. */
 export function createSampleResume(now = Date.now()): Resume {
   const resume = createResume({ name: sampleResumeName, template: "classic", now });
   const entry = <T extends object>(fields: T) => ({ id: uid(), ...fields });

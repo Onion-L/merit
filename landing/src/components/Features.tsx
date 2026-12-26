@@ -1,4 +1,3 @@
-// What the app does, from a file coming in to one going out: a table of six, each with one of the app's own icons.
 import { getContent } from "../content";
 import { useLocale } from "../i18n";
 import { Icon } from "./Icon";

@@ -1,8 +1,3 @@
-// How a resume comes in from other tools: a text PDF, a Word file, a
-// Markdown or plain text file, or a backup this app wrote. What is read
-// becomes a new resume, opened in the editor to be looked over; nothing
-// already there changes. A PDF's or a Word file's portrait comes with it,
-// as the resume's photo.
 import { Picker, Text, View, effect, signal } from "nsh";
 import type { PickedFile } from "nsh";
 import { DataError, coerceResume, parseBackup } from "../domain/backup";
@@ -22,10 +17,8 @@ import { assertReadable, parseMarkdown } from "./markdown";
 import { docxToMarkdown, meritInPdf, pdfToMarkdown } from "./office";
 import { portraitIn } from "./portrait";
 
-/** The largest file read: twenty megabytes, many times any resume. */
 const LIMIT = 20 * 1024 * 1024;
 
-/** What is said for each way a file can fail to be a resume. */
 const problems: Record<DataError["problem"], { title: MessageKey; body: MessageKey }> = {
   unsupported: { title: "import.unsupportedTitle", body: "import.unsupportedBody" },
   scanned: { title: "import.scannedTitle", body: "import.scannedBody" },
@@ -34,32 +27,21 @@ const problems: Record<DataError["problem"], { title: MessageKey; body: MessageK
   tooLarge: { title: "import.unsupportedTitle", body: "import.tooLarge" },
 };
 
-/** The kinds of file that are read, as the picker offers them. */
 const kinds = ["PDF", "DOCX", "MD / TXT", "JSON"];
 
-/** Reads a picked file into a new resume, its portrait with it where the file shows one. */
 export async function importDocument(file: PickedFile): Promise<Resume> {
   if (file.status !== "read" || !file.file) throw new DataError("tooLarge", file.name);
   const bytes = new Uint8Array(await file.file.arrayBuffer());
   const resume = importBytes(file.name, bytes);
-  // A photo is drawn and read back to be kept small, which takes a moment: it comes after what the file says.
   resume.basics.avatar = (await portraitIn(file.name, bytes)) ?? resume.basics.avatar;
   return resume;
 }
 
-/**
- * The resume in a file's bytes, as its name says the file is written.
- * Throws a `DataError` saying what is wrong with the file when it is not
- * one a resume can be read from. The words only: a portrait needs a canvas,
- * so `importDocument` brings it in.
- */
 export function importBytes(name: string, bytes: Uint8Array): Resume {
   const extension = name.toLowerCase().split(".").pop() ?? "";
   const text = () => readText(bytes);
   if (extension === "json") {
     const restored = parseBackup(text());
-    // A backup brings a resume back as a new one: its own id, its own times, a name nothing else has —
-    // so importing what was exported from here never twins a resume already in the library.
     const now = Date.now();
     restored.id = uid();
     restored.createdAt = now;
@@ -75,13 +57,6 @@ export function importBytes(name: string, bytes: Uint8Array): Resume {
   return resume;
 }
 
-/**
- * A resume from Markdown, named for its file unless the file's name says nothing.
- * `beside` is what the file says of itself beside its words — the app's own PDF's
- * envelope (D32), the template, the style and the sections' shape its pages cannot
- * carry. The words stay the words'; a field the envelope does not say falls back to
- * what the words say.
- */
 function fromMarkdown(source: string, fileName: string, beside?: unknown): Resume {
   const content = parseMarkdown(source);
   assertReadable(content);
@@ -89,12 +64,10 @@ function fromMarkdown(source: string, fileName: string, beside?: unknown): Resum
   if (!resume) throw new DataError("corrupt", "no resume in the text");
   const stem = fileStem(fileName.replace(/\.[^.]*$/, ""));
   const person = resume.basics.name.trim();
-  // The file is named for what it is; the resume is named for who it is about, when the file says only "resume".
   resume.name = uniqueName(person && GENERIC_NAME.test(stem) ? person : stem);
   return resume;
 }
 
-/** The words of a file, with what its envelope says beside them. The envelope's fields are taken where it names them, so a foreign or broken one costs nothing. */
 function withEnvelope(content: unknown, envelope: unknown): unknown {
   if (content === null || typeof content !== "object" || envelope === null || typeof envelope !== "object") return content;
   const said = envelope as Record<string, unknown>;
@@ -103,20 +76,16 @@ function withEnvelope(content: unknown, envelope: unknown): unknown {
   return { ...from, template: said.template, style: said.style, sectionOrder: said.sectionOrder, hidden: said.hidden, basics: { ...basics, showAvatar: said.showAvatar } };
 }
 
-/** A file's name that says what it holds, not whose it is: `resume.pdf`, `简历.docx`, `document.md`. */
 const GENERIC_NAME = /^(?:resume|cv|curriculum\s*vitae|简历|个人简历|我的简历|untitled|document|未命名|新建(?:简历|文档)?|\d+)\s*(?:[（(]\d+[)）])?$/i;
 
-/** UTF-16 text after its mark, a character from each pair of bytes: the least significant one first, or last. */
 function utf16(bytes: Uint8Array, little: boolean): string {
   const units: number[] = [];
   for (let at = 2; at + 1 < bytes.length; at += 2) units.push(little ? bytes[at] | (bytes[at + 1] << 8) : (bytes[at] << 8) | bytes[at + 1]);
   const parts: string[] = [];
-  // A call takes so many arguments, and no more.
   for (let at = 0; at < units.length; at += 0x4000) parts.push(String.fromCharCode(...units.slice(at, at + 0x4000)));
   return parts.join("");
 }
 
-/** A file as text: UTF-8, as Markdown and backups are written; UTF-16 where its mark says so, as Windows writes it; a Chinese file in an older encoding as that. */
 function readText(bytes: Uint8Array): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return utf16(bytes, true);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return utf16(bytes, false);
@@ -134,7 +103,6 @@ function readText(bytes: Uint8Array): string {
 export function ImportDialog() {
   const busy = signal(false);
   const problem = signal<DataError | null>(null);
-  // Each time it opens it starts over: what went wrong with the last file is not said of the next.
   effect(() => {
     if (importOpen()) problem.set(null);
   });

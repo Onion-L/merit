@@ -1,6 +1,3 @@
-// The inspector: how the resume looks. The template it is set in, the style
-// the user sets for the whole of it (type, size, accent, spacing), and the
-// room around the page. Every change shows on the page at once.
 import { Button as BaseButton, Collapsible, Select } from "nsh/base";
 import { Scroll, Text, View, effect, signal } from "nsh";
 import type { Accessor, JSX } from "nsh";
@@ -20,7 +17,6 @@ import type { EditorState } from "./state";
 
 type Edit = ReturnType<typeof editWith>;
 
-/** The accents a resume can be set in with a click. */
 const accents = [
   { id: "ink", value: "#1F1F1F" },
   { id: "graphite", value: "#4B5563" },
@@ -38,12 +34,10 @@ const accents = [
   { id: "steel", value: "#0369A1" },
 ];
 
-/** The raised card a group's settings sit in. */
 function Card(props: { children?: JSX.Element; testID?: string }) {
   return <View class="flex-col overflow-hidden rounded-xl bg-well" testID={props.testID}>{props.children}</View>;
 }
 
-/** A group of settings under its name. */
 function Group(props: { title: string; children?: JSX.Element; testID?: string }) {
   const open = signal(true);
   return (
@@ -56,7 +50,6 @@ function Group(props: { title: string; children?: JSX.Element; testID?: string }
   );
 }
 
-/** The templates, each as a small page; the one in use is ringed. */
 function Templates(props: { current: Accessor<TemplateId>; onChoose: (template: TemplateId) => void }) {
   return (
     <View class="grid w-full grid-cols-3 gap-x-2 gap-y-3" testID="template-picker">
@@ -91,18 +84,13 @@ function TemplateOption(props: { template: TemplateId; current: TemplateId; onCh
   );
 }
 
-/** One number of the style, typed on the row's right and clamped to its limits. */
 function NumberRow(props: {
   label: string;
   value: Accessor<number>;
   limits: { min: number; max: number };
-  /** The unit after the number ("pt", "mm"); none when the number is bare. */
   unit?: string;
-  /** The points one shown unit stands for, when the number is typed in another unit than points. */
   scale?: number;
-  /** The decimals the shown value keeps, when it is shown in another unit. */
   digits?: number;
-  /** A line under the row, when another follows it in the card. */
   divider?: boolean;
   onChange: (value: number) => void;
   testID: string;
@@ -111,7 +99,6 @@ function NumberRow(props: {
   const editing = signal(false);
   let written = props.value();
   const shown = () => (props.scale ? (props.value() / props.scale).toFixed(props.digits ?? 1) : String(props.value()));
-  // The text follows the resume while it is not being written, and when something outside this row (a density, reset, or undo) moves the number.
   effect(() => {
     const current = props.value();
     if (!editing() || current !== written) {
@@ -146,7 +133,6 @@ function NumberRow(props: {
   );
 }
 
-/** The settings of the resume's look. */
 function Style(props: { state: EditorState; edit: Edit }) {
   const style = () => props.state.resume().style;
   const fontItems: Option[] = fonts.map((font) => ({ value: font.id, label: font.family.split(",")[0].replace(/['"]/g, "") }));
@@ -155,24 +141,17 @@ function Style(props: { state: EditorState; edit: Edit }) {
   const size = styleLimits.fontSize;
   const gap = styleLimits.sectionGap;
   const margins = styleLimits.margin;
-  // Asked for when drawn: the words are those of the language shown then.
   const densityItems = (): Choice[] => densityIds.map((density) => ({ id: density, label: tx(`inspector.density.${density}`) }));
-  /** The resume set in a density: its four numbers at once, in one step of the history. Nothing is written when every number already matches it. */
   const chooseDensity = (density: Density) => {
     if (!hasDensityPreset(style(), density)) props.edit.style(densityPresets[density]);
   };
-  // The accent as the user may write it.
   const hex = signal(style().accent);
   const hexTouched = signal(false);
-  /** Whether the typed accent is a color. */
   const hexReady = () => /^#[0-9a-fA-F]{6}$/.test(hex());
-  // The accent follows the swatches and the page; the typed value follows it too, until the user types.
   effect(() => {
     if (!hexTouched()) hex.set(style().accent);
   });
-  // The template's own font, and the numbers every resume starts with; the accent is the accent card's.
   const reset = () => props.edit.style({ ...defaultStyle, font: templateDefaults[props.state.resume().template].font }, "resetStyle");
-  // Whether the head keeps a photo at all: without one there is nothing for the switch to draw.
   const hasPhoto = () => props.state.resume().basics.avatar !== null;
   return (
     <View class="flex-col gap-3" testID="style-settings">

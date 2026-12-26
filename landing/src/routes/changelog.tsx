@@ -1,4 +1,3 @@
-// The changelog page (`/changelog`): a calm two-column sticky timeline of Merit's releases.
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { getChangelog } from "../changelog";
@@ -138,7 +137,6 @@ function ChangelogPage() {
                   id={release.version}
                   className="group relative grid scroll-mt-24 grid-cols-1 gap-6 border-b border-line py-14 last:border-b-0 md:grid-cols-[220px_1fr] md:gap-12"
                 >
-                  {/* Keep the timeline spine anchored to the entry so scrolling the sticky rail never shifts the line. */}
                   {copy.releases.length > 1 && (
                     <span
                       aria-hidden="true"

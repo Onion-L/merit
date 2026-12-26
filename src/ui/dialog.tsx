@@ -1,6 +1,3 @@
-// What the app asks of the user over everything else: a dialog, and a
-// question with two answers, or three. Both wrap `nsh/base`'s dialog, which
-// owns the modal state, the focus and Escape.
 import { Dialog as BaseDialog } from "nsh/base";
 import { Text, View, signal } from "nsh";
 import type { JSX } from "nsh";
@@ -10,21 +7,15 @@ import { tx } from "../i18n";
 export interface DialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** What screen readers call the dialog, shown as its heading. */
   title: string;
-  /** A line under the heading. */
   description?: string;
-  /** The dialog's width in points (420). */
   width?: number;
-  /** Whether it asks the user to confirm something. */
   alert?: boolean;
-  /** The actions at its end, right-aligned. */
   footer?: JSX.Element;
   children?: JSX.Element;
   testID?: string;
 }
 
-/** A modal card over a dimmed window. Escape and a press outside close it. */
 export function Dialog(props: DialogProps) {
   return (
     <BaseDialog
@@ -49,7 +40,6 @@ export function Dialog(props: DialogProps) {
   );
 }
 
-/** The ways a question is answered: as it asked to be, by going back, or by the third way it offers. */
 export type Answer = "confirm" | "cancel" | "aside";
 
 interface Question {
@@ -57,7 +47,6 @@ interface Question {
   body?: string;
   confirmLabel: string;
   cancelLabel?: string;
-  /** A third answer, apart at the left: neither what was asked nor going back, as giving changes up is between saving them and staying. */
   asideLabel?: string;
   destructive?: boolean;
   answer: (choice: Answer) => void;
@@ -65,19 +54,16 @@ interface Question {
 
 const question = signal<Question | null>(null);
 
-/** Asks the user a question with two answers, or three where `asideLabel` names the third, and resolves with the one chosen. One question at a time; a new one replaces the last. */
 export function choose(options: { title: string; body?: string; confirmLabel: string; cancelLabel?: string; asideLabel?: string; destructive?: boolean }): Promise<Answer> {
   return new Promise<Answer>((resolve) => {
     question.set({ ...options, answer: resolve });
   });
 }
 
-/** Asks the user to confirm something, and resolves with whether they did. */
 export function confirm(options: { title: string; body?: string; confirmLabel: string; cancelLabel?: string; destructive?: boolean }): Promise<boolean> {
   return choose(options).then((choice) => choice === "confirm");
 }
 
-/** Where the app's question is shown. Put once, at the root. */
 export function ConfirmHost() {
   const close = (choice: Answer) => {
     const asked = question();
@@ -102,7 +88,6 @@ export function ConfirmHost() {
               {asked()?.asideLabel}
             </Button>
           </If>
-          {/* The room between keeps the third answer at the left and the other two where every dialog has them. */}
           <View class="flex-1" />
           <Button variant="secondary" onPress={() => close("cancel")} testID="confirm-cancel">
             {asked()?.cancelLabel ?? tx("common.cancel")}

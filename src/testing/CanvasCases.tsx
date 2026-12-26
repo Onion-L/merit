@@ -1,6 +1,3 @@
-// Runs drawing-host test cases that require a real canvas or browser layout:
-// raster PNG exports, canvas portrait resizing, font settling and web list
-// indentation.
 import { OffscreenCanvas, Storage, Text, View, mount, platform, signal } from "nsh";
 import "../ui/fonts";
 import { plainRich } from "../domain/rich";
@@ -18,17 +15,13 @@ import { photoFrom } from "../platform/portrait";
 const SAMPLE_TEXT = "Il1 Wwm 1089 AW Mail";
 const SAMPLE_FACE: Face = { family: "Inter, sans-serif", size: 40, weight: 700 };
 
-// Prime the shared measurer cache before web fonts finish loading so
-// `load-font` verifies that `settleFonts()` clears any fallback measurement.
 measurer.width(SAMPLE_TEXT, SAMPLE_FACE);
 
-/** What the actual PNG bytes contain at the very top of the blank margin. */
 function inspectPng(file: MadeFile) {
   const { width, height, rgba } = decodePng(file.bytes, 0.001);
   return { name: file.name, type: file.type, width, height, corner: Array.from(rgba.subarray(0, 4)) };
 }
 
-/** Reads width and height from a PNG or JPEG data URL's decoded bytes. */
 function imageSize(url: string): { width: number; height: number } | null {
   const bytes = Uint8Array.from(atob(url.slice(url.indexOf(",") + 1)), (char) => char.charCodeAt(0));
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -76,7 +69,6 @@ function CanvasCases() {
   const runPdfPicture = async () => {
     try {
       const resume = createResume({ name: "PDF picture fixture", template: "classic" });
-      // U+2794 is in none of the app's fonts: the PDF draws it as a picture.
       resume.summary = [{ runs: [{ text: "A ➔ B" }] }];
       const [file] = await makeExport(resume, "pdf");
       const header = String.fromCharCode(...file.bytes.subarray(0, 8));
@@ -90,8 +82,6 @@ function CanvasCases() {
 
   const runPortrait = async () => {
     try {
-      // Larger than 2× the 320px target side so `photoFrom` always takes the
-      // canvas-redrawn image rather than the source bytes.
       const board = new OffscreenCanvas(800, 600);
       const cx = board.getContext("2d");
       cx.fillStyle = "#336699";

@@ -1,29 +1,21 @@
-// The drag of a section on its own: from where the pointer is, among places
-// measured for it, what the drag marks and the one move letting go makes.
 import { expect, test } from "nsh/test";
 import type { PanEvent, ViewRef } from "nsh";
 import { orderedModules } from "../domain/resume";
 import type { SectionKey } from "../domain/resume";
 import { listDrag, recordLine } from "./reorder";
 
-/** A view of `height` points at `top` of the page, as `measure` says of it. */
 const ref = (top: number, height: number): ViewRef =>
   ({ measure: async () => ({ bounds: { origin: { x: 12, y: top }, size: { width: 260, height } }, pagePosition: { x: 12, y: top } }) }) as unknown as ViewRef;
 
-/** The middle of each section's title in the list below, in the page's points. */
 const middle = (at: number): number => 66 + 36 * at;
 
-/** The panel's top and bottom in the page's points. */
 const TOP = 48;
 const BOTTOM = 888;
 
-/** A pan event that began at `y` and moved `by`. */
 const pan = (y: number, by: number, cancelled = false): PanEvent => ({ cancelled, origin: { x: 256, y }, translation: { x: 0, y: by }, velocity: { x: 0, y: 0 } });
 
-/** Lets what a drag has to measure be measured. */
 const laid = () => new Promise<void>((done) => setTimeout(done, 0));
 
-/** The list of the seven sections stacked, and what the drag in it does. */
 function listed() {
   const moves: [SectionKey, SectionKey | null][] = [];
   const scrolls: number[] = [];
@@ -43,7 +35,6 @@ test("as a drag begins the section is over its own place: nothing is marked, and
   grip.onPanStart(pan(middle(1), 0));
   await laid();
   await laid();
-  // The floating title sits over the title it came from, and has not travelled.
   expect(drag.key()).toBe("work");
   expect(drag.top()).toBe(36);
   expect(drag.travel()).toBe(0);
@@ -61,12 +52,10 @@ test("dragged past the middle of the next title, the section comes after that on
   grip.onPanStart(pan(middle(1), 0));
   await laid();
   await laid();
-  // Still over the work's own records: nothing is said to move.
   drag.move(middle(2) - 1);
   expect(drag.before()).toBe("education");
   expect(drag.landsAfter()).toBe(null);
   expect(drag.moves()).toBe(false);
-  // Ten points under the middle of the education's title: the work comes after the education.
   drag.move(middle(2) + 10);
   expect(drag.travel()).toBe(middle(2) + 10 - middle(1));
   expect(drag.before()).toBe("projects");
@@ -165,7 +154,6 @@ test("letting go before the places are measured leaves the section where it is, 
   grip.onPanStart(pan(middle(1), 0));
   grip.onPanEnd(pan(middle(1), 300));
   expect(moves).toEqual([]);
-  // What the drag had not measured yet is dropped with it: nothing is left marked.
   await laid();
   await laid();
   expect(drag.landsAfter()).toBe(null);
@@ -178,7 +166,6 @@ test("while the pointer rests at an edge of the list, the list scrolls by itself
   grip.onPanStart(pan(middle(1), 0));
   await laid();
   await laid();
-  // In the middle of the list nothing scrolls.
   await new Promise<void>((done) => setTimeout(done, 80));
   expect(scrolls).toEqual([]);
   drag.move(BOTTOM - 10);
@@ -189,7 +176,6 @@ test("while the pointer rests at an edge of the list, the list scrolls by itself
   await new Promise<void>((done) => setTimeout(done, 120));
   expect(scrolls.filter((by) => by === -8).length).toBeGreaterThan(0);
   grip.onPanEnd(pan(middle(1), 0));
-  // Once the drag is over the list stops scrolling by itself.
   const count = scrolls.length;
   await new Promise<void>((done) => setTimeout(done, 80));
   expect(scrolls.length).toBe(count);
@@ -222,14 +208,9 @@ test("cancel stops an active drag and its edge auto-scroll without moving anythi
 
 test("a record's line is drawn in the section being dragged alone, under its last row at the end", () => {
   const work = ["first", "second"];
-  // Over its own place, the record marks nothing.
   expect(recordLine(work, "work", "work", "first", "second", "second")).toBe(null);
-  // At the end, the line is below the last row that is not the dragged one.
   expect(recordLine(work, "work", "work", "first", null, "second")).toBe("below");
-  // Before the one above it, the line is above that row.
   expect(recordLine(work, "work", "work", "second", "first", "first")).toBe("above");
-  // Every section's last row hears no `before` at the end: only the section being dragged shows the line.
   expect(recordLine(["first", "second"], "education", "work", "first", null, "second")).toBe(null);
-  // With nothing dragged, nothing is marked.
   expect(recordLine(work, "work", null, null, null, "second")).toBe(null);
 });

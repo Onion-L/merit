@@ -1,4 +1,3 @@
-// The site's one document: the language, what a link preview says of it, the stylesheet and the fonts.
 import { HeadContent, Outlet, Scripts, createRootRoute, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { normalizeLocale } from "../i18n";
@@ -24,7 +23,6 @@ export const Route = createRootRoute({
       { rel: "stylesheet", href: appCss },
       { rel: "icon", type: "image/png", sizes: "32x32", href: "/favicon-32.png" },
       { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
-      // the window in the first screen is drawn once these are in; asking for them first saves it a wait
       ...["Regular", "Medium", "SemiBold", "Bold"].map((weight) => ({
         rel: "preload",
         as: "font",

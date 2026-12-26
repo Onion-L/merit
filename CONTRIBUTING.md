@@ -8,24 +8,9 @@ Search [existing issues](https://github.com/Onion-L/merit/issues) first. For a n
 
 Use Merit's sample résumé or fictional data. If a document triggers an import or layout bug, try to reproduce it with just the affected paragraph, image or list. Keep real résumés, photos and backups out of issues, screenshots and commits.
 
-## Running the app
-
-Use [NSH](https://github.com/longbridge/nsh) 0.8.1 and the Rust toolchain. See the [setup notes](AGENTS.md#commands) for web prerequisites. From the repository root, run the following checks and launch the target you need.
-
-```sh
-nsh check
-nsh test
-nsh run --port 8798                 # macOS
-nsh run --target web --port 8799    # Web
-```
-
-Pick an unused port for each session. Reusing a port can stop another session with unsaved changes.
-
 ## Preparing a pull request
 
-- Keep the editor local-first. Résumé data stays on the device. Record new dependencies and architectural decisions in the [decision log](docs/DECISION.md).
-- Follow the [project conventions](docs/modules/conventions.md). For a behavior change, add a test that fails without the change. Run `nsh check` and `nsh test` from the root.
-- For host-specific behavior, run `nsh test --target macos` and `nsh test --target web`. For changes to `ext/merit-native`, run `cargo test` in that directory.
-- For visible changes, check the [landing page guide](landing/AGENTS.md). Update the matching window or template pages, or explain what remains in the PR. In `landing/`, use `bun install --frozen-lockfile`, `bun run check`, `bun test` and `bun run build`.
-
-Describe the problem, link any related issue and tell reviewers how you verified the change. Mention any checks you couldn't run.
+- Follow the [project guide](AGENTS.md) for setup, checks and host testing. See the [website guide](landing/AGENTS.md) for changes to the site or to what the demo shows.
+- Keep résumé editing offline. Explain the need for any new dependency or architectural choice in the [decision log](docs/DECISION.md).
+- Follow the [conventions](docs/modules/conventions.md). Express intent through names and tests. Do not add code comments. Update documentation only for changes in requirements, decisions or maintenance rules.
+- Include a test that would fail without a behavior change. Describe the user problem, link related issues and report verification results, including any checks or website updates still outstanding.

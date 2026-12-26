@@ -1,6 +1,3 @@
-// The app's styled component layer: what screens build with. Each component
-// wraps an `nsh/base` element or a primitive, takes `variant`, `size`, states
-// and slots, and takes its look from the theme tokens.
 export { Icon } from "./icon";
 export type { IconName } from "./icon";
 export { Button, IconButton, buttonIconLook, buttonLook } from "./button";

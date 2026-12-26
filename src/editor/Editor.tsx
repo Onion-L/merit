@@ -1,7 +1,3 @@
-// The editor: the resume's fields on the left, its pages in the middle under
-// a zoom control, the look of it on the right, and the state of its saving
-// under everything. In a window too narrow for all three, the panels come
-// forward as sheets over the pages.
 import { Button as BaseButton, Collapsible, ResizablePanel, ResizablePanelGroup } from "nsh/base";
 import { Text, View, computed, createMotion, effect, keymap, reduceMotion, signal, untracked } from "nsh";
 import type { Accessor, JSX } from "nsh";
@@ -27,13 +23,10 @@ import type { EditorState } from "./state";
 
 type SaveState = ReturnType<typeof librarySaveState>;
 
-/** What the editor has when its resume is gone from under it, for the moment before it is taken away. */
 const GONE: Resume = createResume({ name: "", template: "classic" });
 
-/** The shares of the page's points a step of the zoom goes through. */
 const stepFrom = (now: number, direction: 1 | -1): number => (direction > 0 ? zoomSteps.find((step) => step > now + 0.001) : [...zoomSteps].reverse().find((step) => step < now - 0.001)) ?? now;
 
-/** A panel brought forward over the pages in a narrow window. */
 function Sheet(props: { open: Accessor<boolean>; compact: Accessor<boolean>; side: "left" | "right"; onClose: () => void; children?: JSX.Element }) {
   const mounted = signal(untracked(props.open));
   const entered = signal(false);
@@ -49,7 +42,6 @@ function Sheet(props: { open: Accessor<boolean>; compact: Accessor<boolean>; sid
       }
       mounted.set(true);
       cancelAnimationFrame(frame);
-      // Flip on the next frame so the transition runs from the closed transform/opacity to open.
       frame = requestAnimationFrame(() => {
         frame = 0;
         if (props.open()) entered.set(true);
@@ -117,7 +109,6 @@ function Sheet(props: { open: Accessor<boolean>; compact: Accessor<boolean>; sid
   );
 }
 
-/** How the pages are scaled, and the way to change it. */
 function ZoomPill(props: { state: EditorState; compact: () => boolean; onPanels: (side: "left" | "right") => void }) {
   const state = props.state;
   const zoom = state.zoom;
@@ -144,7 +135,6 @@ function ZoomPill(props: { state: EditorState; compact: () => boolean; onPanels:
   );
 }
 
-/** The zoom's own label, pressed to go to the actual size or back to fitting. */
 function BaseButtonText(props: { label: string; onPress: () => void; accessibilityLabel: string; testID: string }) {
   return (
     <BaseButton class="h-6 min-w-[76px] flex-row items-center justify-center rounded-full px-2 text-[11px] font-medium tabular-nums text-foreground transition duration-100 hover:bg-accent active:scale-95" onPress={props.onPress} accessibilityLabel={props.accessibilityLabel} testID={props.testID}>
@@ -153,7 +143,6 @@ function BaseButtonText(props: { label: string; onPress: () => void; accessibili
   );
 }
 
-/** Whether the resume is saved, in the one place the user looks to know. */
 function Saved() {
   const state = librarySaveState;
   const checkEnter = createMotion({ initial: { opacity: 1, scale: 1 } });
@@ -211,11 +200,9 @@ export function Editor(props: { resumeId: string }) {
   const state = editorState(resume);
   const edit = editWith(props.resumeId);
   const compact = () => viewport() === "compact";
-  // The columns' widths until the user drags the fields panel's handle to a width of their own.
   const leftWidth = responsive(284, 258, 0);
   const rightWidth = responsive(300, 268, 0);
 
-  // A panel opened as a sheet closes when the window is wide enough to hold it.
   effect(() => {
     if (!compact()) {
       state.leftOpen.set(false);
@@ -225,7 +212,6 @@ export function Editor(props: { resumeId: string }) {
 
   const zoom = state.zoom;
   const at = () => (zoom() === "fit" ? 1 : (zoom() as number));
-  // The shortcuts act on this resume only while it is the one in front.
   const here = (run: () => void) => () => {
     if (activeResumeId() === props.resumeId) run();
   };
@@ -243,8 +229,6 @@ export function Editor(props: { resumeId: string }) {
         },
         { when: "notEditing" },
       ),
-      // Saving is the one key that also works while a field is being typed in, and it comes before what the field binds: a rich text
-      // field keeps every key with a modifier that does not come before its own.
       keymap.bind({ "mod+s": here(() => void saveNow()) }, { when: "always", overFocused: true }),
     ];
     return () => stops.forEach((stop) => stop());

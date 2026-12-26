@@ -15,16 +15,13 @@ import { zipFiles } from "./zip";
 
 installTranslations();
 
-/** A text's words, whatever lines the page broke them into. */
 const words = (text: Parameters<typeof textOf>[0]) => textOf(text).replace(/\s+/g, " ").trim();
 
-/** A composite font that writes "Hello" in five codes, and its way back to characters. */
 const HELLO = "<00010002000300040005> Tj";
 const TO_UNICODE = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def 1 begincodespacerange <0000> <FFFF> endcodespacerange 5 beginbfchar <0001> <0048> <0002> <0065> <0003> <006C> <0004> <006C> <0005> <006F> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end";
 const HELLO_FONT = "<< /Type /Font /Subtype /Type0 /BaseFont /AAAAAA+Inter /Encoding /Identity-H /ToUnicode 7 0 R >>";
 
 test("a PDF whose objects are packed in an object stream is still read", () => {
-  // Everything but the streams sits inside object 8, as a PDF 1.5 or later writes it.
   const packed = [
     { number: 1, body: "<< /Type /Catalog /Pages 2 0 R >>" },
     { number: 2, body: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>" },
@@ -52,7 +49,6 @@ test("a PDF whose objects are packed in an object stream is still read", () => {
 });
 
 test("a PDF that draws its text in a form is still read", () => {
-  // The page draws one form, and the form's text uses the page's font.
   const content = deflated("q 1 0 0 1 0 0 cm /Fm1 Do Q");
   const form = deflated(`BT /F1 12 Tf 72 700 Td ${HELLO} ET`);
   const cmap = deflated(TO_UNICODE);
@@ -70,7 +66,6 @@ test("a PDF that draws its text in a form is still read", () => {
 });
 
 test("a PDF that wraps its dictionaries and places each glyph along the line is read as lines", () => {
-  // A browser's PDF: the font dictionary is written across lines, and each glyph is moved along the line with `Td`.
   const content = deflated("BT /F1 12 Tf 72 700 Td <0001> Tj 9 0 Td <0002> Tj 7 0 Td <0003> Tj 5 0 Td <0004> Tj 5 0 Td <0005> Tj ET");
   const cmap = deflated(TO_UNICODE);
   const file = pdfOf([
@@ -83,14 +78,10 @@ test("a PDF that wraps its dictionaries and places each glyph along the line is 
     { number: 7, dict: `<< /Length ${cmap.length} /Filter /FlateDecode >>`, stream: cmap },
   ]);
   const markdown = pdfToMarkdown(file);
-  // The five glyphs of one line are one word on one line, not five lines.
   expect(markdown.split("\n").some((line) => line.replace(/^#+\s*/, "").trim() === "Hello")).toBe(true);
 });
 
 test("runs drawn apart on one line come back as its parts, by the room the last one's glyphs left", () => {
-  // A word at the left with a run touching it, then a run far to the right; then a line of two touching runs; then two with a word's
-  // room between them. The font says how wide its glyphs are — H 722, e 556, l 222, o 556, each a thousandth of an em — in the three
-  // ways `/W` writes them.
   const content = deflated("BT /F1 12 Tf 1 0 0 -1 72 700 Tm <0001> Tj 8.664 0 Td <0002> Tj ET BT /F1 12 Tf 1 0 0 -1 400 700 Tm <0003> Tj ET BT /F1 12 Tf 1 0 0 -1 72 730 Tm <0004> Tj 2.664 0 Td <0005> Tj ET BT /F1 12 Tf 1 0 0 -1 72 760 Tm <0001> Tj 14.664 0 Td <0002> Tj ET");
   const cmap = deflated(TO_UNICODE);
   const file = pdfOf([
@@ -103,12 +94,10 @@ test("runs drawn apart on one line come back as its parts, by the room the last 
     { number: 7, dict: `<< /Length ${cmap.length} /Filter /FlateDecode >>`, stream: cmap },
     { number: 8, dict: "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /AAAAAA+Inter /DW 1000 /W [1 [722] 2 [556] 3 4 222 5 556] >>" },
   ]);
-  // Two runs that touch are one word, and two with a word's room between them are two; the run far to the right is another part of its line.
   expect(pdfToMarkdown(file)).toBe("# He · l\nlo\nH e\n");
 });
 
 test("a line is read in the size and weight of its first run, not of the run that follows it", () => {
-  // The name, a point in the body's size and weight, then a heading in a larger bold face.
   const content = deflated("BT /F1 22 Tf 1 0 0 -1 72 700 Tm <0001> Tj ET BT /F1 12 Tf 1 0 0 -1 72 720 Tm <0004> Tj <0005> Tj ET BT /F2 14 Tf 1 0 0 -1 72 740 Tm <0001> Tj <0003> Tj ET");
   const cmap = deflated(TO_UNICODE);
   const file = pdfOf([
@@ -121,14 +110,11 @@ test("a line is read in the size and weight of its first run, not of the run tha
     { number: 7, dict: `<< /Length ${cmap.length} /Filter /FlateDecode >>`, stream: cmap },
     { number: 8, dict: HELLO_FONT.replace("AAAAAA+Inter", "AAAAAA+Inter-Bold") },
   ]);
-  // The point stays a point: the bold run that opens the next line does not make it a heading.
   expect(pdfToMarkdown(file)).toBe("# H\nlo\n### Hl\n");
 });
 
 test("a line the page wrapped is read on with the line under it, and a word set a letter at a time is a word", () => {
-  // A page whose text runs from 48, in a font whose every glyph is half an em: a line of 99 characters at 10 points ends at 543.
   const font = `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 32 /Widths [${new Array(96).fill(500).join(" ")}] >>`;
-  // A line of 99 characters that ends as `tail` ends, padded with a word that is no date and no mark.
   const packed = (head: string, tail = "") => `${head}${" lo".repeat(60)}`.slice(0, 99 - tail.length).replace(/\s*l?$/, (rest) => "x".repeat(rest.length)) + tail;
   const at = (size: number, x: number, y: number, shown: string) => `BT /F1 ${size} Tf 1 0 0 1 ${x} ${y} Tm ${shown} ET\n`;
   const content = deflated(
@@ -139,7 +125,6 @@ test("a line the page wrapped is read on with the line under it, and a word set 
       at(10, 48, 735, `(${packed("- Cut first-load time from 3.2s to 1.1s")}) Tj`) +
       at(10, 58, 725, "(with code splitting and edge caching.) Tj") +
       at(10, 48, 710, `(${packed("- Mentor three engineers and keep the team design system", " shape.")}) Tj`) +
-      // The last two marks are a dash and a bullet as a font that is not embedded writes them, in the Windows way.
       at(10, 48, 700, "<96> Tj ( Introduced end-to-end tests) Tj") +
       at(10, 48, 690, "<95> Tj ( Shipped the dashboards.) Tj"),
   );
@@ -150,8 +135,6 @@ test("a line the page wrapped is read on with the line under it, and a word set 
     { number: 4, dict: `<< /Length ${content.length} /Filter /FlateDecode >>`, stream: content },
     { number: 5, dict: font },
   ]);
-  // A paragraph and a point that the page wrapped are one line each; a point that ran to the edge and ended its sentence is not
-  // lengthened by what follows; whatever mark a point carries, and however a heading's letters are spaced, they read as themselves.
   expect(pdfToMarkdown(file)).toBe(
     [
       "# Sam Taylor",
@@ -171,21 +154,17 @@ test("the PDF the app writes reads back as the resume it was written from", asyn
   for (const template of templateIds) {
     const resume = createSampleResume();
     resume.template = template;
-    // A portrait needs a canvas to draw it, which a headless run does not have.
     resume.basics.avatar = "";
     const { document } = layoutResume(resume, measurer);
     const file = await exportPdf(document.pages, measurer, resume.name, pdfEnvelopeOf(resume));
     const back = importBytes("resume.pdf", file);
-    // What the pages cannot say of the resume — its template and its style — the file says beside them (D32).
     expect(back.template).toBe(template);
     expect(back.style).toEqual(resume.style);
     for (const module of ["work", "education", "projects", "certificates", "languages"] as const) {
       const fields = ({ id, ...rest }: { id: string }) => rest;
       expect(back?.[module].map(fields)).toEqual(resume[module].map(fields));
     }
-    // Skills is one text: the page breaks its lines where its column must, and the words come back whole.
     expect(words(back?.skills ?? [])).toBe(words(resume.skills));
-    // What a reading keeps of a photo is nothing; the rest of the header comes as it was.
     const { avatar, ...basics } = resume.basics;
     void avatar;
     expect(back.basics).toEqual({ ...basics, avatar: null });
@@ -197,7 +176,6 @@ test("the envelope carries the sections' order, the hiding and the photo's switc
   const measurer = new Measurer();
   const resume = createSampleResume();
   resume.template = "twocolumn";
-  // A portrait needs a canvas to draw it, which a headless run does not have.
   resume.basics.avatar = "";
   resume.basics.showAvatar = false;
   resume.sectionOrder = ["skills", "work", "summary", "education", "projects", "certificates", "languages"];
@@ -210,26 +188,21 @@ test("the envelope carries the sections' order, the hiding and the photo's switc
   expect(back.sectionOrder).toEqual(resume.sectionOrder);
   expect(back.hidden).toEqual(["languages"]);
   expect(back.basics.showAvatar).toBe(false);
-  // What the hiding kept off the page is in no words: the module comes back empty, and stays hidden.
   expect(back.languages).toEqual([]);
   for (const module of ["work", "education", "projects", "certificates"] as const) {
     const fields = ({ id, ...rest }: { id: string }) => rest;
     expect(back[module].map(fields)).toEqual(resume[module].map(fields));
   }
   expect(words(back.skills)).toBe(words(resume.skills));
-  // A file that is not a PDF says nothing; nor one whose envelope is not the app's.
   expect(meritInPdf(new Uint8Array([0, 1, 2, 3]))).toBeNull();
   const stranger = (object: unknown) => JSON.stringify(object).split("").map((char) => char.charCodeAt(0).toString(16).padStart(2, "0")).join("");
   expect(
     meritInPdf(pdfOf([{ number: 1, dict: `<< /Producer (merit) /Merit <${stranger({ format: "someone-else", version: 1 })}> >>` }])),
   ).toBeNull();
-  // An envelope that cannot be read as its JSON says nothing either: the bytes of `\{`.
   expect(meritInPdf(pdfOf([{ number: 1, dict: "/Producer (merit) /Merit <5c7b> >>" }]))).toBeNull();
 });
 
 test("the portrait of a PDF is the largest nearly square picture at the head of its first page", () => {
-  // A page with a picture for its whole background, an icon, a band, a code of two colours and a turned picture — and the portrait,
-  // drawn through a form that has a matrix and resources of its own. A second page shows a picture bigger than any of them.
   const face = (x: number, y: number) => [40 * x, 30 * y, 120];
   const code = (x: number, y: number) => ((x + y) % 2 ? [0, 0, 0] : [255, 255, 255]);
   const content = deflated("q 595 0 0 842 0 0 cm /Back Do Q q 12 0 0 12 500 800 cm /Icon Do Q q 300 0 0 30 48 780 cm /Band Do Q q 90 0 0 90 460 720 cm /Code Do Q q 0 60 -80 0 480 640 cm /Side Do Q q 1 0 0 1 0 20 cm /Card Do Q");
@@ -238,7 +211,6 @@ test("the portrait of a PDF is the largest nearly square picture at the head of 
   const picture = pictureInPdf(
     pdfOf([
       { number: 1, dict: "<< /Type /Catalog /Pages 2 0 R >>" },
-      // The first page is the first in the tree, whatever number its object has.
       { number: 2, dict: "<< /Type /Pages /Count 2 /Kids [20 0 R 13 0 R] >>" },
       { number: 4, dict: `<< /Length ${content.length} /Filter /FlateDecode >>`, stream: content },
       imageOf(5, 8, 10, face),
@@ -259,26 +231,21 @@ test("the portrait of a PDF is the largest nearly square picture at the head of 
       { number: 20, dict: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources 10 0 R >>" },
     ]),
   );
-  // The portrait's own pixels.
   expect(picture?.kind).toBe("pixels");
   if (picture?.kind !== "pixels") return;
   expect([picture.width, picture.height]).toEqual([6, 8]);
   expect(Array.from(picture.rgba.slice(0, 4))).toEqual([0, 0, 120, 255]);
   expect(Array.from(picture.rgba.slice((7 * 6 + 5) * 4, (7 * 6 + 5) * 4 + 4))).toEqual([200, 210, 120, 255]);
-  // A file that is no PDF, and one with nothing shown as a portrait, give none.
   expect(pictureInPdf(bytesOf("not a PDF"))).toBeNull();
   expect(pictureInPdf(pageWith({ number: 5, dict: "<< /Type /XObject /Subtype /Image /Width 4 /Height 3 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /JPXDecode /Length 3 >>", stream: Uint8Array.of(1, 2, 3) }))).toBeNull();
 });
 
 test("a picture's rows are read back from the ways a PDF predicts them, with its colours and its transparency", () => {
-  /** What the portrait of a page comes back as: its pixels, four bytes each; null where nothing could be read. */
   const read = (picture: { number: number; dict: string; stream?: Uint8Array }, others: { number: number; dict: string; stream?: Uint8Array }[] = []) => {
     const found = pictureInPdf(pageWith(picture, others));
     return found?.kind === "pixels" ? Array.from(found.rgba) : null;
   };
-  /** A row of a picture's pixels, three bytes each, as it comes back: four bytes each, opaque. */
   const opaque = (row: number[]) => row.flatMap((value, at) => (at % 3 === 2 ? [value, 255] : [value]));
-  // Four pixels a row and three rows — red, gold, green, blue — each row behind PNG's "up" filter: the row's difference from the one above.
   const row = [255, 0, 0, 255, 215, 0, 0, 128, 0, 0, 0, 255];
   const up = new Uint8Array(39);
   up[0] = 2;
@@ -286,22 +253,17 @@ test("a picture's rows are read back from the ways a PDF predicts them, with its
   for (let line = 1; line < 3; line++) up[line * 13] = 2;
   const upData = new Uint8Array(deflateSync(up));
   expect(read({ number: 5, dict: `<< /Type /XObject /Subtype /Image /Width 4 /Height 3 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 12 /Colors 3 /Columns 4 >> /Length ${upData.length} >>`, stream: upData })).toEqual([...opaque(row), ...opaque(row), ...opaque(row)]);
-  // Two pixels a row, two rows, three components of four bits, each sample behind the TIFF way: its difference from the one before it.
   const tiff = deflated(Uint8Array.of(0x11, 0x11, 0x01, 0x12, 0x21, 0x01));
   expect(
     read({ number: 5, dict: `<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 4 /Length ${tiff.length} /Filter /FlateDecode /DecodeParms << /Predictor 2 /Colors 3 /BitsPerComponent 4 /Columns 2 >> >>`, stream: tiff }),
   ).toEqual([17, 17, 17, 255, 34, 17, 34, 255, 17, 34, 34, 255, 34, 34, 51, 255]);
-  // Shades of gray turned around by `/Decode`.
   expect(read({ number: 5, dict: "<< /Type /XObject /Subtype /Image /Width 3 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Decode [1 0] /Length 3 >>", stream: Uint8Array.of(0, 128, 255) })).toEqual([255, 255, 255, 255, 127, 127, 127, 255, 0, 0, 0, 255]);
-  // An index into a table of colours.
   expect(
     read({ number: 5, dict: "<< /Type /XObject /Subtype /Image /Width 6 /Height 1 /ColorSpace [/Indexed /DeviceRGB 2 <FF000000FF000000FF>] /BitsPerComponent 8 /Length 6 >>", stream: Uint8Array.of(0, 1, 2, 2, 1, 0) }),
   ).toEqual([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255]);
-  // Transparency: a mask of its own, two pixels wide for a picture four wide, is stretched to it.
   const mask = { number: 7, dict: "<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 2 >>", stream: Uint8Array.of(255, 0) };
   const colours = imageOf(5, 4, 1, (x) => [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]][x], "/SMask 7 0 R ");
   expect(read(colours, [mask])).toEqual([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 0, 255, 255, 0, 0]);
-  // A JPEG the file keeps whole is kept whole.
   const jpeg = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xd9);
   const kept = pictureInPdf(pageWith({ number: 5, dict: `<< /Type /XObject /Subtype /Image /Width 4 /Height 3 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>`, stream: jpeg }));
   expect(kept?.kind).toBe("jpeg");
@@ -309,7 +271,6 @@ test("a picture's rows are read back from the ways a PDF predicts them, with its
 });
 
 test("a Word file's paragraphs come out as the Markdown a resume is read from", () => {
-  // A document as Word writes it: a title, headings, a bulleted list, a table, and plain paragraphs.
   const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:body>
@@ -338,7 +299,6 @@ test("a Word file's paragraphs come out as the Markdown a resume is read from", 
   expect(markdown).toContain("- Coined “debugging”.");
   expect(markdown).toContain("## Skills");
   expect(markdown).toContain("COBOL · Expert");
-  // Entities and tabs survive.
   const withMarks = `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
 <w:p><w:r><w:t>R &amp; D · caf&#233;	second</w:t></w:r></w:p>
 </w:body></w:document>`;
@@ -380,9 +340,7 @@ test("a file that is not a Word file says so", () => {
 });
 
 test("the portrait of a Word file is the first picture in its document that is the size a portrait is printed in", () => {
-  // A document with an icon and a banner before its portrait, and one more picture after; each is found through the document's relationships.
   const drawing = (id: string, across: number, down: number) => `<w:drawing><wp:inline><wp:extent cx="${across}" cy="${down}"/><a:graphic><a:blip r:embed="${id}"/></a:graphic></wp:inline></w:drawing>`;
-  // Sizes in the document's units, 12,700 to a point: 12 points, 432 by 36, 120 by 150, and 120 by 150 again.
   const document = `<w:document xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r"><w:body><w:p><w:r>${drawing("rId9", 152400, 152400)}${drawing("rId10", 5486400, 457200)}</w:r></w:p><w:p><w:r><w:t>Grace Hopper</w:t></w:r></w:p><w:p><w:r>${drawing("rId11", 1524000, 1905000)}${drawing("rId12", 1524000, 1905000)}</w:r></w:p></w:body></w:document>`;
   const relationships =
     '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId9" Type="image" Target="media/icon.png"/><Relationship Id="rId10" Type="image" Target="media/banner.png"/><Relationship Id="rId11" Type="image" Target="media/grace.jpg"/><Relationship Id="rId12" Type="image" Target="/word/media/late.png"/></Relationships>';
@@ -395,15 +353,12 @@ test("the portrait of a Word file is the first picture in its document that is t
   const picture = pictureInDocx(file.bytes);
   expect(picture?.kind).toBe("jpeg");
   if (picture?.kind === "jpeg") expect(new TextDecoder().decode(picture.bytes)).toBe(photo);
-  // A document with no picture has none to give, and a file that is no Word file neither.
   expect(pictureInDocx(zipFiles([part("word/document.xml", "application/xml", document.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, ""))], "x.docx").bytes)).toBeNull();
   expect(pictureInDocx(bytesOf("not a zip"))).toBeNull();
 });
 
-/** A stream far larger than any a resume holds, in a few dozen kilobytes: made to exhaust a reader's memory. */
 const bomb = new Uint8Array(deflateSync(new Uint8Array(34 * 1024 * 1024)));
 
-/** A ZIP holding one deflated entry, written straight through: the reader does not check the entry's sum. */
 function zipped(name: string, data: Uint8Array): Uint8Array {
   const nameBytes = bytesOf(name);
   const local = new Uint8Array(30 + nameBytes.length);
@@ -442,9 +397,7 @@ test("a compressed stream is not opened out beyond what a resume needs: a Word f
   const font = { number: 5, dict: "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>" };
   const page = (contents: number, number: number) => ({ number, dict: `<< /Type /Page /Contents ${contents} 0 R /Resources << /Font << /F1 5 0 R >> >>` });
   const stream = (number: number, data: Uint8Array) => ({ number, dict: `<< /Length ${data.length} /Filter /FlateDecode >>`, stream: data });
-  // A PDF that holds only such a stream has no text to read.
   expect(() => pdfToMarkdown(pdfOf([{ number: 1, dict: "<< /Type /Catalog >>" }, page(3, 2), stream(3, bomb), font]))).toThrow(DataError);
-  // In a PDF with text besides it, the text is read and the stream passed over.
   const text = deflated("BT /F1 12 Tf (Sam Taylor) Tj ET");
   expect(pdfToMarkdown(pdfOf([{ number: 1, dict: "<< /Type /Catalog >>" }, page(4, 2), stream(3, bomb), stream(4, text), font]))).toContain("Sam Taylor");
 });

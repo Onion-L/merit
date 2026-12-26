@@ -1,32 +1,23 @@
-// What the layout makes of a resume: the pages, and on each the lines, rules,
-// fills and pictures in page points. Every item kind is handled by the
-// preview, PNG painter and PDF writer (D3).
-
-/** A block of the resume: a section, or one record of a section, or one field of one. What the editor links to. */
 export interface BlockRef {
   module: string;
   entryId?: string;
   field?: string;
 }
 
-/** Whether two blocks name the same record, a section not being its records: `a` is `b`, or the field of it that `a` names. */
 export const sameBlock = (a: BlockRef | null | undefined, b: BlockRef): boolean =>
   !!a && a.module === b.module && a.entryId === b.entryId && (a.field === undefined || a.field === b.field);
 
-/** Type as it is set on the page. */
 export interface Face {
   family: string;
   size: number;
   weight: number;
   italic?: boolean;
-  /** Extra space between characters, in points. */
   tracking?: number;
 }
 
 export interface TextItem {
   kind: "text";
   x: number;
-  /** The top of the line's box; the text's line is `height` tall. */
   y: number;
   width: number;
   height: number;
@@ -34,7 +25,6 @@ export interface TextItem {
   face: Face;
   color: string;
   ref: BlockRef;
-  /** A link the text opens. */
   link?: string;
   underline?: boolean;
 }
@@ -45,7 +35,6 @@ export interface RuleItem {
   y: number;
   width: number;
   height: number;
-  /** The ends' roundness in points; square by default. */
   radius: number;
   color: string;
   ref: BlockRef;
@@ -75,12 +64,9 @@ export interface ImageItem {
 
 export type Item = TextItem | RuleItem | FillItem | ImageItem;
 
-/** A part of the resume as it sits on the pages: what the editor lights up while it is edited, and what a press on it brings into the fields. */
 export interface PlacedBlock {
   ref: BlockRef;
-  /** What a press on it is called to assistive technology: a record by its company, school or name, a section by its title. */
   title: string;
-  /** Its box on `page`, in that page's points. A block that runs over a page break has a box per page. */
   page: number;
   x: number;
   y: number;
@@ -90,7 +76,6 @@ export interface PlacedBlock {
 
 export interface Page {
   index: number;
-  /** The page's size in points. */
   width: number;
   height: number;
   items: Item[];
@@ -103,10 +88,8 @@ export interface Document {
   blocks: PlacedBlock[];
 }
 
-/** A4, in points. */
 export const A4 = { width: 595.276, height: 841.89 } as const;
 
-/** The colors of the paper. Export paints these. The preview may show a dark page instead; that remap never reaches the file. */
 export const paper = {
   white: "#FFFFFF",
   ink: "#1A1A1A",
@@ -114,7 +97,6 @@ export const paper = {
   faint: "#8A8A8A",
 } as const;
 
-/** The preview's page while the app is dark: the same roles, read on a dark sheet. */
 const screenPaper = {
   white: "#242424",
   ink: "#F2F2F2",
@@ -122,7 +104,6 @@ const screenPaper = {
   faint: "#7A7A76",
 } as const;
 
-/** How light a color is to the eye, from 0 (black) to 1 (white). */
 export function luminance(red: number, green: number, blue: number): number {
   const channel = (value: number) => {
     const c = value / 255;
@@ -133,11 +114,6 @@ export function luminance(red: number, green: number, blue: number): number {
 
 const SCREEN_BG = luminance(0x24, 0x24, 0x24);
 
-/**
- * A print color as the dark preview draws it. Paper colors swap for their dark-page pair.
- * An accent that was darkened to read on white is lifted until it reads on the dark page.
- * An alpha stays, so a tinted band stays a tint.
- */
 export function screenColor(color: string): string {
   const key = color.toLowerCase();
   if (key === paper.white.toLowerCase()) return screenPaper.white;
@@ -150,7 +126,6 @@ export function screenColor(color: string): string {
   let green = parseInt(match[1].slice(2, 4), 16);
   let blue = parseInt(match[1].slice(4, 6), 16);
   const alpha = match[2];
-  // A near-black accent is standing in for ink.
   if (!alpha && luminance(red, green, blue) < 0.03) return screenPaper.ink;
   let steps = 0;
   while (steps < 16 && (luminance(red, green, blue) + 0.05) / (SCREEN_BG + 0.05) < 4.5) {
@@ -163,7 +138,6 @@ export function screenColor(color: string): string {
   return `#${body}${alpha ?? ""}`;
 }
 
-/** Whether an item is on the page: inside its margins, with text that fits its line. */
 export function itemOverflows(item: Item, page: { width: number; height: number }, margin: number): boolean {
   const right = item.x + item.width;
   const bottom = item.y + item.height;

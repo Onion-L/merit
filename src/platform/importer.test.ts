@@ -1,5 +1,3 @@
-// What a file's bytes become, asked of the importer directly: the way in for
-// a file that is not in the encoding the app writes.
 import { expect, test } from "nsh/test";
 import { installTranslations } from "../i18n";
 import { importBytes } from "./importer";
@@ -7,7 +5,6 @@ import { bulletRich } from "../domain/rich";
 
 installTranslations();
 
-/** A text as UTF-16 writes it, its mark first and then two bytes a character, the least significant of them first or last. */
 const utf16 = (text: string, little: boolean): Uint8Array => {
   const out = new Uint8Array(2 + text.length * 2);
   out.set(little ? [0xff, 0xfe] : [0xfe, 0xff]);
@@ -28,7 +25,6 @@ test("a text file written in UTF-16, as Windows writes it, is read as its text f
     expect(resume.work[0].company).toBe("某公司");
     expect(resume.work[0].description).toEqual(bulletRich(["做了三年产品"]));
   }
-  // The same text as the app writes it.
   const utf8 = importBytes("resume.md", new TextEncoder().encode(text));
   expect(utf8.work[0].company).toBe("某公司");
 });

@@ -1,22 +1,15 @@
-// A PNG image read back into its pixels. What a canvas gives is an image;
-// a PDF wants the colors of a picture and its transparency apart, so the
-// image a canvas makes is taken apart here.
 import { inflateSync } from "zlib";
 
-/** Bytes whether or not a shared buffer backs them: what a zlib stream inflates to. */
 type AnyBytes = Uint8Array<ArrayBufferLike>;
 
-/** An image's pixels: `rgba`, four bytes each, a row at a time from the top. */
 export interface Pixels {
   width: number;
   height: number;
   rgba: Uint8Array;
 }
 
-/** How many samples a pixel has, by a PNG's color type: gray, RGB, palette, gray with alpha, RGBA. */
 const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 
-/** The seven passes an interlaced PNG comes in: where each starts, and the step of its lattice. */
 const PASSES: [number, number, number, number][] = [
   [0, 0, 8, 8],
   [4, 0, 8, 8],
@@ -27,12 +20,6 @@ const PASSES: [number, number, number, number][] = [
   [0, 1, 1, 2],
 ];
 
-/**
- * Reads a PNG. The layouts a canvas writes, and the others an image may
- * come in. `upTo` asks for the first share of the image only (0–1, of its
- * height), where the caller wants one place in it: the rows after come back
- * black, and an interlaced image is read whole whatever is asked.
- */
 export function decodePng(bytes: Uint8Array, upTo?: number): Pixels {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.length < 24 || view.getUint32(0) !== 0x89504e47 || view.getUint32(4) !== 0x0d0a1a0a) throw new Error("Not a PNG image.");
@@ -69,15 +56,12 @@ export function decodePng(bytes: Uint8Array, upTo?: number): Pixels {
     packed.set(part, filled);
     filled += part.length;
   }
-  // A PNG's data is a zlib stream of its rows, each starting with the filter it was written with.
   const rows: AnyBytes = inflateSync(packed);
   const rgba = new Uint8Array(width * height * 4);
-  // A filter looks back this many bytes: a pixel's worth, or a byte for pixels narrower than one.
   const back = Math.max(1, (channels * depth) >> 3);
   const mask = (1 << depth) - 1;
   let read = 0;
 
-  /** The `n`th sample of a row of pixels. */
   const sample = (row: Uint8Array, index: number, n: number): number => {
     if (depth === 8) return row[index * channels + n];
     if (depth === 16) return row[(index * channels + n) * 2];
@@ -85,7 +69,6 @@ export function decodePng(bytes: Uint8Array, upTo?: number): Pixels {
     return (row[offset >> 3] >> (8 - depth - (offset & 7))) & mask;
   };
 
-  /** A pass of rows: `lines` rows of `columns` pixels, each pixel `dy` rows and `dx` columns from the last. */
   const pass = (columns: number, lines: number, x0: number, y0: number, dx: number, dy: number): void => {
     const stride = Math.ceil((columns * channels * depth) / 8);
     let previous: AnyBytes = new Uint8Array(stride);
@@ -110,13 +93,11 @@ export function decodePng(bytes: Uint8Array, upTo?: number): Pixels {
         }
         rgba[at + 3] = alpha;
       }
-      // The line asked for has been placed; the rows after it are not read.
       if (limit !== undefined && y0 + line * dy >= limit) return;
       previous = row;
     }
   };
 
-  // Where reading may stop, when only the first rows are asked for.
   const limit = interlace === 0 && upTo !== undefined ? Math.max(1, Math.ceil(upTo * height)) : undefined;
   if (interlace === 0) pass(width, height, 0, 0, 1, 1);
   else {
@@ -129,7 +110,6 @@ export function decodePng(bytes: Uint8Array, upTo?: number): Pixels {
   return { width, height, rgba };
 }
 
-/** A row as it was written, with its filter taken off: each byte in terms of the ones before it and above it. A PDF's image rows are predicted the same way. */
 export function unfilter(data: AnyBytes, filter: number, previous: AnyBytes, back: number): AnyBytes {
   const out = new Uint8Array(data.length);
   for (let n = 0; n < data.length; n++) {
@@ -142,7 +122,6 @@ export function unfilter(data: AnyBytes, filter: number, previous: AnyBytes, bac
   return out;
 }
 
-/** The byte the PNG's fourth filter predicts: the one of the left, the top and the corner that is nearest to their sum less the corner. */
 function paeth(a: number, b: number, c: number): number {
   const p = a + b - c;
   const pa = Math.abs(p - a);

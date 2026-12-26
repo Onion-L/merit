@@ -12,14 +12,12 @@ import { installTranslations } from "../i18n";
 
 installTranslations();
 
-/** A record as it reads, without the id each reading makes anew. */
 const withoutId = <T extends { id: string }>(entry: T): Omit<T, "id"> => {
   const { id, ...rest } = entry;
   void id;
   return rest;
 };
 
-/** A module of the user's own as it reads, without the id each reading makes anew — the ids of its records with it. */
 const ownWords = (module: CustomModule) => ({ kind: module.kind, title: module.title, content: module.content, records: module.records.map(withoutId) });
 
 const round = (resume: Resume, language: "zh" | "en"): Resume => {
@@ -29,7 +27,6 @@ const round = (resume: Resume, language: "zh" | "en"): Resume => {
 };
 
 test("a resume written as plain lines, as a text PDF writes it, is read into its sections and records", () => {
-  // No marks at all: a section's name is a line of its own, and a record's name, what it was and when are one line, its parts apart.
   const plain = [
     "林小雨",
     "年龄：24 岁",
@@ -49,7 +46,6 @@ test("a resume written as plain lines, as a text PDF writes it, is read into its
   expect(back?.basics.email).toBe("lin@example.com");
   expect(back?.basics.phone).toBe("+86 138 0000 0000");
   expect(back?.basics.website).toBe("https://example.com/lin-yu");
-  // An age is not a title.
   expect(back?.basics.title).toBe("");
   expect(back?.education.length).toBe(2);
   expect(back?.education[0].school).toBe("某某大学");
@@ -63,14 +59,11 @@ test("a resume written as plain lines, as a text PDF writes it, is read into its
   expect(back?.work[0].description).toEqual(bulletRich(["负责甲项目。"]));
   expect(back?.work[1].company).toBe("乙公司");
   expect(back?.work[1].current).toBe(true);
-  // An age is not a title; said on a line of its own it is an extra of the head, where it used to be only skipped.
   expect(back?.basics.title).toBe("");
   expect(back?.basics.extras.map((extra) => [extra.label, extra.value])).toEqual([["年龄", "24 岁"]]);
 });
 
 test("a school line the page wrapped reads whole: the word the column left out goes on the field, not a school of its own", () => {
-  // A narrow page wraps a record's line between its field's words: the one word under it belongs to the field, where its
-  // degree and its field are said and its time is kept.
   const plain = ["# Ann Lee", "## Education", "### Eastfield College, Bachelor, Software · Sep 2015 – Jun 2019", "Engineering"].join("\n");
   const back = coerceResume(parseMarkdown(plain));
   expect(back).not.toBeNull();
@@ -83,8 +76,6 @@ test("a school line the page wrapped reads whole: the word the column left out g
 });
 
 test("a school's own name under a finished school starts the next school, whatever the record before it holds", () => {
-  // A name of its own is not the words of the field: the next school's name stands under the record before it with its
-  // own time under it again, which the words a column wrapped out of a field are never followed by.
   const plain = ["# Ann Lee", "## Education", "### Eastfield College, Bachelor, Software · Sep 2015 – Jun 2019", "Westfield Academy", "2019/09 - 2023/06"].join("\n");
   const back = coerceResume(parseMarkdown(plain));
   expect(back).not.toBeNull();
@@ -96,8 +87,6 @@ test("a school's own name under a finished school starts the next school, whatev
 });
 
 test("a school's name of its own in the resume's own language starts the next school too", () => {
-  // A school's name in Chinese carries no space for the reader to tell it by: what it is owed is its time, and the line
-  // under it says it — the name starts the school, and the record before it keeps its field whole.
   const plain = ["# 林小雨", "## 教育经历", "### 某某大学, Bachelor, 软件 · 2020/09 - 2024/06", "南山学院", "软件工程 · 硕士 · 2021/09 - 2023/06"].join("\n");
   const back = coerceResume(parseMarkdown(plain));
   expect(back).not.toBeNull();
@@ -120,27 +109,20 @@ test("the head's extras are written as lines of their own and come back whole, w
     },
   };
   const text = toMarkdown(resume, "zh");
-  // A line a pair, said as the resume's language says a label and its value, after the line of the ways to reach the person.
   expect(text).toContain("博客：https://blog.example.com");
   expect(text).toContain("备用电话：+86 138 0000 0000");
   expect(text).toContain("WeChat：wx-12345");
   expect(text.indexOf("WeChat：wx-12345")).toBeGreaterThan(text.indexOf("example.com/sam-taylor"));
-  // The same resume asked in English says its pairs with the English colon.
   expect(toMarkdown(resume, "en")).toContain("WeChat: wx-12345");
   const back = round(resume, "zh");
-  // The values an address or a phone would read as come back as the words they were, in the order they stood.
   expect(back.basics.extras.map((extra) => [extra.label, extra.value])).toEqual([["博客", "https://blog.example.com"], ["备用电话", "+86 138 0000 0000"], ["WeChat", "wx-12345"]]);
   expect(back.basics.title).toBe("Product Engineer");
-  // A pair with a side empty is written nowhere, as it is rendered nowhere.
   const half = { ...resume, basics: { ...resume.basics, extras: [{ id: "h1", label: "半条", value: "" }] } };
   expect(toMarkdown(half, "zh")).not.toContain("半条");
 });
 
 test("a labeled line before the first section is an extra of the head; a bullet, a mixed line and a bare address are not", () => {
   const read = parseMarkdown(["林小雨", "- 微信：wx_12345", "lin@example.com · 年龄：24 岁", "Website: https://example.com/x", "https://plain.example.com", "微信：wx_12345"].join("\n"));
-  // The bullet belongs to no one yet, and the mixed line reads by its pieces, as before; the labeled lines are extras now —
-  // 「Website: …」 among them, where the address used to be taken for the website field — while a bare address on its own
-  // line reaches the website as it did.
   expect(read.basics?.extras.map((extra) => [extra.label, extra.value])).toEqual([["Website", "https://example.com/x"], ["微信", "wx_12345"]]);
   expect(read.basics?.email).toBe("lin@example.com");
   expect(read.basics?.website).toBe("https://plain.example.com");
@@ -166,9 +148,7 @@ test("the sample resume survives a trip through Markdown", () => {
   expect(back.work[1].description).toEqual(sample.work[1].description);
   expect(withoutId(back.education[0])).toEqual(withoutId(sample.education[0]));
   expect(back.education[1].school).toBe("Eastfield College");
-  // Skills is one text: its lines come back as the paragraphs they were written as.
   expect(back.skills).toEqual(sample.skills);
-  // A job still held reads as held: no end, and the present mark.
   expect(back.work[0].current).toBe(true);
   expect(back.work[0].end).toBe("");
   expect(withoutId(back.languages[0])).toEqual(withoutId(sample.languages[0]));
@@ -179,7 +159,6 @@ test("a skills line stays whole when it is read, a point of the text as it was w
     "## Skills\n\n- Git, CI/CD, end-to-end testing — Tooling\n- Figma — Advanced\n\n## Languages\n\n- Chinese, Mandarin — Native\n\n## Certificates\n\n- Cloud Developer Certificate, Example Cloud (Jun 2024)\n- First Aid — Red Cross\n",
   );
   expect(read.skills).toEqual(bulletRich(["Git, CI/CD, end-to-end testing — Tooling", "Figma — Advanced"]));
-  // A level as the page prints it reads back as the level the fields keep.
   expect(read.languages?.map(withoutId)).toEqual([{ name: "Chinese, Mandarin", proficiency: "native" }]);
   expect(read.certificates?.map(withoutId)).toEqual([
     { name: "Cloud Developer Certificate", issuer: "Example Cloud", date: "2024-06" },
@@ -188,7 +167,6 @@ test("a skills line stays whole when it is read, a point of the text as it was w
 });
 
 test("a certificate keeps its issuer and its date apart, however the line divides them", () => {
-  // The app's own line; a PDF's, where the parts come apart with a dot; a date in brackets; a date alone; a Chinese year; a bold line, which reads as a heading.
   const read = parseMarkdown(
     "## Certificates\n\n- Cloud Developer Certificate · Example Cloud, Jun 2024\n- AWS Certified Solutions Architect · Associate\n- First Aid — Red Cross\n- PMP · 2021 年\n### Accessibility Specialist, Example Institute, Nov 2023\n- Food Handler\n",
   );
@@ -203,7 +181,6 @@ test("a certificate keeps its issuer and its date apart, however the line divide
 });
 
 test("the lines a text PDF writes a record in are read as the records they name", () => {
-  // Bold lines come out of the reader as headings; a record's name, what the person was there and when are on one line, its place on the next.
   const pdf = [
     "## Work Experience",
     "### Northwind Studio, Product Engineer · Mar 2023 – Present",
@@ -239,7 +216,6 @@ test("the lines a text PDF writes a record in are read as the records they name"
     ["Acme Inc.", "Senior Engineer", "", "2018", "2019", false, 1],
     ["Fabrikam Labs", "Frontend Engineer", "Remote", "2021-06", "2023-02", false, 1],
   ]);
-  // A school's name keeps its comma where what follows is not called as a degree is.
   expect(back?.education.map((school) => [school.school, school.degree, school.field, school.start, school.end])).toEqual([
     ["Northgate University", "Master", "Computer Science", "2019-09", "2021-05"],
     ["Eastfield College", "Bachelor", "Software Engineering", "2015-09", "2019-06"],
@@ -256,7 +232,6 @@ test("the lines a text PDF writes a record in are read as the records they name"
 });
 
 test("a record with only a start is read as written, and a year only said is not its time", () => {
-  // The app writes a project with one date as "link · Jan 2023"; a text PDF writes a Chinese school's line and a project's line with commas.
   const read = coerceResume(
     parseMarkdown(
       [
@@ -292,18 +267,15 @@ test("a record with only a start is read as written, and a year only said is not
     ["看板", "", "", "2020", ""],
     ["指标中心", "产品负责人", "", "2023-01", ""],
   ]);
-  // A school's name keeps its comma where what follows is not called as a degree is; a year said under it is only said.
   expect(read?.education.map((school) => [school.school, school.degree, school.field, school.start, school.end, school.notes])).toEqual([
     ["江北大学", "硕士", "软件工程", "2017-09", "2019-06", emptyRich()],
     ["南山学院", "学士", "信息管理", "2013-09", "2017-06", emptyRich()],
     ["University of California, Berkeley", "", "", "", "", bulletRich(["Class of 2014"])],
   ]);
-  // A year said under a job that has its time is a point of it; the next job's line, in one date, is a job of its own.
   expect(read?.work.map((job) => [job.company, job.role, job.start, job.end, job.description])).toEqual([
     ["Northwind Studio", "Product Engineer", "2023-03", "", bulletRich(["Won an award · 2020"])],
     ["Acme Inc.", "Senior Engineer", "2018", "", emptyRich()],
   ]);
-  // What the app writes for a project with one date reads back as it was.
   const resume = createSampleResume();
   resume.projects.push({ id: "planboard", name: "Planboard", role: "Lead Developer", link: "example.com/planboard", start: "2023-01", end: "", description: bulletRich(["Made the timetable."]) });
   expect(round(resume, "en").projects.map((project) => [project.name, project.role, project.link, project.start, project.end, project.description])).toEqual([
@@ -429,9 +401,7 @@ test("headings are matched by what they mean, and nothing read means nothing to 
   expect(sectionOfHeading("Hobbies")).toBeNull();
   expect(() => assertReadable(parseMarkdown("- a\n- b"))).toThrow(DataError);
   expect(() => assertReadable(parseMarkdown("# Name\n\n## Experience\n- did things"))).not.toThrow();
-  // A line of text with no section under it is a name: a text PDF's first line.
   expect(parseMarkdown("林小雨").basics?.name).toBe("林小雨");
-  // A section's name in the singular is the same section; a word that merely starts like one is no section.
   for (const [heading, section] of [["Skill", "skills"], ["Work Experiences", "work"], ["Professional Experiences", "work"], ["Language", "languages"], ["Certification", "certificates"], ["Award", "certificates"]] as const) {
     expect(`${heading}: ${sectionOfHeading(heading)}`).toBe(`${heading}: ${section}`);
   }
@@ -444,9 +414,7 @@ test("what is empty is left out of the Markdown, as it is off the page", () => {
   resume.skills = emptyRich();
   resume.basics.name = "   ";
   const text = toMarkdown(resume);
-  // No empty heading, no empty point: nothing a reader would take for a record.
   for (const line of text.split("\n")) expect(line.trim() === "###" || line.trim() === "-" ? `an empty record: "${line}"` : "a line with something in it").toBe("a line with something in it");
-  // A resume not yet named is not given a word in its place.
   expect(text).not.toMatch(/^# (Resume|简历)$/m);
 });
 
@@ -457,7 +425,6 @@ test("the Markdown is written in the resume's own language, whichever the app sh
   const chinese = { ...createSampleResume(), basics: { ...createSampleResume().basics, name: "王小明" } };
   expect(toMarkdown(chinese)).toContain("## 工作经历");
   expect(toMarkdown(chinese)).toContain("2023年3月 – 至今");
-  // Asked for in another language, it is written in that one.
   expect(toMarkdown(chinese, "en")).toContain("## Experience");
 });
 
@@ -472,27 +439,22 @@ test("the Markdown follows the resume's order, leaves out what is hidden, and na
       .filter((line) => line.startsWith("## "))
       .map((line) => line.slice(3)),
   ).toEqual(["Skills", "Building things", "Summary", "Education", "Projects", "Certificates"]);
-  // The hidden section's records are nowhere in the file, and a moved one's are.
   expect(text).not.toContain("Spanish");
   expect(text).toContain("Orbit Tracker");
   expect(text).not.toContain("Experience");
 });
 
 test("what the summary makes of its words is written in Markdown's marks, and read back as it was", () => {
-  // As a file from before the summary was a rich text kept it.
   const words = "Led the team that rebuilt 支付平台.\n\nA line of its own, with a * mark.";
   const summary = legacyRich(words, ["the team", "支付平台", "* mark"].map((needle): [number, number] => [words.indexOf(needle), words.indexOf(needle) + needle.length]));
   const resume: Resume = { ...createSampleResume(), summary };
   const text = toMarkdown(resume, "en");
   expect(text).toContain("Led **the team** that rebuilt **支付平台**.");
-  // An asterisk of the text's own is kept from standing for a mark, inside a bold run as outside one.
   expect(text).toContain("A line of its own, with a **\\* mark**.");
   expect(round(resume, "en").summary).toEqual(summary);
-  // A summary with nothing made of its words is written as it was, and read as it was.
   const plain = plainRich("A line of its own, with a * mark.");
   expect(round({ ...resume, summary: plain }, "en").summary).toEqual(plain);
   expect(toMarkdown({ ...resume, summary: plain }, "en")).toContain("with a \\* mark.");
-  // Italic is between single asterisks, bold in italic between three, underline inside `<u>`, a link as its words and its address.
   const made: RichText = [
     {
       runs: [{ text: "Led " }, { text: "the team", bold: true, italic: true }, { text: " that " }, { text: "rebuilt", underline: true }, { text: " " }, { text: "支付平台", italic: true }, { text: ", see " }, { text: "the write-up", link: "https://example.com/post" }, { text: " [draft] <u>x</u>." }],
@@ -500,11 +462,9 @@ test("what the summary makes of its words is written in Markdown's marks, and re
   ];
   expect(toMarkdown({ ...resume, summary: made }, "en")).toContain("Led ***the team*** that <u>rebuilt</u> *支付平台*, see [the write-up](https://example.com/post) \\[draft\\] \\<u>x\\</u>.");
   expect(round({ ...resume, summary: made }, "en").summary).toEqual(made);
-  // A paragraph that starts as a heading, a quote or a list item is read back as the paragraph it is.
   const starts = plainRich("# a heading\n> quoted\n- a dash\n1. a number\n1) another");
   expect(toMarkdown({ ...resume, summary: starts }, "en")).toContain("\\# a heading\n\n\\> quoted\n\n\\- a dash\n\n1\\. a number\n\n1\\) another");
   expect(round({ ...resume, summary: starts }, "en").summary).toEqual(starts);
-  // What another tool writes is read the same way: on a line, as a bullet, or under a deeper heading.
   const read = coerceResume(parseMarkdown(["## Summary", "", "**Ship** fast: 3 years **后端**经验.", "", "2*3 is six, and **this never closes."].join("\n")));
   expect(read?.summary).toEqual([
     { runs: [{ text: "Ship", bold: true }, { text: " fast: 3 years " }, { text: "后端", bold: true }, { text: "经验." }] },
@@ -517,7 +477,6 @@ test("what the summary makes of its words is written in Markdown's marks, and re
 test("a record's points keep their marks and their levels through Markdown, and a school's notes too; a bullet written two spaces in is read a level deep", () => {
   const resume = createSampleResume();
   resume.work[0].description = [
-    // As Markdown keeps it, a space at the edge of what is marked stays outside the marks, so it is its own run.
     { runs: [{ text: "Led " }, { text: "the team", bold: true, italic: true }, { text: " " }, { text: "with care", underline: true }, { text: " and wrote " }, { text: "about it", link: "https://example.com/post" }], list: "bullet", level: 0 },
     { runs: [{ text: "A deeper point" }], list: "bullet", level: 1 },
   ];
@@ -529,7 +488,6 @@ test("a record's points keep their marks and their levels through Markdown, and 
   const back = round(resume, "en");
   expect(withoutId(back.work[0])).toEqual(withoutId(resume.work[0]));
   expect(withoutId(back.education[0])).toEqual(withoutId(resume.education[0]));
-  // From elsewhere: a bullet two spaces or more under a bullet is a level deeper, and a third level is the second; a line with no mark is a point.
   const read = coerceResume(
     parseMarkdown(["## Experience", "### Acme — Engineer · 2020 – 2022", "- First", "  - Deeper", "    - Deeper still", "A line with no mark at all, long enough to be only a point."].join("\n")),
   );
@@ -539,11 +497,9 @@ test("a record's points keep their marks and their levels through Markdown, and 
     { runs: [{ text: "Deeper still" }], list: "bullet", level: 1 },
     { runs: [{ text: "A line with no mark at all, long enough to be only a point." }], list: "bullet", level: 0 },
   ]);
-  // A line of points that is not a bullet is written as one: on the way back in nothing else would be read as a point.
   const loose = createSampleResume();
   loose.work[0].description = [{ runs: [{ text: "Only a line." }] }];
   expect(toMarkdown(loose, "en")).toContain("- Only a line.");
-  // A link whose address has a bracket of a pair is written inside the destination's brackets, where the bracket does not end it, and reads back as it was.
   const linked = createSampleResume();
   linked.work[0].description = [{ runs: [{ text: "See " }, { text: "the wiki", link: "https://en.wikipedia.org/wiki/Foo_(bar)" }], list: "bullet", level: 0 }];
   expect(toMarkdown(linked, "en")).toContain("- See [the wiki](<https://en.wikipedia.org/wiki/Foo_(bar)>)");
@@ -556,7 +512,6 @@ test("a size and a place are the page's, not Markdown's: the words are written, 
   const text = toMarkdown(resume, "en");
   expect(text).toContain("Big words");
   expect(text).not.toContain("size");
-  // Nothing of it is kept on the way back: a Markdown has no size and no place of its own.
   expect(round(resume, "en").summary).toEqual([{ runs: [{ text: "Big words" }] }]);
 });
 
@@ -574,12 +529,10 @@ test("a numbered list is written under its numbers and read back as one: a numbe
   const text = toMarkdown(resume, "en");
   expect(text).toContain("1. Design\n2. Build");
   expect(text).toContain("\n  1. Test");
-  // A text's line is a paragraph, and a number of its own is a list's: what is read back is what was written.
   expect(text).toContain("A line\n\n1. TypeScript");
   const back = round(resume, "en");
   expect(withoutId(back.work[0])).toEqual(withoutId(resume.work[0]));
   expect(back.skills).toEqual(resume.skills);
-  // From elsewhere: `1.` and `2)` number a list, a line two spaces under its item is one level deep, and a line with no mark is a point of the list's own.
   const read = coerceResume(parseMarkdown(["## Experience", "### Acme — Engineer · 2020 – 2022", "1. First", "2) Second", "  1. Deeper", "A line with no mark at all, long enough to be only a point."].join("\n")));
   expect(read?.work[0].description).toEqual([
     { runs: [{ text: "First" }], list: "ordered", level: 0 },
@@ -592,7 +545,6 @@ test("a numbered list is written under its numbers and read back as one: a numbe
 test("a break in a point or in a paragraph is written as Markdown writes one, and reads back as a break in the same words: the line under it is no line of the record and no point of its own", () => {
   const resume = createSampleResume();
   resume.work[0].description = [
-    // A break between plain words, one inside a marked stretch, one where the marks end, two together, and one before a line that reads as a list item.
     { runs: [{ text: "Led the team:\nthe design system" }, { text: "and \nshipped it\n", bold: true }, { text: "wrote docs\n\nand more\n- a line that reads as a list item\n1. a number" }], list: "bullet", level: 0 },
     { runs: [{ text: "A deeper point\n", underline: true }, { text: "its second line" }], list: "bullet", level: 1 },
   ];
@@ -616,7 +568,6 @@ test("a break in a point or in a paragraph is written as Markdown writes one, an
   const back = round(resume, "en");
   expect(withoutId(back.work[0])).toEqual(withoutId(resume.work[0]));
   expect(back.summary).toEqual(resume.summary);
-  // A break with nothing after it is not written, and does not come back: Markdown has no line left to say it on.
   const trailing = createSampleResume();
   trailing.work[0].description = [...resume.work[0].description, { runs: [{ text: "Ends in a break\n" }], list: "bullet", level: 0 }];
   expect(toMarkdown(trailing, "en")).toContain("\n- Ends in a break\n");
@@ -629,7 +580,6 @@ test("a break as another tool writes it, a backslash at a line's end, is read in
       ["## Experience", "### Acme — Engineer · 2020 – 2022", "- Built\\", "  the thing", "  - and the other\\", "    too", "- Then\\", "  - a list under it", "- C:\\", "- Ends in one\\", "", "## Education"].join("\n"),
     ),
   );
-  // A line that opens a block of its own, here a list, continues nothing; nor does a blank line under a backslash.
   expect(read?.work[0].description).toEqual([
     { runs: [{ text: "Built\nthe thing" }], list: "bullet", level: 0 },
     { runs: [{ text: "and the other\ntoo" }], list: "bullet", level: 1 },
@@ -648,7 +598,6 @@ test("a damaged file's point asked to lie below the first level is read as one o
   expect(toMarkdown(resume, "en")).toContain("- Honours\n- Class of 2021");
 });
 
-/** A text module of the user's own, one of its words set in bold. */
 const campus: CustomModule = {
   id: "own-campus",
   kind: "text",
@@ -657,7 +606,6 @@ const campus: CustomModule = {
   records: [],
 };
 
-/** A list module of the user's own, its record dated and said of itself in a point. */
 const awards: CustomModule = {
   id: "own-awards",
   kind: "list",
@@ -674,8 +622,6 @@ test("a module of the user's own is written where its resume puts it, named as i
     sectionOrder: ["own-campus" as SectionKey, ...sample.sectionOrder, "own-awards" as SectionKey],
   };
   const text = toMarkdown(resume, "en");
-  // In the order the resume shows its sections, each under the name its user gave it — never the id it is kept under.
-  // (The sample has no project: an empty section is written no more than an empty module of the user's own is.)
   expect(
     text
       .split("\n")
@@ -684,18 +630,13 @@ test("a module of the user's own is written where its resume puts it, named as i
   ).toEqual(["校园经历", "Summary", "Experience", "Education", "Skills", "Certificates", "Languages", "获奖荣誉"]);
   expect(text).not.toContain("own-campus");
   expect(text).not.toContain("own-awards");
-  // The text module's paragraphs are lines of their own, the bold words in Markdown's marks.
   expect(text).toContain("## 校园经历\n\nLed the **photography club** for two years.");
-  // The list's record is a record: its name and its role under one heading, its time said beside it, its point a bullet.
   expect(text).toContain("### 国奖 — 一等奖");
   expect(text).toContain("*Sep 2023*");
   expect(text).toContain("- 全国大学生数学建模一等奖");
-  // The marks it writes are the marks Markdown reads: what comes back of the text module's line is the rich text it was.
   expect(markdownRuns("Led the **photography club** for two years.")).toEqual(campus.content[0].runs);
-  // The way back in: the file reads back as the modules it was written from, each under the name its user gave it.
   const back = round(resume, "en");
   expect(back.custom.map(ownWords)).toEqual([campus, awards].map(ownWords));
-  // The reader keeps no section order (D19): what the file wrote of the user's own follows the built-ins, in the order the file wrote it.
   expect(back.sectionOrder.slice(-2)).toEqual(back.custom.map((module) => module.id));
 });
 
@@ -719,13 +660,10 @@ test("a section named as no built-in is kept as a module of the user's own, and 
   const read = coerceResume({ ...parseMarkdown(text), name: "校园" });
   expect(read !== null).toBe(true);
   if (!read) return;
-  // The section the app has no name for is kept whole: its title, its words with their marks, its bullets as lines of their own.
   expect(read.custom.map(ownWords)).toEqual([
     { kind: "text", title: "校园经历", content: [{ runs: [{ text: "带领" }, { text: "摄影社", bold: true }, { text: "两年。" }] }, { runs: [{ text: "组织迎新晚会" }] }], records: [] },
   ]);
-  // Not one of its lines is taken for the person or a way to reach them: the head holds what the file said of the head, no more.
   expect(read.basics).toEqual({ name: "张小三", title: "wx_12345", email: "", phone: "", location: "", website: "", avatar: null, showAvatar: true, extras: [] });
-  // A section whose name the app knows is read as it was, beside the one it does not.
   expect(read.work.map((entry) => [entry.company, entry.role, entry.start, entry.end])).toEqual([["示例公司", "实习生", "2023-07", "2024-06"]]);
 });
 
@@ -734,8 +672,6 @@ test("the records under a section of the user's own are read back as a list modu
   const read = coerceResume({ ...parseMarkdown(text), name: "获奖" });
   expect(read !== null).toBe(true);
   if (!read) return;
-  // A deeper heading starts a record, as a project's does: what it says apart is the name and what the person was, the line under
-  // it the time, the bullets its points. A record no line dates keeps no time.
   expect(read.custom.map(ownWords)).toEqual([
     {
       kind: "list",
@@ -751,7 +687,6 @@ test("the records under a section of the user's own are read back as a list modu
 
 test("a file whose only words are in a section of the user's own is still a resume", () => {
   const draft = parseMarkdown("## 兴趣爱好\n- 业余摄影\n- 城市骑行");
-  // Its sections are its words; there is nothing left to refuse the file for.
   expect(() => assertReadable(draft)).not.toThrow();
   const read = coerceResume({ ...draft, name: "兴趣" });
   expect(read !== null).toBe(true);

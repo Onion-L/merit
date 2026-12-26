@@ -1,11 +1,7 @@
-// What each section of the resume is made of: the fields of its records, how
-// each is written, and what it is called. The editor draws a section's form
-// from this, so adding a field is one line here.
 import type { ListModule } from "../domain/resume";
 import type { IconName } from "../ui/icon";
 import type { MessageKey } from "../i18n/zh-CN";
 
-/** How a field is written: a line of text, an email address, a web address, a month (`2024-06`), a text of points (D21), or one of a few levels. */
 export type FieldKind = "text" | "email" | "url" | "month" | "rich" | "level";
 
 export interface FieldDef {
@@ -13,21 +9,17 @@ export interface FieldDef {
   label: MessageKey;
   kind: FieldKind;
   placeholder?: MessageKey;
-  /** Nothing has to go in it. */
   optional?: boolean;
 }
 
-/** A section whose records each hold the same fields. A module of the user's own keeps one shape of record between them, so its def is made on the spot (`customListDef`). */
 export interface ModuleDef {
   module: ListModule | "custom";
   icon: IconName;
   name: MessageKey;
-  /** The record's name as a word: "experience", "skill". */
   entryName: MessageKey;
   fields: FieldDef[];
 }
 
-/** The basics: who the person is and how to reach them. */
 export const basicFields: readonly FieldDef[] = [
   { key: "name", label: "field.name", kind: "text" },
   { key: "title", label: "field.title", kind: "text", optional: true },
@@ -97,10 +89,8 @@ export const modules: readonly ModuleDef[] = [
   },
 ];
 
-/** The fields of a record's module. */
 export const moduleDef = (module: ListModule): ModuleDef => modules.find((def) => def.module === module) ?? modules[0];
 
-/** A list module of the user's own: its records keep a project's fields, without a link of its own. */
 export const customListDef = (): ModuleDef => ({
   module: "custom",
   icon: "list",
@@ -113,14 +103,11 @@ export const customListDef = (): ModuleDef => ({
   ],
 });
 
-/** A record reads top to bottom and ends with its points: its lines first, then its points. */
 export const fieldsOf = (def: ModuleDef) => ({
   lines: def.fields.filter((field) => field.kind !== "rich"),
   points: def.fields.filter((field) => field.kind === "rich"),
 });
 
-/** Which sections have a start and an end: a record of a module of the user's own, like a project's, has one. */
 export const hasPeriod = (module: string): boolean => module === "work" || module === "education" || module === "projects" || module === "custom";
 
-/** What a record is called before it has a name of its own: "New experience". */
 export const recordPlaceholder = (def: ModuleDef): MessageKey => def.entryName;

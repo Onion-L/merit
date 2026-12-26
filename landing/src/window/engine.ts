@@ -1,5 +1,3 @@
-/* The animation: one person filling the résumé in, as a timeline of keystrokes and clicks that can be played, or sought
-   to any moment. It is pure: the same moment always gives the same frame, which is what lets a frame be checked. */
 import { FIT_SCALE } from "./sizes";
 import { analyzePages, DEFAULT_STYLE, DENSITY_PRESETS, layoutResume, ORDERED, TEMPLATE_DEFAULTS } from "./layout";
 import type { Density } from "./layout";
@@ -7,7 +5,6 @@ import { PORTRAIT, SAMPLE } from "./sample";
 import { blockKey, entry } from "./types";
 import type { BlockRef, Entry, LaidOut, ListModule, Page, Resume, ResumeStyle, TemplateId } from "./types";
 
-/** What the person is writing in: a one-line field, or a rich text. */
 export interface Focus {
   kind: "line" | "rich";
   key: string;
@@ -15,20 +12,16 @@ export interface Focus {
   entryId?: string;
 }
 
-/** A point of the design space. */
 export interface Point {
   x: number;
   y: number;
 }
 
-/** What the page shows at a moment: all of it, so that any part can be drawn from the frame alone. */
 export interface Frame {
-  /** The moment, in milliseconds from the start. */
   t: number;
   resume: Resume;
   dirty: boolean;
   saving: boolean;
-  /** The block being edited, lit on the page, and the one before it while the light moves. */
   lit: BlockRef | null;
   litPrev: BlockRef | null;
   litAt: number;
@@ -37,9 +30,7 @@ export interface Frame {
   focusAt: number;
   focusGone: { key: string; at: number } | null;
   lastKeyAt: number;
-  /** Whether a caret shows in the focused field this frame. */
   caret: boolean;
-  /** A record's form standing open under its row. */
   open: { id: string; born?: boolean; closing?: boolean; p?: number } | null;
   foldAt: number;
   pointer: (Point & { o: number }) | null;
@@ -51,16 +42,13 @@ export interface Frame {
   pointerTarget: number;
   pointerFadeAt: number;
   pointerFadeFrom: number;
-  /** The control under a press, and the one just released. */
   press: string | null;
   pressAt: number;
   pressHold: number;
   pressGone: { key: string; at: number } | null;
   flash: string | null;
   flashAt: number;
-  /** The feedback of this frame, by control: `hp` a hover, `pp` a press, `fp` a focus ring. */
   paint: Record<string, { hp?: number; pp?: number; fp?: number }>;
-  /** Where the fields panel is scrolled to. */
   scroll: number;
   scrollFrom: number;
   scrollTo: number;
@@ -72,23 +60,17 @@ export interface Frame {
   blocks: LaidOut["blocks"];
   layoutRev: number;
   edits: number;
-  /** The page's zoom: a whole page in view, or a share of the page's points. */
   zoom: "fit" | number;
-  /** The page's scale at this moment. */
   scale: number;
   tabTitle: string;
-  /** The notice that the résumé was made: how far it has come in (1), or −1 once it is gone. */
   toast: number;
-  /** What moves on its own between two events: two frames with the same signature show the same thing in that part. */
   sig: { head: string; left: string; page: string; insp: string; scroll: string; scale: string; pill: string; status: string; toast: string };
-  /** Which parts differ from the frame before: set by whoever draws, once per frame. */
   changed?: { head: boolean; status: boolean; left: boolean; page: boolean; insp: boolean; scroll: boolean; scale: boolean; pill: boolean; toast: boolean };
 }
 
 type Step = (S: Frame) => void;
 
 export function meritEngine() {
-  /* Deterministic chance, so the hands move the same way every time. */
   const rnd = ((seed) => () => {
     seed |= 0;
     seed = (seed + 0x6d2b79f5) | 0;
@@ -125,20 +107,17 @@ export function meritEngine() {
       return fy(u < 0 ? 0 : u > 1 ? 1 : u);
     };
   };
-  const easeMove = bezier(0.25, 0.1, 0.25, 1); // a hand going to a target: off at once, landing softly
-  const easeInOut = bezier(0.4, 0, 0.2, 1); // the app's default curve: a tint over 200ms, a switch, a field's focus ring
-  const easeOut = bezier(0, 0, 0.2, 1); // hover and press feedback, over 100ms
-  /** A section folding under the app's `fold` spring (stiffness 180, damping 27): it stops where it is going. */
+  const easeMove = bezier(0.25, 0.1, 0.25, 1);
+  const easeInOut = bezier(0.4, 0, 0.2, 1);
+  const easeOut = bezier(0, 0, 0.2, 1);
   const spring = (ms: number) => {
     const t = Math.max(0, ms) / 1000;
     return t > 1.2 ? 1 : 1 - 5 * Math.exp(-12 * t) + 4 * Math.exp(-15 * t);
   };
-  /** A view arriving, and the views it moves (`layoutSpring`: stiffness 520, damping 36): out a little past where it stops, and settled. */
   const layoutSpring = (ms: number) => {
     const t = Math.max(0, ms) / 1000;
     return t <= 0 ? 0 : t > 1 ? 1 : 1 - Math.exp(-18 * t) * (Math.cos(14 * t) + (18 / 14) * Math.sin(14 * t));
   };
-  /** The toast that says the résumé was made: it rises into place, stands 4.5 seconds, and drops away. */
   const TOAST_IN = 400,
     TOAST_HOLD = 4500,
     TOAST_OUT = 260;
@@ -153,7 +132,6 @@ export function meritEngine() {
     return easeOut(Math.min(1, (t - at) / 100));
   };
 
-  /* ---- the keyboard: which hand, which finger, which row ---- */
   type KeyPlace = [hand: number, finger: number, row: number];
   const KEYS: Record<string, KeyPlace> = {};
   "qwertyuiop".split("").forEach((c, i) => (KEYS[c] = [i < 5 ? 0 : 1, [3, 2, 1, 0, 0, 0, 0, 1, 2, 3][i]!, 0]));
@@ -176,7 +154,6 @@ export function meritEngine() {
     const k = KEYS[lower] ?? SYMBOLS[lower] ?? [1, 3, 0];
     return { hand: k[0], finger: k[1], row: k[2], shift, key: lower };
   }
-  /** How long the hand takes from one key to the next. */
   function keyDelay(prev: string | null, cur: string, base: number, sigma: number): number {
     let d = base;
     const info = keyInfo(cur);
@@ -194,10 +171,7 @@ export function meritEngine() {
     return d * Math.exp(gauss() * sigma - (sigma * sigma) / 2);
   }
 
-  /* ---- a fresh résumé, as the app opens a blank one ---- */
-  /** What a new resume is called until the person is written. */
   const UNTITLED = "未命名";
-  /** A resume that has no name of its own yet: the app's word for one, in either of its languages, apart from the others by a number. */
   const UNTITLED_NAME = /^(?:未命名|Untitled)(?:\s+\d+)?$/i;
   const blankResume = (): Resume => ({
     name: UNTITLED,
@@ -276,8 +250,6 @@ export function meritEngine() {
   };
   const scrollNow = (S: Frame, t: number): number => S.scrollFrom + (S.scrollTo - S.scrollFrom) * easeMove((t - S.scrollAt) / S.scrollDur);
 
-  /* ---- the script: everything the person does, in order ---- */
-  /* How fast the replay runs once the first four lines are written at a person's pace: 1 is that pace. */
   const REPLAY = 0.56;
   let speed = 1;
   const steps: { at: number; run: Step }[] = [];
@@ -286,10 +258,9 @@ export function meritEngine() {
   const step = (fn: Step) => steps.push({ at: now, run: fn });
   const wait = (ms: number) => (now += Math.round(ms * speed));
   const mark = (name: string) => marks.push({ name, at: now });
-  /** The pointer starts a travel that ends `ms` from now. */
   const move = (x: number, y: number, ms: number) => {
     const at = now,
-      dur = ms * speed; // the pace of this part of the script, taken now and not when the travel is drawn
+      dur = ms * speed;
     step((S) => {
       S.pointerFrom = pointerNow(S, at);
       S.pointerTo = { x, y };
@@ -303,7 +274,6 @@ export function meritEngine() {
   };
   const showPointer = () => step((S) => { S.pointerFadeAt = now; S.pointerFadeFrom = S.pointerTarget; S.pointerTarget = 1; });
   const hidePointer = () => step((S) => { S.pointerFadeAt = now; S.pointerFadeFrom = S.pointerTarget; S.pointerTarget = 0; });
-  /** A press on the control under the pointer: it goes down (`down` runs as it does, as a browser focuses a field on the press itself), and `fire` runs as it comes up. */
   const press = (key: string, fire: Step | null, hold = 92, down: Step | null = null) => {
     hold *= speed;
     const at = now;
@@ -312,7 +282,6 @@ export function meritEngine() {
     step((S) => { S.pressGone = { key, at: now }; S.press = null; });
     if (fire) step(fire);
   };
-  /** The fields panel scrolls to `y` over `ms`; the script waits for `rest` of it. */
   const scrollTo = (y: number, ms: number, rest = 0.6) => {
     ms *= speed;
     const at = now;
@@ -330,7 +299,6 @@ export function meritEngine() {
     if (S.focus) S.focusGone = { key: S.focus.key, at: now };
     S.focus = null;
   };
-  /** Keystrokes in their order: what is written, and what is taken back. */
   const keysOf = (segments: (string | { b: number; pause?: number })[]): { ch: string; pause?: number }[] => {
     const out: { ch: string; pause?: number }[] = [];
     for (const seg of segments) {
@@ -347,7 +315,6 @@ export function meritEngine() {
     pause?: Record<number, number>;
     hesitate?: number;
   }
-  /** A person writes `segments` into the control `apply` changes: each key lands at its own moment. */
   const type = (apply: (S: Frame, ch: string) => void, segments: (string | { b: number; pause?: number })[], pace: Pace) => {
     const keys = keysOf(segments);
     let prev: string | null = null;
@@ -383,7 +350,6 @@ export function meritEngine() {
     const v = S.resume.basics[key];
     S.resume.basics[key] = ch === "\b" ? v.slice(0, -1) : v + ch;
     if (key === "name") {
-      // A resume not yet named takes the person's name, as a letter takes its first line: it follows the name letter by letter.
       const person = S.resume.basics.name.trim();
       const follows = UNTITLED_NAME.test(S.resume.name) || S.resume.name === v.trim();
       S.resume.name = person && follows ? person : S.resume.name;
@@ -393,7 +359,6 @@ export function meritEngine() {
     const v = S.resume.work[0]![key];
     S.resume.work[0]![key] = ch === "\b" ? v.slice(0, -1) : v + ch;
   };
-  /** A month's field: only its six digits are kept, and its dash falls into place after the fourth. */
   const toMonth = (key: "start" | "end") => (S: Frame, ch: string) => {
     const digits = (S.resume.work[0]![key].replace(/[^\d]/g, "") + (ch === "\b" ? "" : ch)).slice(0, ch === "\b" ? -1 : 6);
     S.resume.work[0]![key] = digits.length > 4 ? `${digits.slice(0, 4)}-${digits.slice(4)}` : digits;
@@ -407,7 +372,6 @@ export function meritEngine() {
     const run = S.resume.work[0]!.description.at(-1)!.runs[0]!;
     run.text = ch === "\b" ? run.text.slice(0, -1) : run.text + ch;
   };
-  /** Return, in the list: a new point under the last. */
   const newPoint = (pause: number) => {
     step((S) => { S.resume.work[0]!.description.push({ runs: [{ text: "" }], list: "bullet", level: 0 }); S.lastKeyAt = now; });
     wait(pause);
@@ -417,7 +381,6 @@ export function meritEngine() {
   const summaryText = paraText(SAMPLE.summary[0]!);
   const bullets = SAMPLE.work[0]!.description.map(paraText);
 
-  /* 0 — the blank résumé rests a moment; a hand appears and picks a photo. */
   wait(560);
   mark("photo");
   showPointer();
@@ -428,7 +391,6 @@ export function meritEngine() {
   step((S) => { S.resume.basics.avatar = PORTRAIT; S.resume.basics.showAvatar = true; S.dirty = true; S.edits++; });
   wait(270);
 
-  /* 1 — the name, unhurried: a first thing written into a blank page. */
   mark("name");
   move(176, 162, 450);
   wait(40);
@@ -437,9 +399,7 @@ export function meritEngine() {
   wait(210);
   type(over("name"), ["Sam Taylor"], { base: 122, sigma: 0.27, pause: { 4: 210 }, hesitate: 0.02 });
   wait(240);
-  /* The page is left at a whole one in view on purpose: bringing it closer after the name was tried here, and dropped. */
 
-  /* 2 — the title, with a slip put right. */
   mark("title");
   showPointer();
   move(176, 206, 390);
@@ -450,7 +410,6 @@ export function meritEngine() {
   type(over("title"), ["Product Enginer", { b: 2, pause: 290 }, "eer"], { base: 100, sigma: 0.3, hesitate: 0.03 });
   wait(230);
 
-  /* 3 — the address, its ending mistyped the way a right hand does. */
   mark("email");
   showPointer();
   move(176, 250, 350);
@@ -461,7 +420,6 @@ export function meritEngine() {
   type(over("email"), ["sam.taylor@example.con", { b: 1, pause: 280 }, "m"], { base: 90, sigma: 0.28, hesitate: 0.025 });
   wait(210);
 
-  /* 4 — the rest of the head: by now the hands know the page, and the replay keeps only their outline. */
   mark("phone");
   speed = REPLAY;
   showPointer();
@@ -491,7 +449,6 @@ export function meritEngine() {
   type(over("website"), ["example.com/sam-taylor"], { base: 72, to: 48 });
   wait(140);
 
-  /* 5 — the summary: a longer thought, at a pace only a replay has. */
   mark("summary");
   showPointer();
   move(150, 504, 235);
@@ -506,7 +463,6 @@ export function meritEngine() {
   }
   wait(170);
 
-  /* 6 — a job, through the form the app opens for one. */
   mark("work");
   showPointer();
   move(128, 656, 410);
@@ -566,7 +522,6 @@ export function meritEngine() {
   type(toLastPoint, [bullets[0]!], { base: 58, to: 26, gamma: 1.1, sigma: 0.32, pause: { [bullets[0]!.indexOf(",") + 1]: 70 } });
   wait(180);
 
-  /* 7 — the rest arrives the way a whole afternoon of writing does when it is replayed: point by point, record by record. */
   mark("lapse");
   newPoint(80);
   type(toLastPoint, [bullets[1]!], { base: 18, to: 11, sigma: 0.3 });
@@ -598,7 +553,6 @@ export function meritEngine() {
     });
     wait(150);
   });
-  // Skills is one text: it arrives as the block it is.
   step((S) => {
     S.resume.skills = SAMPLE.skills;
     S.edits++;
@@ -611,13 +565,11 @@ export function meritEngine() {
   scrollTo(0, 720);
   wait(470);
 
-  /* 8 — saved. */
   step((S) => { S.saving = true; });
   wait(680);
   step((S) => { S.saving = false; S.dirty = false; });
   const duration = now + 700;
 
-  /* ---- what the moment shows, from what has happened by then ---- */
   function derive(S: Frame) {
     const t = S.t;
     S.tabTitle = S.resume.name;
@@ -638,7 +590,6 @@ export function meritEngine() {
     }
     for (const m of ["education", "certificates", "languages"] as const) for (const e of S.resume[m]) revealSig += revealOf(e, t);
     function revealOf(e: Entry, t: number): string {
-      // An entry the person added arrives under the layout spring: its room grows a little past its size, its ink fades in.
       const l = e._revealAt === undefined || t - e._revealAt > 520 ? 1 : layoutSpring(t - e._revealAt - 20);
       e._revealL = l;
       e._reveal = e._revealAt === undefined ? 1 : Math.min(1, layoutSpring(t - e._revealAt - 35));
@@ -649,7 +600,6 @@ export function meritEngine() {
     const pointer = pointerNow(S, t);
     const fade = easeInOut((t - S.pointerFadeAt) / 190);
     S.pointer = { x: pointer.x, y: pointer.y, o: S.pointerFadeFrom + (S.pointerTarget - S.pointerFadeFrom) * fade };
-    /* Presses and the fields' focus rings are painted over the drawn controls, each frame, from when they happened. */
     const paint: Frame["paint"] = {};
     if (S.press || S.pressGone) {
       const key = S.press ?? S.pressGone!.key;
@@ -663,7 +613,7 @@ export function meritEngine() {
     }
     S.paint = paint;
     const idle = t - S.lastKeyAt;
-    S.caret = S.focus !== null && (idle < 500 || Math.floor((idle - 500) / 500) % 2 === 0); // shown at once, then half a second on, half a second off
+    S.caret = S.focus !== null && (idle < 500 || Math.floor((idle - 500) / 500) % 2 === 0);
     if (S.layoutRev !== S.edits) {
       const laid = layoutResume(S.resume);
       const analysis = analyzePages(laid, S.resume.style.margin);
@@ -673,11 +623,9 @@ export function meritEngine() {
       S.blocks = laid.blocks;
       S.layoutRev = S.edits;
     }
-    /* What moves on its own between two events, so that only those frames are drawn again. */
     S.sig = {
       head: `${S.tabTitle}|${S.dirty}|${S.saving}`,
       left: [S.edits, S.open?.id ?? "", S.open?.p ?? -1, presentSig, revealSig, S.focus?.key ?? "", S.lit ? blockKey(S.lit) : "", S.caret].join(),
-      // drawn again as well once the page on its way in is shown larger than its own points: its writing is set down another way then
       page: [S.edits, S.resume.template, S.resume.style.font, S.resume.style.accent, S.resume.style.fontSize, S.resume.style.lineHeight, S.resume.style.sectionGap, S.resume.style.margin, S.scale > 1, S.litP.toFixed(3), S.litPrev ? blockKey(S.litPrev) : "", S.lit ? blockKey(S.lit) : "", S.open?.p ?? -1, presentSig, revealSig].join(),
       insp: `${S.resume.template}|${S.resume.style.accent}|${S.resume.style.font}|${S.resume.style.fontSize}|${S.resume.style.lineHeight}|${S.resume.style.sectionGap}|${S.resume.style.margin}`,
       scroll: scroll.toFixed(2),
@@ -687,11 +635,9 @@ export function meritEngine() {
       toast: S.toast.toFixed(3),
     };
   }
-  /** The frame at `t`, from the start: every step up to then is run, in order, on a fresh résumé. */
   function seek(t: number, override?: { template?: TemplateId; density?: Density; style?: Partial<ResumeStyle>; accent?: string; font?: string; zoom?: "fit" | number; lit?: BlockRef | null }): Frame {
     const S = freshState();
     S.t = t;
-    // the script's clock reads as the moment of each step, so a step stamps what it does with its own time
     for (let i = 0; i < steps.length && steps[i]!.at <= t; i++) {
       now = steps[i]!.at;
       steps[i]!.run(S);
@@ -727,5 +673,4 @@ export function meritEngine() {
   return { seek, duration, steps, marks, easeOut };
 }
 
-/** The animation's engine. */
 export type Engine = ReturnType<typeof meritEngine>;

@@ -1,8 +1,3 @@
-// What other tools write a resume in: a Word file and a text PDF, read into
-// the Markdown the importer understands. Only the content is taken, as the
-// requirements say: not the fonts, the layout or the pages. The portrait is
-// content too: the picture a file shows of the person is found here, as a
-// `Picture` for `portrait.ts` to keep.
 import { inflateRawSync, inflateSync } from "zlib";
 import { DataError } from "../domain/backup";
 import { isUrl, sectionOrderOf } from "../domain/resume";
@@ -11,14 +6,8 @@ import { periodIn, sectionOfHeading } from "./markdown";
 import { unfilter } from "./png";
 import type { Pixels } from "./png";
 
-/**
- * The most a compressed stream is allowed to open out to. What a resume needs
- * is a fraction of it; a stream that opens out further is a picture the
- * reader has no use for, or a file made to exhaust the app's memory.
- */
 const OPENED_LIMIT = 32 * 1024 * 1024;
 
-/** The bytes of a file as text, one character a byte: for reading the structure of a ZIP or a PDF, which is written in ASCII. */
 function latin1(bytes: Uint8Array): string {
   let text = "";
   for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
@@ -27,10 +16,8 @@ function latin1(bytes: Uint8Array): string {
 
 const view = (buffer: Uint8Array): Uint8Array => new Uint8Array(buffer);
 
-/** Reads a ZIP archive: every entry's path and its bytes. */
 export function readZip(bytes: Uint8Array): Map<string, Uint8Array> {
   const text = latin1(bytes);
-  // The directory sits at the end of the file, found by its signature.
   const end = text.lastIndexOf("PK\u0005\u0006");
   if (end < 0 || end + 22 > bytes.length) throw new DataError("corrupt", "not a ZIP file");
   const u16 = (at: number) => bytes[at] | (bytes[at + 1] << 8);
@@ -45,7 +32,6 @@ export function readZip(bytes: Uint8Array): Map<string, Uint8Array> {
     const extraLength = u16(at + 30);
     const commentLength = u16(at + 32);
     const local = u32(at + 42);
-    // A name is UTF-8 where the entry says so (its eleventh flag), as the app's own archives write it; else a byte a character.
     const nameBytes = bytes.subarray(at + 46, at + 46 + nameLength);
     const name = u16(at + 8) & 0x800 ? new TextDecoder().decode(nameBytes) : latin1(nameBytes);
     at += 46 + nameLength + extraLength + commentLength;
@@ -61,7 +47,6 @@ export function readZip(bytes: Uint8Array): Map<string, Uint8Array> {
 
 const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ensp: " ", emsp: " ", ndash: "–", mdash: "—", hellip: "…", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”" };
 
-/** The text of XML content: marks taken out, entities read back. */
 function unescapeXml(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, name: string) => {
     if (name[0] === "#") {
@@ -72,22 +57,14 @@ function unescapeXml(text: string): string {
   });
 }
 
-/** What a paragraph of a Word document says, and what it is. */
 interface Paragraph {
   text: string;
-  /** `title`, a number for a heading's level, `list`, or `body`. */
   kind: "title" | "heading" | "list" | "body";
   level: number;
   bold: boolean;
-  /** The numbering a list's item is written under, as the document's numbering says: `decimal`, `bullet`, `lowerLetter`, `none`… */
   numbering?: string;
 }
 
-/**
- * A Word document's numbering: for each list it numbers (`w:numId`) and each of its levels (`w:ilvl`), the format its items are
- * written in. A list's number names an abstract list, and that list's levels name the formats: `bullet`, `decimal`, `lowerLetter`…
- * Anything a file does not say is left out, and an item of a list nothing names is a bullet.
- */
 function docxNumbering(xml: string): Map<string, string> {
   const formats = new Map<string, string>();
   for (const abstract of xml.matchAll(/<w:abstractNum\b[^>]*w:abstractNumId="([^"]+)"[^>]*>([\s\S]*?)<\/w:abstractNum>/g)) {
@@ -107,16 +84,13 @@ function docxNumbering(xml: string): Map<string, string> {
   return numbering;
 }
 
-/** Whether the item of a list is written under a number: every format the document names but the bullet's, and none's. */
 const numbered = (format: string | undefined): boolean => format !== undefined && format !== "bullet" && format !== "none";
 
-/** The paragraphs of a Word document, in order. */
 function docxParagraphs(xml: string, numbering: Map<string, string> = new Map()): Paragraph[] {
   const out: Paragraph[] = [];
   const block = /<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>|<w:tr(?:\s[^>]*)?>([\s\S]*?)<\/w:tr>/g;
   for (const match of xml.matchAll(block)) {
     if (match[2] !== undefined) {
-      // A table row: a line, its cells apart.
       const cells = [...match[2].matchAll(/<w:tc(?:\s[^>]*)?>([\s\S]*?)<\/w:tc>/g)].map((cell) => runs(cell[1]).join("").trim());
       const text = cells.filter(Boolean).join(" · ");
       if (text) out.push({ text: unescapeXml(text), kind: "body", level: 0, bold: false });
@@ -126,7 +100,6 @@ function docxParagraphs(xml: string, numbering: Map<string, string> = new Map())
     const style = /<w:pStyle\s+w:val="([^"]+)"/.exec(body)?.[1] ?? "";
     const heading = /^(?:Heading|heading)([1-6])$|^(?:Title|Subtitle)$/.exec(style);
     const list = /<w:numPr\b/.test(body);
-    // The list an item belongs to, and the level of it: what the document's numbering says the item is written under.
     const listNumber = list ? /<w:numPr\b[\s\S]*?<w:numId\s+w:val="([^"]+)"/.exec(body)?.[1] : undefined;
     const listLevel = list ? /<w:numPr\b[\s\S]*?<w:ilvl\s+w:val="([^"]+)"/.exec(body)?.[1] ?? "0" : "0";
     const text = runs(body).join("");
@@ -143,14 +116,12 @@ function docxParagraphs(xml: string, numbering: Map<string, string> = new Map())
   return out;
 }
 
-/** The text a paragraph's runs carry, with tabs and line breaks as spaces. */
 function runs(body: string): string[] {
   const out: string[] = [];
   for (const match of body.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br\/>/g)) out.push(match[1] === undefined ? " " : match[1].replace(/[\t\r\n]/g, " "));
   return out;
 }
 
-/** A Word document as Markdown: its title, its headings, its lists as bullets. */
 export function docxToMarkdown(bytes: Uint8Array): string {
   let entries: Map<string, Uint8Array>;
   try {
@@ -166,7 +137,6 @@ export function docxToMarkdown(bytes: Uint8Array): string {
   if (paragraphs.length === 0) throw new DataError("corrupt", "empty document");
   const lines: string[] = [];
   let titled = false;
-  // The largest type of the document is its name, when it is not a heading of its own.
   for (const paragraph of paragraphs) {
     if (paragraph.kind === "title" || (!titled && lines.length === 0 && paragraph.kind === "body" && !paragraph.bold)) {
       lines.push(`# ${paragraph.text.trim()}`);
@@ -179,7 +149,6 @@ export function docxToMarkdown(bytes: Uint8Array): string {
   return `${lines.join("\n")}\n`;
 }
 
-/** The objects written inside a compressed object stream (`/Type /ObjStm`): how a PDF 1.5 or later packs most of them. */
 function objectStreams(objects: Map<number, { dict: string; data: Uint8Array }>): void {
   for (const object of [...objects.values()]) {
     if (!/\/Type\s*\/ObjStm\b/.test(object.dict)) continue;
@@ -200,22 +169,18 @@ function objectStreams(objects: Map<number, { dict: string; data: Uint8Array }>)
   }
 }
 
-/** A PDF object's dictionary, as the text between `<<` and `>>`, and what it refers to by name. */
 function dictionary(object: string): string {
   const at = object.indexOf("<<");
   return at < 0 ? "" : object.slice(at, object.lastIndexOf(">>") + 2);
 }
 
-/** The number of the object a dictionary's entry refers to: `/Key 12 0 R`. */
 const reference = (dict: string, key: string): number | null => {
   const found = new RegExp(`/${key}\\s+(\\d+)\\s+\\d+\\s+R`).exec(dict);
   return found ? Number(found[1]) : null;
 };
 
-/** The object a reference names, where a list of them is written: `12 0 R` is the twelfth. */
 const firstNumber = (text: string): number => Number(/\d+/.exec(text)?.[0] ?? NaN);
 
-/** The dictionary a dictionary's `key` holds inside it: from `/Key <<` to the `>>` that closes that one, nested dictionaries and all. */
 function dictionaryIn(dict: string, key: string): string {
   const open = new RegExp(`/${key}\\s*<<`).exec(dict);
   if (!open) return "";
@@ -230,7 +195,6 @@ function dictionaryIn(dict: string, key: string): string {
   return depth === 0 ? dict.slice(open.index + open[0].length, at - 2) : "";
 }
 
-/** The objects of a PDF by the number of their object: its dictionary, and the bytes of its stream, inflated where it is compressed. */
 function pdfObjects(bytes: Uint8Array): Map<number, { dict: string; data: Uint8Array }> {
   const text = latin1(bytes);
   if (!text.startsWith("%PDF-")) throw new DataError("corrupt", "not a PDF");
@@ -246,16 +210,13 @@ function pdfObjects(bytes: Uint8Array): Map<number, { dict: string; data: Uint8A
     const start = bodyAt + stream.index + stream[0].length;
     const dict = dictionary(body.slice(0, stream.index));
     const declared = /\/Length\s+(\d+)/.exec(dict);
-    // The length the dictionary gives is the stream's; where it is wrong, the stream runs to its end mark.
     const end = body.lastIndexOf("endstream");
     const data = declared ? bytes.subarray(start, start + Number(declared[1])) : bytes.subarray(start, bodyAt + end);
     let content = data;
-    // A picture stays as it was written until the portrait asks for it: a page's images are more bytes than its text, and most are never looked at.
     if (/\/FlateDecode/.test(dict) && !/\/Subtype\s*\/Image\b/.test(dict) && !/\/ASCII85Decode|\/LZWDecode|\/DCTDecode|\/JPXDecode|\/CCITTFaxDecode|\/JBIG2Decode/.test(dict)) {
       try {
         content = view(inflateSync(data, { maxOutputLength: OPENED_LIMIT }));
       } catch {
-        // A stream a line break or two follows: what the length did not count.
         let trimmed = data;
         while (trimmed.length > 0 && (trimmed[trimmed.length - 1] === 10 || trimmed[trimmed.length - 1] === 13)) trimmed = trimmed.subarray(0, trimmed.length - 1);
         try {
@@ -271,7 +232,6 @@ function pdfObjects(bytes: Uint8Array): Map<number, { dict: string; data: Uint8A
   return objects;
 }
 
-/** What a dictionary's `key` holds between its brackets, nested brackets and all: the widths of a font, the keys of an image. */
 function bracketed(dict: string, key: string): string {
   const open = new RegExp(`/${key}\\s*\\[`).exec(dict);
   if (!open) return "";
@@ -280,7 +240,6 @@ function bracketed(dict: string, key: string): string {
   let at = open.index + open[0].length;
   for (; at < dict.length && depth > 0; at++) {
     const char = dict[at];
-    // A bracket inside a string is none of the array's.
     if (quoted) {
       if (char === ")" && dict[at - 1] !== "\\") quoted = false;
     } else if (char === "(") quoted = true;
@@ -290,7 +249,6 @@ function bracketed(dict: string, key: string): string {
   return depth === 0 ? dict.slice(open.index + open[0].length, at - 1) : "";
 }
 
-/** A composite font's widths as its `/W` writes them — `code [w …]`, `code w` or `first last w` — by code, each a thousandth of an em. */
 function cidWidths(text: string, into: Map<number, number>): void {
   const tokens = text.match(/\[|\]|[-+]?(?:\d+\.?\d*|\.\d+)/g) ?? [];
   const number = (token: string | undefined) => (token !== undefined && /^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(token) ? Number(token) : null);
@@ -321,11 +279,6 @@ function cidWidths(text: string, into: Map<number, number>): void {
   }
 }
 
-/**
- * How wide a character is where its font says nothing, in thousandths of an em: what its kind measures in most
- * faces. Only the end of a run is placed by it — every run starts where the stream puts it — so it has to be
- * close for one character, not right for a line.
- */
 function usual(char: string): number {
   if (char === "") return 500;
   const code = char.charCodeAt(0);
@@ -341,26 +294,17 @@ function usual(char: string): number {
   return code < 0x250 ? 550 : 600;
 }
 
-/**
- * The characters a simple font's bytes above 127 write, as Windows writes them: the way a PDF puts a bullet, a dash or
- * curly quotes into a font it does not embed. Two rows: the bytes 0x80 to 0x8F, then 0x90 to 0x9F.
- */
 const WIN_ANSI =
   `\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f` +
   `\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178` +
   latin1(Uint8Array.from({ length: 96 }, (_, at) => 0xa0 + at));
 
-/** A font's way from its codes to characters: a `ToUnicode` table, or a one-byte encoding. */
 class Font {
   constructor(
     readonly map: Map<number, string>,
-    /** How many bytes each code is: two for a composite font, one otherwise. */
     readonly wide: boolean,
-    /** How wide each glyph is, where the font says: in thousandths of an em, by code. */
     readonly widths: Map<number, number> = new Map(),
-    /** How wide a glyph is where its font gives no width, in thousandths of an em. */
     readonly missing = 1000,
-    /** Whether its bytes above 127 are read the Windows way: every simple font but the Mac's own encoding and the two symbol fonts. */
     readonly ansi = false,
   ) {}
 
@@ -388,7 +332,6 @@ class Font {
         }
       }
     }
-    // How wide each glyph is, where the font says: a composite font in its descendant's `/W`, a simple one in `/Widths`.
     const widths = new Map<number, number>();
     const ansi = !/\/Encoding\s*\/MacRomanEncoding/.test(dict) && !/\/BaseFont\s*\/(?:Symbol|ZapfDingbats)\b/.test(dict);
     const descendant = /\/DescendantFonts\s*\[\s*(\d+)\s+\d+\s+R/.exec(dict);
@@ -402,26 +345,22 @@ class Font {
     return new Font(map, wide, widths, 1000, ansi);
   }
 
-  /** The character a code writes where the font's table has none: a simple font's byte as itself, or as Windows writes it above 127. */
   private char(code: number): string {
     if (this.wide || code < 32 || code === 127) return "";
     return code < 128 ? String.fromCharCode(code) : this.ansi ? (WIN_ANSI[code - 128] ?? "") : String.fromCharCode(code);
   }
 
-  /** The characters a string of the content stream writes. */
   decode(bytes: number[]): string {
     if (this.wide) {
       let out = "";
       for (let at = 0; at + 1 < bytes.length; at += 2) out += this.map.get((bytes[at] << 8) | bytes[at + 1]) ?? "";
       return out;
     }
-    // A simple font: the base 14 with a standard encoding write Latin text as itself.
     let out = "";
     for (const byte of bytes) out += this.map.get(byte) ?? this.char(byte);
     return out;
   }
 
-  /** How far a string carries the pen, in em: each code by its width where the font has one, and by what its character usually measures where it has none. */
   advance(bytes: number[]): number {
     let em = 0;
     const step = this.wide ? 2 : 1;
@@ -434,24 +373,20 @@ class Font {
   }
 }
 
-/** UTF-16BE as hex, as text. */
 function utf16(hex: string): string {
   let out = "";
   for (let at = 0; at + 4 <= hex.length; at += 4) out += String.fromCharCode(parseInt(hex.slice(at, at + 4), 16));
   return out;
 }
 
-/** What a text-drawing operation of a content stream wrote, and how: its size, and where the line starts. */
 interface Line {
   text: string;
   size: number;
   bold: boolean;
-  /** Where the line begins and ends across the page, as the stream's transforms place it. */
   from: number;
   to: number;
 }
 
-/** The lines of one content stream, in the order they are drawn. */
 function contentLines(stream: Uint8Array, fonts: Map<string, Font>, boldFaces: ReadonlyMap<string, boolean>): Line[] {
   const text = latin1(stream);
   const lines: Line[] = [];
@@ -459,12 +394,9 @@ function contentLines(stream: Uint8Array, fonts: Map<string, Font>, boldFaces: R
   let font = fonts.values().next().value as Font | undefined;
   let size = 10;
   let bold = false;
-  // What a line is drawn in is said by its first run: the run that comes next may open another line, in another size or weight.
   let lineSize = size;
   let lineBold = bold;
   let lineFrom = 0;
-  // Where the text sits on the page, with the stream's transforms applied: runs drawn at the same place are one
-  // line, however many objects they came in, and however the page is scaled or flipped.
   let scale = 1;
   let base = 0;
   let down = 0;
@@ -473,15 +405,11 @@ function contentLines(stream: Uint8Array, fonts: Map<string, Font>, boldFaces: R
   const stack: { scale: number; base: number; scaleX: number; baseX: number }[] = [];
   let y = 0;
   let at = 0;
-  // Where the pen is along the line, in the text's own units: where its last run began, and where that run's glyphs
-  // have carried it since. Where the next run begins against it says whether anything divides the two.
   let x = 0;
   let pen = 0;
-  // What carries the pen past each glyph's own width: the horizontal scale, the space after every glyph and after every word.
   let squeeze = 100;
   let tracking = 0;
   let wordSpace = 0;
-  // How much a unit of text is along the line, where the text matrix stretches it.
   let unit = 1;
   const flush = () => {
     if (current.trim()) lines.push({ text: current.replace(/\s+/g, " ").trim(), size: lineSize, bold: lineBold, from: lineFrom, to: baseX + scaleX * pen });
@@ -500,8 +428,6 @@ function contentLines(stream: Uint8Array, fonts: Map<string, Font>, boldFaces: R
   const goTo = (next: number, start: number) => {
     if (current.trim()) {
       if (Math.abs(next - at) > Math.abs(size * scale) * 0.5) flush();
-      // Two runs on one line: the room between where the last one ended and the next begins says what divides them —
-      // nothing, a space, or the parts a resume writes apart (a company and when, a name and how to reach them).
       else {
         const room = (start - pen) / (Math.abs(size) || 10);
         current += room > 1 ? " · " : room > 0.2 ? " " : "";
@@ -519,8 +445,6 @@ function contentLines(stream: Uint8Array, fonts: Map<string, Font>, boldFaces: R
       size = Number(match[2]);
       bold = boldFaces.get(match[1]) ?? false;
     } else if (match[3] !== undefined && font) {
-      // An array: strings and the moves between them. A number moves the pen by a thousandth of the size, back as kerning does
-      // or on where the string leaves a space out; a wide one is the space.
       for (const part of match[3].matchAll(/\(((?:[^()\\]|\\.)*)\)|<([0-9A-Fa-f\s]+)>|(-?[\d.]+)\s*(?=[-\d.\[(<]|$)/g)) {
         if (part[1] !== undefined) write(literal(part[1]));
         else if (part[2] !== undefined) write(hex(part[2]));
@@ -537,7 +461,6 @@ function contentLines(stream: Uint8Array, fonts: Map<string, Font>, boldFaces: R
       write(hex(match[6]));
       if (match[7] !== "Tj") flush();
     } else if (match[8] !== undefined) {
-      // A move down the page starts a line; a move along it does not — a font may place each glyph of a line this way.
       x += Number(match[8]);
       down += Number(match[9]);
       goTo(base + scale * down, x);
@@ -546,13 +469,11 @@ function contentLines(stream: Uint8Array, fonts: Map<string, Font>, boldFaces: R
       down = Number(match[15]);
       goTo(base + scale * down, Number(match[14]));
     } else if (match[16] !== undefined) {
-      // A transform of the page: it scales and moves where the text lands.
       base = base + scale * Number(match[21]);
       scale = scale * Number(match[19]);
       baseX = baseX + scaleX * Number(match[20]);
       scaleX = scaleX * Number(match[16]);
     } else if (match[22] === "T*") {
-      // The next line is a leading away, which the stream does not say here.
       flush();
       at = y;
     } else if (match[23] === "q") {
@@ -566,7 +487,6 @@ function contentLines(stream: Uint8Array, fonts: Map<string, Font>, boldFaces: R
         baseX = back.baseX;
       }
     } else if (match[24] !== undefined) {
-      // The horizontal scale, the space after each glyph and the space after each word: how far the pen goes past a glyph's width.
       if (match[25] === "Tz") squeeze = Number(match[24]);
       else if (match[25] === "Tc") tracking = Number(match[24]);
       else wordSpace = Number(match[24]);
@@ -576,7 +496,6 @@ function contentLines(stream: Uint8Array, fonts: Map<string, Font>, boldFaces: R
   return lines;
 }
 
-/** A literal string of a content stream, as the bytes it writes. */
 function literal(text: string): number[] {
   const out: number[] = [];
   for (let at = 0; at < text.length; at++) {
@@ -594,7 +513,6 @@ function literal(text: string): number[] {
   return out;
 }
 
-/** A hexadecimal string of a content stream, as the bytes it writes. */
 function hex(text: string): number[] {
   const digits = text.replace(/\s/g, "");
   const out: number[] = [];
@@ -602,13 +520,7 @@ function hex(text: string): number[] {
   return out;
 }
 
-/**
- * The lines of a file as its paragraphs: a line a PDF wrapped runs to the right edge of its column, and the line under
- * it goes on where it left off. A heading, a record's line and a line that starts a point end a paragraph.
- */
 function paragraphs(lines: Line[]): Line[] {
-  // The right edge of the column a line is in: where the lines of some length that begin within its own width — at its
-  // margin, a point's mark to the left, or the indent of its second lines — end, at the latest but for the few that run past it.
   const edgeAt = (line: Line) => {
     const ends = lines.filter((other) => other.text.length >= 20 && other.from >= line.from - line.size * 2 && other.from <= line.to + 1).map((other) => other.to).sort((a, b) => a - b);
     return ends.length >= 4 ? ends[Math.min(ends.length - 1, Math.floor(ends.length * 0.95))] : null;
@@ -617,16 +529,8 @@ function paragraphs(lines: Line[]): Line[] {
   for (const line of lines) {
     const previous = out[out.length - 1];
     const edge = previous ? edgeAt(previous) : null;
-    // A column wide enough to wrap a sentence in; a line run to within a word's width — and a fifth of the column — of its
-    // edge. The word's width is the body's eight: a long word ("regressions.") leaves more room than six would hold, as the
-    // narrow main column of the asymmetric template wraps them.
-    // In a narrow column, where a line of regular text is more often a list's own line, only a bold line is taken for a wrapped one.
     const wide = edge !== null && edge - previous.from >= previous.size * 24;
     const full = edge !== null && (wide || previous.bold) && edge - previous.to <= previous.size * 8 && edge - previous.to <= (edge - previous.from) * 0.2;
-    // The line before: text in this one's size and weight, its time not written at its end, and either run to its column's edge
-    // with its sentence not ended, or ended after a comma or an opening bracket, as no sentence or name ends. This one: no
-    // point's first line, and begun where the other began or further in — a point's second line, or a hanging indent — never
-    // back at the margin a point's mark sits at.
     const goesOn =
       previous !== undefined &&
       previous.bold === line.bold &&
@@ -648,16 +552,13 @@ function paragraphs(lines: Line[]): Line[] {
   return out;
 }
 
-/** The mark a PDF puts before each point of a list, as Markdown writes a point. */
 const POINT = /^[•▪◦●○■‣∙·–—*-]\s+(?=\S)/;
 
-/** A word a PDF sets a space between the letters of, as a heading in small capitals is spaced: "S u m m a r y" is "Summary". */
 function unspaced(text: string): string {
   const words = text.split(" ");
   return words.length >= 4 && words.every((word) => word.length <= 2) && words.filter((word) => word.length === 1).length >= words.length * 0.9 ? text.replace(/ /g, "") : text;
 }
 
-/** A text PDF as Markdown: what its pages write, line by line, with its larger and bolder lines as headings. */
 export function pdfToMarkdown(bytes: Uint8Array): string {
   let objects: Map<number, { dict: string; data: Uint8Array }>;
   try {
@@ -665,7 +566,6 @@ export function pdfToMarkdown(bytes: Uint8Array): string {
   } catch (error) {
     throw error instanceof DataError ? error : new DataError("corrupt", "not a PDF");
   }
-  /** The fonts a resource dictionary names, by name, and which of them are drawn bold: told by the base-14's names and each font's own. */
   const fontsIn = (resources: string, into: Map<string, Font>, boldFaces: Map<string, boolean>, override: boolean) => {
     const fontDict = /\/Font\s*<<([\s\S]*?)>>/.exec(resources)?.[1] ?? (reference(resources, "Font") !== null ? objects.get(reference(resources, "Font") ?? 0)?.dict ?? "" : "");
     for (const named of fontDict.matchAll(/\/([^\s/<>\[\]()]+)\s+(\d+)\s+\d+\s+R/g)) {
@@ -677,15 +577,12 @@ export function pdfToMarkdown(bytes: Uint8Array): string {
       into.set(named[1], Font.from(font.dict, objects));
     }
   };
-  /** A page's resources: the dictionary itself, or the one it names. */
   const resourcesOf = (dict: string) => {
     const resources = reference(dict, "Resources");
     return resources !== null ? objects.get(resources)?.dict ?? "" : dict;
   };
-  /** The page a content stream belongs to, by the reference the page's dictionary makes to it. */
   const pageOf = (number: number) =>
     [...objects.values()].find((candidate) => reference(candidate.dict, "Contents") === number || new RegExp(`/Contents\\s*\\[[^\\]]*\\b${number}\\s+0\\s+R`).test(candidate.dict));
-  // Every font the pages name, by name: a form XObject draws with the fonts of the page that uses it.
   const shared = new Map<string, Font>();
   const boldFaces = new Map<string, boolean>();
   for (const object of objects.values()) {
@@ -697,14 +594,12 @@ export function pdfToMarkdown(bytes: Uint8Array): string {
   for (const [number, object] of objects) {
     if (/\/Type\s*\/(?:ObjStm|XRef|Metadata)\b|\/Subtype\s*\/Image\b/.test(object.dict)) continue;
     if (object.data.length === 0 || !/(?:^|\s)BT(?=\s|$)/.test(latin1(object.data))) continue;
-    // The fonts of the page this stream draws, and a form's own when it carries any.
     const fonts = new Map(shared);
     const page = pageOf(number);
     if (page) fontsIn(resourcesOf(page.dict), fonts, boldFaces, true);
     fontsIn(object.dict, fonts, boldFaces, true);
     const drawn = contentLines(object.data, fonts, boldFaces);
     for (const line of drawn) {
-      // Text that came out as nothing, or as codes nobody can read, means the font has no way back to characters.
       if (!line.text) unreadable += 1;
     }
     lines.push(...drawn);
@@ -712,18 +607,14 @@ export function pdfToMarkdown(bytes: Uint8Array): string {
   if (lines.length === 0) throw new DataError("scanned");
   const prose = paragraphs(lines);
   const body = mode(prose.map((line) => line.size)) ?? 10;
-  // The name: the line in the largest type that is neither a section's name nor a way to reach the person, wherever it
-  // stands — a sidebar may be written before it. Where no line is markedly larger, the first line that reaches no one.
   const reach = (text: string) => /@/.test(text) || isUrl(text) || /^\+?[\d\s().-]{7,}$/.test(text);
   const plain = (line: Line) => !reach(line.text) && sectionOfHeading(line.text) === null;
   const name =
     prose.filter((line) => line.size >= body * 1.3 && line.text.length <= 60 && plain(line)).sort((a, b) => b.size - a.size)[0] ?? prose.find(plain);
   const out: string[] = [];
   for (const line of prose) {
-    // A point's mark, whatever the page draws it as, is a point's mark.
     const text = line.text.replace(POINT, "- ").replace(/\s+/g, " ").trim();
     if (!text) continue;
-    // A section's name is a heading, whatever size or weight it was drawn in, and however its letters are spaced.
     const closed = unspaced(text);
     if (sectionOfHeading(closed) !== null && closed.length <= 30) {
       out.push(`## ${closed}`);
@@ -735,13 +626,11 @@ export function pdfToMarkdown(bytes: Uint8Array): string {
     else out.push(text);
   }
   const written = out.join("\n");
-  // Mostly unreadable: a font without a way back to characters, as a scan's OCR layer might have.
   const letters = lines.filter((line) => line.text.length > 0).length;
   if (letters < lines.length / 2) throw new DataError("scanned");
   return `${written}\n`;
 }
 
-/** The value that comes up most. */
 function mode(values: number[]): number | null {
   const counts = new Map<number, number>();
   for (const value of values) counts.set(Math.round(value * 2), (counts.get(Math.round(value * 2)) ?? 0) + 1);
@@ -749,15 +638,9 @@ function mode(values: number[]): number | null {
   return top ? top[0] / 2 : null;
 }
 
-/** What the app's own PDF says beside its pages, so the file comes back the resume it left as. */
 const ENVELOPE_FORMAT = "merit-resume-pdf";
 const ENVELOPE_VERSION = 1;
 
-/**
- * What a resume's pages cannot carry of itself, said beside them in the file: the template, the style, the sections'
- * order and hiding, and whether the photo is shown. The words stay the pages' alone, so what the envelope says and what
- * the pages say cannot fall apart; a file that loses the envelope on its way through another tool loses only these.
- */
 export function pdfEnvelopeOf(resume: Resume): Record<string, unknown> {
   return {
     format: ENVELOPE_FORMAT,
@@ -770,7 +653,6 @@ export function pdfEnvelopeOf(resume: Resume): Record<string, unknown> {
   };
 }
 
-/** The envelope the app's own PDF carries in its Info dictionary, as it was written. Nothing where the file has none, or one that is not the app's. */
 export function meritInPdf(bytes: Uint8Array): Record<string, unknown> | null {
   let objects: Map<number, { dict: string; data: Uint8Array }>;
   try {
@@ -795,13 +677,11 @@ export function meritInPdf(bytes: Uint8Array): Record<string, unknown> | null {
   return null;
 }
 
-/** A picture a file holds: as the bytes a decoder reads back — a JPEG or a PNG — or as its pixels, where a PDF writes it unencoded. */
 export type Picture = { kind: "jpeg" | "png"; bytes: Uint8Array } | ({ kind: "pixels" } & Pixels);
 
 type PdfObject = { dict: string; data: Uint8Array };
 type PdfObjects = Map<number, PdfObject>;
 
-/** An image a page draws, and where: its place in the page's points, from its lower corner. */
 interface Placement {
   object: PdfObject;
   left: number;
@@ -810,7 +690,6 @@ interface Placement {
   height: number;
 }
 
-/** The portrait a PDF shows, as a picture: the one its first page prints for the person. Null where there is none, or none that can be read. */
 export function pictureInPdf(bytes: Uint8Array): Picture | null {
   let objects: PdfObjects;
   try {
@@ -827,7 +706,6 @@ export function pictureInPdf(bytes: Uint8Array): Picture | null {
   } catch {
     return null;
   }
-  // The size a portrait is printed in — an icon is smaller, a background or a band is wider — nearly square, and at the head of the page.
   const printed = images
     .filter((image) => {
       const ratio = image.width / image.height;
@@ -844,16 +722,13 @@ export function pictureInPdf(bytes: Uint8Array): Picture | null {
     })
     .sort((a, b) => b.width * b.height - a.width * a.height);
   for (const image of printed) {
-    // A JPEG the file keeps whole is kept as it is: whatever shows the resume's page decodes it there.
     if (/\/Filter\s*\/DCTDecode\b/.test(image.object.dict)) return { kind: "jpeg", bytes: image.object.data };
     const pixels = pixelsOf(image.object, objects);
-    // One colour or two make a code, a mark or a monogram, not a face; a portrait may be a flat drawing, so no more is asked of it.
     if (pixels && coloursIn(pixels) >= 3) return { kind: "pixels", ...pixels };
   }
   return null;
 }
 
-/** The first page of a PDF, as its pages tree orders them; the first page object by number where the tree cannot be walked. */
 function firstPage(objects: PdfObjects): PdfObject | undefined {
   const seen = new Set<number>();
   const walk = (dict: string): PdfObject | undefined => {
@@ -862,7 +737,6 @@ function firstPage(objects: PdfObjects): PdfObject | undefined {
       if (seen.has(number)) continue;
       seen.add(number);
       const object = objects.get(number);
-      // `Page`, not `Pages`: the latter is a branch.
       if (!object) continue;
       if (/\/Type\s*\/Page\b/.test(object.dict)) return object;
       if (/\/Type\s*\/Pages\b/.test(object.dict)) {
@@ -880,7 +754,6 @@ function firstPage(objects: PdfObjects): PdfObject | undefined {
   return [...objects.entries()].sort((a, b) => a[0] - b[0]).find(([, object]) => /\/Type\s*\/Page\b/.test(object.dict))?.[1];
 }
 
-/** A page's box: its width and height, and where its lower corner sits, as the page or its ancestors say. */
 function pageBox(page: PdfObject, objects: PdfObjects): { x: number; y: number; width: number; height: number } {
   let dict = page.dict;
   for (let depth = 0; depth < 16; depth++) {
@@ -891,18 +764,15 @@ function pageBox(page: PdfObject, objects: PdfObjects): { x: number; y: number; 
     if (!up) break;
     dict = up.dict;
   }
-  // An A4 page, where nothing says.
   return { x: 0, y: 0, width: 595.28, height: 841.89 };
 }
 
-/** A page's content streams as text, in the order the page draws them. */
 function contentOf(page: PdfObject, objects: PdfObjects): string[] {
   const list = bracketed(page.dict, "Contents").match(/\d+\s+\d+\s+R/g) ?? [];
   const numbers = list.length > 0 ? list.map(firstNumber) : [reference(page.dict, "Contents") ?? -1];
   return numbers.map((number) => latin1(objects.get(number)?.data ?? new Uint8Array()));
 }
 
-/** The resources a page or a form draws with: the dictionary inside its own, or the one it names. */
 function resourcesOf(dict: string, objects: PdfObjects): string {
   const inner = dictionaryIn(dict, "Resources");
   if (inner) return inner;
@@ -910,7 +780,6 @@ function resourcesOf(dict: string, objects: PdfObjects): string {
   return named !== null ? (objects.get(named)?.dict ?? "") : "";
 }
 
-/** The XObject a resource dictionary names as `name`, by the number of its object. */
 function xobject(resources: string, name: string, objects: PdfObjects): [number, PdfObject] | undefined {
   const named = reference(resources, "XObject");
   const dict = dictionaryIn(resources, "XObject") || (named !== null ? (objects.get(named)?.dict ?? "") : "");
@@ -919,31 +788,25 @@ function xobject(resources: string, name: string, objects: PdfObjects): [number,
   return object ? [Number(number), object] : undefined;
 }
 
-/** The words of a content stream: strings, names and numbers whole; operators as words; what only opens or closes. */
 const CONTENT_TOKEN = /\((?:[^()\\]|\\.)*\)|<[\dA-Fa-f\s]*>|<<|>>|\/[^\s<>\[\]()\/]+|[-+]?(?:\d+\.?\d*|\.\d+)|[A-Za-z'"*][\w'"*]*|\[|\]|\{|\}/g;
 
-/** Two matrices as one, the first applied before the second, as a form's matrix and the one in force at `Do` are. */
 function composed(first: number[], second: number[]): number[] {
   const [a, b, c, d, e, f] = first;
   const [g, h, i, j, k, l] = second;
   return [a * g + b * i, a * h + b * j, c * g + d * i, c * h + d * j, e * g + f * i + k, e * h + f * j + l];
 }
 
-/** Where a matrix puts the unit square an image is drawn in: its lower corner and its sides, or nothing where the image is turned or sheared, as a portrait is not printed. */
 function placed(matrix: number[]): Pick<Placement, "left" | "bottom" | "width" | "height"> | null {
   const [a, b, c, d, e, f] = matrix;
-  // Upright: its sides run along the page's, forward or mirrored.
   const size = Math.max(1, Math.abs(a), Math.abs(d));
   if (Math.abs(b) > 1e-6 * size || Math.abs(c) > 1e-6 * size) return null;
   return { left: Math.min(e, a + e), bottom: Math.min(f, d + f), width: Math.abs(a), height: Math.abs(d) };
 }
 
-/** Every image a page's content draws — directly, or through the forms it draws — and where, following the stream's transforms. */
 function imagesIn(streams: string[], resources: string, objects: PdfObjects, into: Placement[], matrix = [1, 0, 0, 1, 0, 0], depth = 0, seen = new Set<number>()): void {
   if (depth > 8) return;
   const stack: number[][] = [];
   let current = matrix;
-  /** An XObject by name: an image is placed; a form is walked in its own matrix and with its own resources. */
   const drawn = (name: string) => {
     const found = xobject(resources, name, objects);
     if (!found || seen.has(found[0])) return;
@@ -958,7 +821,6 @@ function imagesIn(streams: string[], resources: string, objects: PdfObjects, int
     }
   };
   for (const stream of streams) {
-    // An inline image carries whatever bytes: it is passed over whole.
     const operands: string[] = [];
     for (const token of stream.replace(/\bBI\b[\s\S]*?\bEI\b/g, " ").match(CONTENT_TOKEN) ?? []) {
       if (/^[A-Za-z'"*]/.test(token)) {
@@ -973,7 +835,6 @@ function imagesIn(streams: string[], resources: string, objects: PdfObjects, int
   }
 }
 
-/** The pixels of an image XObject, four bytes each; null where it is written in a way that is not read here, or is too large to be a portrait. */
 function pixelsOf(object: PdfObject, objects: PdfObjects): Pixels | null {
   const dict = object.dict;
   const width = Number(/\/Width\s+(\d+)/.exec(dict)?.[1] ?? 0);
@@ -987,14 +848,12 @@ function pixelsOf(object: PdfObject, objects: PdfObjects): Pixels | null {
   const stride = Math.ceil((width * components * bits) / 8);
   if (data.length < stride * height) return null;
   const mask = 1 << bits;
-  /** The `component`th sample of a pixel of a row, in its row's bits. */
   const sample = (row: Uint8Array, column: number, component: number): number => {
     if (bits === 8) return row[column * components + component];
     if (bits === 16) return row[(column * components + component) * 2];
     const offset = column * components * bits + component * bits;
     return (row[offset >> 3] >> (8 - bits - (offset & 7))) & (mask - 1);
   };
-  // `/Decode` that runs each component from 1 to 0 turns every sample around.
   const decode = bracketed(dict, "Decode").match(/-?[\d.]+/g)?.map(Number) ?? [];
   const flipped = !colour.palette && decode.length === components * 2 && decode.every((value, at) => value === (at % 2 === 0 ? 1 : 0));
   const full = bits === 16 ? 255 : mask - 1;
@@ -1024,7 +883,6 @@ function pixelsOf(object: PdfObject, objects: PdfObjects): Pixels | null {
           green = values[1];
           blue = values[2];
         } else {
-          // Four inks, said the plain way: what they leave uncovered.
           red = 255 - Math.min(255, values[0] + values[3]);
           green = 255 - Math.min(255, values[1] + values[3]);
           blue = 255 - Math.min(255, values[2] + values[3]);
@@ -1036,7 +894,6 @@ function pixelsOf(object: PdfObject, objects: PdfObjects): Pixels | null {
       rgba[at + 3] = 255;
     }
   }
-  // Transparency: a gray image of its own, read beside this one and stretched or shrunk to it.
   const soft = reference(dict, "SMask");
   const shade = soft !== null ? objects.get(soft) : undefined;
   const cover = shade ? pixelsOf(shade, objects) : null;
@@ -1051,15 +908,12 @@ function pixelsOf(object: PdfObject, objects: PdfObjects): Pixels | null {
   return { width, height, rgba };
 }
 
-/** A colour space as a picture's reader needs it: how many components a pixel has, and — where they are an index — the colours they stand for. */
 function colourOf(dict: string, objects: PdfObjects): { components: number; palette: Uint8Array | null } | null {
   const inner = bracketed(dict, "ColorSpace");
   const tokens = (inner || /\/ColorSpace\s*(\/[\w+-]+)/.exec(dict)?.[1] || "").match(/\/[\w+.-]+|\[[^\]]*\]|\d+\s+\d+\s+R|-?\d+(?:\.\d+)?|<[^>]*>|\((?:[^()\\]|\\.)*\)/g) ?? [];
-  /** How many components a colour space of a pixel has; null for one that is not read here. */
   const base = (space: string): number | null =>
     /^\/(?:DeviceRGB|CalRGB)$/.test(space) ? 3 : /^\/(?:DeviceGray|CalGray)$/.test(space) ? 1 : /^\/DeviceCMYK$/.test(space) ? 4 : null;
   if (tokens[0] === "/Indexed") {
-    // An index into a table of colours: `hival` is the last one the table holds.
     const of = base(tokens[1] ?? "");
     const lookup = tokens[3];
     if (!of || !lookup) return null;
@@ -1077,7 +931,6 @@ function colourOf(dict: string, objects: PdfObjects): { components: number; pale
     return { components: 1, palette };
   }
   if (tokens[0] === "/ICCBased" || /^\[\/ICCBased\s+\d+\s+\d+\s+R\]$/.test(tokens[0] ?? "")) {
-    // A profile says only how many components it has, as far as a picture is read here.
     const profile = objects.get(reference(tokens[0] ?? "", "") ?? -1);
     const count = Number(/\/N\s+(\d+)/.exec(profile?.dict ?? "")?.[1] ?? 0);
     return count === 1 || count === 3 || count === 4 ? { components: count, palette: null } : null;
@@ -1086,7 +939,6 @@ function colourOf(dict: string, objects: PdfObjects): { components: number; pale
   return count ? { components: count, palette: null } : null;
 }
 
-/** An image's stream with its filters taken off, each as the dictionary lists it; null for a filter that is not read here. */
 function decoded(object: PdfObject, objects: PdfObjects): Uint8Array | null {
   const dict = object.dict;
   const list = bracketed(dict, "Filter");
@@ -1101,14 +953,12 @@ function decoded(object: PdfObject, objects: PdfObjects): Uint8Array | null {
   return data;
 }
 
-/** One filter taken off: a compressed stream opened, a code read back. The others keep a picture whole in a way only its own decoder opens. */
 function unfilters(data: Uint8Array, name: string, params: string, objects: PdfObjects): Uint8Array | null {
   if (name === "FlateDecode") {
     let plain: Uint8Array;
     try {
       plain = view(inflateSync(data, { maxOutputLength: OPENED_LIMIT }));
     } catch {
-      // A line break or two the length did not count.
       let trimmed = data;
       while (trimmed.length > 0 && (trimmed[trimmed.length - 1] === 10 || trimmed[trimmed.length - 1] === 13)) trimmed = trimmed.subarray(0, trimmed.length - 1);
       try {
@@ -1121,11 +971,9 @@ function unfilters(data: Uint8Array, name: string, params: string, objects: PdfO
   }
   if (name === "ASCII85Decode") return ascii85(data);
   if (name === "RunLengthDecode") return runLength(data);
-  // JPEG, JPEG 2000, a fax, JBIG2 — and LZW, which is not read here.
   return null;
 }
 
-/** A stream's rows as they were before its encoder predicted each byte from the ones before it: the PNG filters, or the simpler TIFF one. */
 function unpredict(data: Uint8Array, params: string): Uint8Array | null {
   const predictor = Number(/\/Predictor\s+(\d+)/.exec(params)?.[1] ?? 1);
   if (predictor <= 1) return data;
@@ -1135,7 +983,6 @@ function unpredict(data: Uint8Array, params: string): Uint8Array | null {
   const stride = Math.ceil((columns * colours * bits) / 8);
   if (stride <= 0) return null;
   if (predictor >= 10) {
-    // A PNG's rows, each behind its filter byte.
     const back = Math.max(1, (colours * bits) >> 3);
     const rows = Math.floor(data.length / (stride + 1));
     const out = new Uint8Array(rows * stride);
@@ -1147,7 +994,6 @@ function unpredict(data: Uint8Array, params: string): Uint8Array | null {
     }
     return out;
   }
-  // The TIFF way: each sample is the sum of the sample of its component before it in the row.
   const out = new Uint8Array(data.length);
   const slots = 8 / bits;
   const top = (1 << bits) - 1;
@@ -1168,7 +1014,6 @@ function unpredict(data: Uint8Array, params: string): Uint8Array | null {
   return out;
 }
 
-/** ASCII85 as bytes: five characters make four, `z` an empty four, from `<~` to `~>`. */
 function ascii85(data: Uint8Array): Uint8Array {
   const out: number[] = [];
   const take = (group: number[]) => {
@@ -1194,7 +1039,6 @@ function ascii85(data: Uint8Array): Uint8Array {
   return Uint8Array.from(out);
 }
 
-/** A stream of runs as bytes: a length, then as many bytes once or one byte again. */
 function runLength(data: Uint8Array): Uint8Array | null {
   const out: number[] = [];
   for (let at = 0; at < data.length && out.length <= OPENED_LIMIT; ) {
@@ -1211,7 +1055,6 @@ function runLength(data: Uint8Array): Uint8Array | null {
   return out.length <= OPENED_LIMIT ? Uint8Array.from(out) : null;
 }
 
-/** How many colours a picture holds, counted roughly and capped: a code or a monogram has one or two, and most faces many more. */
 function coloursIn(pixels: Pixels): number {
   const seen = new Set<number>();
   const step = Math.max(1, Math.round(Math.sqrt((pixels.width * pixels.height) / 4096)));
@@ -1225,7 +1068,6 @@ function coloursIn(pixels: Pixels): number {
   return seen.size;
 }
 
-/** Where a relationship of a Word document leads: the target of the one a picture names by its id. */
 function relationship(links: string, id: string): string | null {
   for (const tag of links.match(/<Relationship\b[^>]*>/g) ?? []) {
     if (!new RegExp(`\\bId="${id}"`).test(tag)) continue;
@@ -1235,7 +1077,6 @@ function relationship(links: string, id: string): string | null {
   return null;
 }
 
-/** The portrait a Word file shows: the first picture in its document that is the size a portrait is printed in, as the file holds it. Null where there is none. */
 export function pictureInDocx(bytes: Uint8Array): Picture | null {
   let entries: Map<string, Uint8Array>;
   try {
@@ -1248,14 +1089,12 @@ export function pictureInDocx(bytes: Uint8Array): Picture | null {
   if (!document || !relations) return null;
   const links = new TextDecoder().decode(relations);
   for (const drawing of new TextDecoder().decode(document).match(/<w:drawing>[\s\S]*?<\/w:drawing>/g) ?? []) {
-    // A picture's size comes in the document's units, 12,700 to a point.
     const extent = /<(?:\w+:)?extent\b[^>]*>/.exec(drawing)?.[0] ?? "";
     const across = Number(/\bcx="(\d+)"/.exec(extent)?.[1] ?? 0) / 12700;
     const down = Number(/\bcy="(\d+)"/.exec(extent)?.[1] ?? 0) / 12700;
     const ratio = across / down;
     const id = /\bembed="([^"]+)"/.exec(drawing)?.[1];
     const target = id ? relationship(links, id) : null;
-    // A part is named from the document's own folder, or from the file's root with a slash, or a folder up.
     const part = target ? (target.startsWith("/") ? target.slice(1) : target.startsWith("../") ? target.slice(3) : `word/${target}`) : "";
     const kind = /^\.?jpe?g$/.test(part.slice(part.lastIndexOf("."))) ? "jpeg" : part.endsWith(".png") ? "png" : null;
     const held = kind ? entries.get(part) : undefined;

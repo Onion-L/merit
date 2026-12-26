@@ -1,5 +1,3 @@
-// The page's layout without a browser: the sample on A4 pages, in each of the app's templates. The text engine here
-// is a stand-in (see `testing.ts`), so what is checked is where things go, not how wide a line truly is.
 import { describe, expect, test } from "bun:test";
 import { A4 } from "./types";
 import type { Item, Page, TemplateId } from "./types";
@@ -10,7 +8,6 @@ const { analyzePages, DEFAULT_STYLE, DENSITY_PRESETS, densityOf, layoutResume, o
 const { SAMPLE, SAMPLE_ZH } = await import("./sample");
 
 const TEMPLATES: TemplateId[] = ["classic", "serif", "twocolumn", "swiss", "minimal", "timeline", "compact-career", "modern-header", "asymmetric-sidebar"];
-/** The résumé in a template, with the style the app gives the template. */
 const asTemplate = (id: TemplateId, resume = SAMPLE) => ({ ...resume, template: id, style: { ...resume.style, ...TEMPLATE_DEFAULTS[id]! } });
 const inside = (page: Page, item: Page["items"][number]): boolean =>
   item.x >= -0.5 && item.y >= -0.5 && item.x + item.width <= page.width + 2.5 && item.y + item.height <= page.height + 0.5;
@@ -33,7 +30,6 @@ describe("the page's layout", () => {
         expect(item.x + item.width <= page.width - margin + 0.5).toBe(true);
       }
     }
-    // Every character is still on the page, in the order it was written.
     expect(pages.flatMap((page) => page.items).some((item) => item.kind === "text" && item.text.includes("a-rather-long-segment-of-an-address/"))).toBe(true);
   });
 
@@ -66,26 +62,22 @@ describe("the page's layout", () => {
     test(`the head draws its photo in ${id} at the one size, and hides it whole when the résumé does not`, () => {
       const margin = SAMPLE.style.margin;
       const width = A4.width - margin * 2;
-      // Shown: one photo, at the size every template keeps it.
       const shown = layoutResume(asTemplate(id)).pages.flatMap((page) => page.items).filter((i) => i.kind === "image");
       expect(shown.length).toBe(1);
       expect([shown[0]!.width, shown[0]!.height]).toEqual([64, 64]);
       const words = layoutResume(asTemplate(id)).pages[0]!.items.filter((i): i is Extract<Item, { kind: "text" }> => i.kind === "text" && i.ref?.module === "basics");
       const name = words.find((i) => i.text === "Sam Taylor")!;
-      // A centered look hangs the photo over the name; a side column centers it in its own width; the others set the words beside it.
       const first = words.reduce((top, i) => (i.y < top.y ? i : top));
       if (id === "serif") {
         expect(Math.abs(shown[0]!.x - (margin + (width - 64) / 2))).toBeLessThan(0.01);
         expect(shown[0]!.y).toBeLessThan(name.y);
       } else if (id === "twocolumn" || id === "asymmetric-sidebar") {
-        // A side column centers the photo in its own width: the two-column template's third, the asymmetric one's 30%.
         const share = id === "twocolumn" ? 0.34 : 0.3;
         expect(Math.abs(shown[0]!.x - (margin + (Math.round(width * share) - 64) / 2))).toBeLessThan(0.01);
       } else {
         expect(shown[0]!.x).toBe(margin);
         expect(first.x).toBe(margin + 76);
       }
-      // Hidden: the photo is nowhere, and the head lays out as if there were no photo at all.
       const hidden = layoutResume({ ...asTemplate(id), basics: { ...SAMPLE.basics, showAvatar: false } });
       expect(hidden.pages.flatMap((page) => page.items).some((i) => i.kind === "image")).toBe(false);
       const withoutPhoto = layoutResume({ ...asTemplate(id), basics: { ...SAMPLE.basics, avatar: null } });
@@ -99,16 +91,13 @@ describe("the page's layout", () => {
     const margin = SAMPLE.style.margin;
     const width = A4.width - margin * 2;
     const page = layoutResume(asTemplate("modern-header")).pages[0]!;
-    // The sample draws no other fill on this template, so one behind the head is the band and the band alone.
     const fills = page.items.filter((i) => i.kind === "fill");
     expect(fills.length).toBe(1);
     const band = fills[0]!;
-    // The accent #0F766E reads on white as it is: the band is the accent at 8% (0x14).
     expect(band.color).toBe("#0F766E14");
     expect(band.x).toBe(margin);
     expect(band.width).toBe(width);
     expect(band.y).toBe(margin - 6);
-    // Every line of the head stands on the band, and no word of a section does.
     const head = page.items.filter((i): i is Extract<Item, { kind: "text" }> => i.kind === "text" && i.ref?.module === "basics");
     for (const item of head) {
       expect(item.x >= band.x && item.x + item.width <= band.x + band.width && item.y >= band.y && item.y + item.height <= band.y + band.height ? "on the band" : `"${item.text}" off the band`).toBe("on the band");

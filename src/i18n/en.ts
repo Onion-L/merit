@@ -1,5 +1,3 @@
-// The app's words in English. The type makes sure it has every message the
-// Chinese source has, and no other.
 import type { MessageKey } from "./zh-CN";
 
 export const en: Record<MessageKey, string> = {

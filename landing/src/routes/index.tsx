@@ -1,4 +1,3 @@
-// The one page of the site: the app writing a résumé, then what is worth knowing about it.
 import { createFileRoute } from "@tanstack/react-router";
 import { DownloadCta } from "../components/DownloadCta";
 import { Features } from "../components/Features";
@@ -33,7 +32,6 @@ export const Route = createFileRoute("/")({
       ],
       links: [
         { rel: "canonical", href: canonical },
-        // the same page in the other language, and the default for anyone whose language is neither
         { rel: "alternate", hrefLang: "zh-CN", href: pageUrl("zh") },
         { rel: "alternate", hrefLang: "en", href: pageUrl("en") },
         { rel: "alternate", hrefLang: "x-default", href: pageUrl("zh") },
@@ -60,7 +58,6 @@ function Home() {
   return (
     <LocaleProvider value={{ locale, setLocale }}>
       <main>
-        {/* what a search engine reads of the app; `<` is escaped so the copy can never close the tag */}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData(locale)).replace(/</g, "\\u003c") }}

@@ -1,4 +1,3 @@
-// Minimal inline bilingual switcher for Simplified Chinese and English.
 import { getContent } from "../content";
 import { useLocale } from "../i18n";
 import type { Locale } from "../i18n";

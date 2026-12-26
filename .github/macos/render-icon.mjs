@@ -1,6 +1,3 @@
-// Renders a full-bleed 1024x1024 icon PNG from resume-logo.svg (stripping outer squircle padding,
-// drop shadow, and border) and compiles .github/macos/AppIcon.icon into Assets.car via Xcode actool.
-// Re-run with `bun .github/macos/render-icon.mjs` whenever resume-logo.svg changes.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,8 +13,6 @@ const SIZE = 1024;
 
 mkdirSync(ASSETS_DIR, { recursive: true });
 
-// Extract <defs> and the inner artwork inside <g clip-path="url(#clip)"> from resume-logo.svg,
-// stripping the outer rounded clip, outer drop shadow, and outer hairline stroke.
 const rawSvg = readFileSync(SVG_PATH, "utf8");
 const defsMatch = rawSvg.match(/<defs>[\s\S]*?<\/defs>/);
 const groupMatch = rawSvg.match(/<g clip-path="url\(#clip\)">([\s\S]*?)<\/g>(?=<rect x="74")/);

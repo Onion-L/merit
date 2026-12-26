@@ -1,4 +1,3 @@
-// One of the app's own icons (`window/icons.ts`, read from the app's `assets/icons`): the site draws them as the app does.
 import { ICONS } from "../window/icons";
 
 export function Icon({ name, size = 18, className = "" }: { name: string; size?: number; className?: string }) {

@@ -1,7 +1,3 @@
-// Ways to choose one of a few things: `DocTab` in the window's tab strip,
-// `SegmentedControl` inside a panel. Each tab is
-// `nsh/base`'s `Tab`, which owns press, keyboard and the selected state; the
-// list is its `Tabs`, so the arrow keys move between them.
 import { Tab, Tabs } from "nsh/base";
 import { Text, View } from "nsh";
 import { tx } from "../i18n";
@@ -19,19 +15,15 @@ export interface Choice {
 const quietText = "text-muted-foreground group-hover:text-foreground group-selected:text-foreground";
 const quietIcon = "tint-muted-foreground group-hover:tint-foreground group-selected:tint-foreground";
 
-/** The choice's icon, when it has one. */
 const choiceIcon = (icon: IconName | undefined, size: number) =>
   icon ? <Icon name={icon} size={size} class={quietIcon} /> : null;
 
-/** A document's tab in the window's tab strip: its icon and name, and a way to close it. The current one is a filled pill; another keeps quiet until the pointer rests on it. A long name is cut, and tabs give up their width to fit beside one another. A dot says the document has changes not written yet. */
 export function DocTab(props: {
   label: string;
   icon?: IconName;
   selected?: boolean;
-  /** Changes not written yet, said with a dot. */
   unsaved?: boolean;
   onPress?: () => void;
-  /** Offered when the document can be closed. */
   onClose?: () => void;
   class?: string;
   testID?: string;
@@ -65,18 +57,14 @@ export function DocTab(props: {
 }
 
 const segmentedSizes = {
-  /** A panel's main switch: 34-point segments in a 40-point track. */
   md: { track: "rounded-[10px] gap-[3px] p-[3px]", segment: "rounded-lg", height: 34, text: "text-xs leading-4", icon: 12 },
-  /** A setting's value, beside its name: 24-point segments in a 28-point track. */
   sm: { track: "rounded-[7px] gap-0.5 p-0.5", segment: "rounded-[5px]", height: 24, text: "text-[11px] leading-4", icon: 11 },
 };
 
-/** One of a few mutual choices, laid in a track: a panel's view, or a setting's value. */
 export function SegmentedControl(props: {
   items: readonly Choice[];
   value: string;
   onChange?: (id: string) => void;
-  /** What screen readers call the group ("对齐"). */
   accessibilityLabel: string;
   size?: keyof typeof segmentedSizes;
   class?: string;

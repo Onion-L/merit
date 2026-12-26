@@ -1,4 +1,3 @@
-// Bilingual locale state and URL synchronization (`/` for Simplified Chinese, `/?lang=en` for English).
 import { createContext, useContext } from "react";
 
 export type Locale = "zh" | "en";

@@ -1,22 +1,17 @@
-/* What changes per release and per domain: where the site lives, what it says of itself, and where the app is downloaded from. */
 import type { Locale } from "./i18n";
 
 export const site = {
-  /** The site's own address, without a trailing slash: for the canonical link and link previews. */
   url: "https://merit.onionl.dev",
   github: "https://github.com/Onion-L/merit",
   download: {
-    /** Direct link to the fixed-name asset in the latest GitHub Release (matches .github/workflows/release.yml). */
     mac: "https://github.com/Onion-L/merit/releases/latest/download/Merit-macos-universal.dmg",
   },
 };
 
-/** The page's address in each language: the root for Simplified Chinese, `?lang=en` for English. */
 export function pageUrl(locale: Locale): string {
   return locale === "en" ? `${site.url}/?lang=en` : `${site.url}/`;
 }
 
-/** The changelog page's address in each language. */
 export function changelogUrl(locale: Locale): string {
   return locale === "en" ? `${site.url}/changelog?lang=en` : `${site.url}/changelog`;
 }
@@ -49,7 +44,6 @@ export const siteMeta: Record<Locale, { title: string; description: string; requ
   },
 };
 
-/** What a search engine reads of the app, in the language the page is in. */
 export function structuredData(locale: Locale): Record<string, unknown> {
   const meta = siteMeta[locale];
   return {

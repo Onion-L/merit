@@ -1,6 +1,3 @@
-// The library store on its own: what it reads from the device, when it says
-// a change is written, what reaches the device and by what, and what each
-// resume can step back to.
 import { expect, test } from "nsh/test";
 import { Storage } from "nsh";
 import { orderedModules } from "../domain/resume";
@@ -15,10 +12,8 @@ installTranslations();
 
 const KEY = "merit.library.v1";
 
-/** Three resumes with ids and names of their own, as a device may hold them. */
 const named = (names: string[]) => names.map((name, at) => ({ ...createSampleResume(1000 + at), id: `resume-${at}`, name }));
 
-/** The app's storage as a device that has these resumes saved, with the library read from it. */
 async function device(resumes: unknown[]): Promise<void> {
   await Storage.clear();
   chooseAutoSave(true);
@@ -26,10 +21,8 @@ async function device(resumes: unknown[]): Promise<void> {
   await loadLibrary();
 }
 
-/** What the device holds, by resume: its name and its summary. */
 const onDevice = async (): Promise<{ id: string; name: string; summary: RichText }[]> => (JSON.parse((await Storage.getItem(KEY)) ?? "{}").resumes ?? []);
 
-/** Sees the write a change waits for through, to the moment the library says where saving stands. */
 async function untilWritten(): Promise<void> {
   for (let waited = 0; waited < 5000 && (librarySaveState() === "pending" || librarySaveState() === "saving"); waited += 20) await new Promise((done) => setTimeout(done, 20));
 }
@@ -40,7 +33,6 @@ test("a library the user emptied stays empty, where a device with none starts wi
   await Storage.clear();
   await loadLibrary();
   expect(library().map((resume) => resume.name)).toEqual(["Sam Taylor — Resume"]);
-  // A library in which nothing can be read is kept under another name before the sample goes over its place.
   await Storage.setItem(KEY, JSON.stringify({ version: 1, resumes: [5, "nothing"] }));
   await loadLibrary();
   expect(library().map((resume) => resume.name)).toEqual(["Sam Taylor — Resume"]);
@@ -63,11 +55,9 @@ test("each resume's steps back and forward are its own, whichever changed last",
   undo(one.id);
   expect(historyOf(one.id)).toEqual({ canUndo: false, canRedo: true });
   updateResume(two.id, (resume) => ({ ...resume, name: "Two, changed" }));
-  // What was done to the second says nothing about the first's way forward.
   expect(historyOf(one.id).canRedo).toBe(true);
   redo(one.id);
   expect(library().find((resume) => resume.id === one.id)?.name).toBe("One, changed");
-  // A step taken back too far is refused, and says so.
   undo(two.id);
   undo(two.id);
   expect(historyOf(two.id).canUndo).toBe(false);
@@ -83,7 +73,6 @@ test("a change made while the library is being written is not said to be saved b
   const writing = saveNow();
   updateResume(one.id, (resume) => ({ ...resume, name: "Second" }));
   await writing;
-  // The first change is on the device; the second is not, and the resume still says so.
   expect(librarySaveState()).toBe("dirty");
   expect(unsavedResumes()).toEqual([one.id]);
   await saveNow();
@@ -101,7 +90,6 @@ test("a copy is named apart, and a deletion taken back puts the resume where it 
   expect(new Set(library().map((resume) => resume.name)).size).toBe(5);
   expect(first.name).not.toBe(two.name);
   expect(second.name).toBe(`${first.name} 2`);
-  // The copy is the source's and no more: a change to one is not a change to the other.
   updateResume(two.id, (resume) => ({ ...resume, name: "Two, changed" }));
   expect(library().find((resume) => resume.id === first.id)?.name).toBe(first.name);
   const order = library().map((resume) => resume.id);
@@ -120,7 +108,6 @@ test("a change to the library reaches the device without the changes of a resume
   chooseAutoSave(false);
   updateResume(one.id, (resume) => ({ ...resume, summary: plainRich("Kept in memory") }));
   expect(unsavedResumes()).toEqual([one.id]);
-  // Another resume is named again: the library is written at once, and "One" as the device holds it.
   renameResume(two.id, "Two, named again");
   await untilWritten();
   expect((await onDevice()).map((resume) => [resume.name, resume.summary])).toEqual([
@@ -129,13 +116,11 @@ test("a change to the library reaches the device without the changes of a resume
   ]);
   expect(unsavedResumes()).toEqual([one.id]);
   expect(librarySaveState()).toBe("dirty");
-  // Named again itself, its name is the device's; its own changes still wait.
   renameResume(one.id, "One, named again");
   await untilWritten();
   expect((await onDevice())[0]).toMatchObject({ name: "One, named again", summary: createSampleResume(1000).summary });
   expect(library()[0].summary).toEqual(plainRich("Kept in memory"));
   expect(unsavedResumes()).toEqual([one.id]);
-  // Given up: the resume is what the device holds, name and all, with nothing left to step back to.
   expect(historyOf(one.id).canUndo).toBe(true);
   expect(discardChanges(one.id)).toBe(true);
   expect(library()[0]).toMatchObject({ name: "One, named again", summary: createSampleResume(1000).summary });
@@ -156,7 +141,6 @@ test("a resume thrown away with changes not written, and taken back, waits to be
   expect((await onDevice()).map((resume) => resume.name)).toEqual(["Two"]);
   restoreResume(removed, 0);
   await untilWritten();
-  // Back in the list as it was thrown away, its changes still off the device.
   expect(library().map((resume) => [resume.name, resume.summary])).toEqual([
     ["One", plainRich("Kept in memory")],
     ["Two", createSampleResume(1001).summary],
@@ -175,7 +159,6 @@ test("a resume changed before its first write reaches the device as it was added
   const added = { ...createSampleResume(1005), id: "resume-added", name: "Added" };
   addResume(added);
   updateResume(added.id, (resume) => ({ ...resume, summary: plainRich("Changed at once") }));
-  // The resume's change says "not saved" before the library's write is due: the wait is for the device to hold the resume.
   for (let waited = 0; waited < 5000 && (await onDevice()).length < 2; waited += 20) await new Promise((done) => setTimeout(done, 20));
   expect((await onDevice()).find((resume) => resume.id === added.id)?.summary).toEqual(createSampleResume(1005).summary);
   expect(unsavedResumes()).toEqual([added.id]);
@@ -185,8 +168,6 @@ test("a resume changed before its first write reaches the device as it was added
 });
 
 test("a library kept by the first version reads back with the fields of today", async () => {
-  // As a resume of the first version was written: no extras, no photo's switch, no sections of the user's own, no
-  // order, the bold kept beside the summary's words, a description a list of strings, a note one string.
   const v1 = {
     id: "r1",
     name: "旧简历",
@@ -206,13 +187,10 @@ test("a library kept by the first version reads back with the fields of today", 
   };
   await device([v1]);
   const back = library()[0];
-  // What the head of that day held is kept; what it could not have had is read as a resume of today starts with.
   expect(back.basics).toEqual({ ...v1.basics, showAvatar: true, extras: [] });
-  // The bold it kept beside the words is in the words now; a list of strings is a point a line; a note one point with its breaks in it.
   expect(back.summary).toEqual([{ runs: [{ text: "认真", bold: true }, { text: "做事。" }] }, { runs: [{ text: "团队协作。" }] }]);
   expect(back.work[0].description).toEqual(bulletRich(["做过一些事", "学过一些东西"]));
   expect(back.education[0].notes).toEqual([{ runs: [{ text: "光荣榜\n2023届" }], list: "bullet", level: 0 }]);
-  // The sections start as one starts them: nothing of the user's own to order or to hide.
   expect(back.custom).toEqual([]);
   expect(back.sectionOrder).toEqual([...orderedModules]);
   expect(back.hidden).toEqual([]);

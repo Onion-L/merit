@@ -1,7 +1,3 @@
-// The library: every resume the user has, as cards showing each resume's
-// first page as it comes out; the templates to start another in; and, for
-// each, the way to open it, name it again, copy it or throw it away. It
-// says which resumes have changes not saved, and offers to save them.
 import { Scroll, Text, View, createMotion, signal } from "nsh";
 import type { Accessor } from "nsh";
 import { tx, relativeTime, templateDescription, templateName } from "../i18n";
@@ -23,14 +19,11 @@ import { duplicate, newBlankResume, newFromTemplate, remove, rename, saveAll } f
 import { NewResumeMenu } from "../shell/AppHeader";
 
 type Sort = "recent" | "name" | "created";
-/** How the library lists its resumes: as cards with each first page, or as rows. */
 type ViewMode = "grid" | "list";
 
-/** A card shows a resume's first page this wide, in points. */
 const THUMB = 168;
 const thumbScale = THUMB / A4.width;
 
-// Asked for when drawn: the words are those of the language shown then.
 const sorts = (): { id: Sort; label: string }[] => [
   { id: "recent", label: tx("library.sortRecent") },
   { id: "name", label: tx("library.sortName") },
@@ -48,7 +41,6 @@ function sorted(resumes: readonly Resume[], sort: Sort): Resume[] {
 
 const fold = (text: string) => text.toLocaleLowerCase();
 
-/** The first page of a resume, at the size a card shows it; a blank resume shows that it is blank. */
 function FirstPage(props: { resume: Accessor<Resume> }) {
   const pages = laidOut(props.resume);
   return (
@@ -66,7 +58,6 @@ function FirstPage(props: { resume: Accessor<Resume> }) {
   );
 }
 
-/** What can be done with one resume, for the menu beside it. */
 const resumeMenu = (): MenuEntry[] => [
   { id: "open", label: tx("common.edit"), icon: "square-pen" },
   { id: "rename", label: tx("common.rename"), icon: "pen" },
@@ -74,7 +65,6 @@ const resumeMenu = (): MenuEntry[] => [
   { id: "delete", label: tx("common.delete"), icon: "trash-2", destructive: true, separated: true },
 ];
 
-/** What a card's menu does. */
 const actOn = (id: string, resume: Resume, onRename: (id: string) => void) => {
   if (id === "open") openResume(resume.id);
   else if (id === "rename") onRename(resume.id);
@@ -82,7 +72,6 @@ const actOn = (id: string, resume: Resume, onRename: (id: string) => void) => {
   else if (id === "delete") void remove(resume.id);
 };
 
-/** That a resume's changes are not written yet, as its tab's dot and the editor's status line say it too. */
 function Unsaved(props: { resume: string }) {
   return (
     <View class="shrink-0 flex-row items-center gap-1.5" testID={`resume-${props.resume}-unsaved`}>
@@ -92,7 +81,6 @@ function Unsaved(props: { resume: string }) {
   );
 }
 
-/** One resume: its first page, its name, and what can be done with it. */
 function ResumeCard(props: { resume: Accessor<Resume>; index: number; enteredCards: Set<string>; onRename: (id: string) => void }) {
   const r = props.resume;
   const enter = createMotion(claimCardEntrance(props.enteredCards, r().id, props.index));
@@ -142,7 +130,6 @@ function ResumeCard(props: { resume: Accessor<Resume>; index: number; enteredCar
   );
 }
 
-/** One resume as a row of the list: the same, in one line. */
 function ResumeRow(props: { resume: Accessor<Resume>; onRename: (id: string) => void }) {
   const r = props.resume;
   const pages = laidOut(r);
@@ -173,7 +160,6 @@ function ResumeRow(props: { resume: Accessor<Resume>; onRename: (id: string) => 
   );
 }
 
-/** A template: what a resume in it looks like, and the way to start one in it. */
 function TemplateCard(props: { template: TemplateId }) {
   const sample = signal(sampleIn(props.template));
   const pages = laidOut(sample);
@@ -213,9 +199,7 @@ export function Library() {
     renaming.set(id);
   };
   const stopRename = () => renaming.set(null);
-  // Whether the user tried to name it nothing: the word that says so waits for that, not for each letter.
   const tried = signal(false);
-  // A name is unique in the library: one another resume has already is not taken.
   const taken = () => all().some((resume) => resume.id !== renaming() && resume.name === name().trim());
   const refused = () => tried() && (name().trim() === "" || taken());
   const finishRename = () => {
@@ -255,7 +239,6 @@ export function Library() {
               </View>
               <NewResumeMenu testID="library-new" variant="primary" iconOnly={false} />
             </View>
-            {/* Said here too, as a tab's dot is out of sight once the tab is closed; the way to write them needs no tab. */}
             <If when={unsavedResumes().length > 0}>
               <View class="flex-row items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2" testID="library-unsaved">
                 <View class="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
@@ -329,7 +312,6 @@ export function Library() {
         <FieldControl height={32} invalid={refused()}>
           <TextField value={name()} onChange={(e) => name.set(e.value)} onSubmit={finishRename} autoFocus accessibilityLabel={tx("library.nameLabel")} testID="rename-input" />
         </FieldControl>
-        {/* The line is always there, so the dialog stays where it is when a reason comes or goes. */}
         <View class="h-4" testID="rename-problem">
           <Text class="text-[11.5px] leading-4 text-destructive">{refused() ? tx(name().trim() === "" ? "library.nameEmpty" : "library.nameTaken") : ""}</Text>
         </View>
@@ -338,7 +320,6 @@ export function Library() {
   );
 }
 
-/** What the list says when it has nothing to show: no resumes at all, or none that match. */
 function Nothing(props: { atAll: boolean; query: string }) {
   return (
     <If when={props.atAll} else={<EmptyState icon="search" title={tx("library.noResults", { query: props.query })} body={tx("library.noResultsBody")} testID="no-results" />}>

@@ -1,4 +1,3 @@
-// The open tabs and the screen in front, as used and then read back.
 import { Storage } from "nsh";
 import { expect, test } from "nsh/test";
 import { activeResumeId, closeResume, loadSession, openResume, openTabs, restoreSession } from "./session";
