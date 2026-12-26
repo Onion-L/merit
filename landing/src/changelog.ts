@@ -49,6 +49,37 @@ export const changelogByLocale: Record<Locale, ChangelogContent> = {
     },
     releases: [
       {
+        version: "v0.1.6",
+        date: "2026-12-26",
+        tagUrl: tagUrl("v0.1.6"),
+        headline: "全应用动效与交互细节打磨，窄栏富文本工具栏更紧凑",
+        summary: "去除高频标签切换的入场延迟，统一弹层与抽屉的过渡曲线，并优化窄面板下的工具栏排布。",
+        groups: [
+          {
+            kind: "added",
+            items: [
+              "官网新增双语更新日志页面（/changelog），采用粘性双栏时间轴展示版本历史。",
+            ],
+          },
+          {
+            kind: "improved",
+            items: [
+              "窄面板下的富文本工具栏调整为更紧凑的排布。",
+              "移除资料库与编辑器标签切换时的冗余入场动画，切换瞬时响应；资料库卡片入场动画每张仅播放一次。",
+              "统一菜单、下拉框与日期选择器的触发角缩放动画（更快的 110ms 退场），收窄过渡属性并优化拖拽幽灵块与记录落位动画。",
+              "窄屏侧边抽屉支持可打断的滑入滑出、遮罩渐变与 Escape 关闭；卡片、分段控制、色块、月份选择器、保存对勾及单页提示条补充细腻反馈。",
+            ],
+          },
+          {
+            kind: "fixed",
+            items: [
+              "资料库卡片操作菜单支持键盘聚焦显示，修复加载指示器在减弱动画下的表现。",
+              "修复 Toast 定时器与拖拽自动滚动定时器在提前关闭或卸载时的清理问题。",
+            ],
+          },
+        ],
+      },
+      {
         version: "v0.1.5",
         date: "2026-12-13",
         tagUrl: tagUrl("v0.1.5"),
@@ -193,6 +224,37 @@ export const changelogByLocale: Record<Locale, ChangelogContent> = {
       fixed: "Fixed",
     },
     releases: [
+      {
+        version: "v0.1.6",
+        date: "2026-12-26",
+        tagUrl: tagUrl("v0.1.6"),
+        headline: "Polished animations and interaction feedback, plus compact rich-text toolbars",
+        summary: "Removes delay on high-frequency tab switching, unifies popup and sheet motion curves, and tightens rich-text toolbars for narrow panels.",
+        groups: [
+          {
+            kind: "added",
+            items: [
+              "Added a bilingual changelog timeline page (/changelog) to the landing site.",
+            ],
+          },
+          {
+            kind: "improved",
+            items: [
+              "Made rich-text toolbars more compact for narrow editor panels.",
+              "Removed screen-enter animation replays on tab switches so navigation feels instant, and played each library card entrance only once.",
+              "Added origin-aware popup transitions with strong ease-out and a quicker 110ms exit, replaced transition-all, moved drag ghosts to GPU transforms, and animated record drops.",
+              "Made compact-window sheets interruptible with slide-out exit, backdrop fade, and Escape dismissal, and refined Card, SegmentedControl, ColorSwatches, MonthPicker, Saved check, and fit-banner feedback.",
+            ],
+          },
+          {
+            kind: "fixed",
+            items: [
+              "Made library card action menus visible on keyboard focus and kept the loading spinner turning under reduced motion.",
+              "Cleaned up Toast auto-dismiss timers and drag auto-scroll timers on early close or unmount.",
+            ],
+          },
+        ],
+      },
       {
         version: "v0.1.5",
         date: "2026-12-13",
