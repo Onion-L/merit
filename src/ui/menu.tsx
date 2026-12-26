@@ -9,7 +9,7 @@ import { buttonIconLook, buttonLook, TextTooltip } from "./button";
 import type { ButtonSize, ButtonVariant } from "./button";
 import { Icon } from "./icon";
 import type { IconName } from "./icon";
-import { feedback } from "./motion";
+import { feedback, popupMotion } from "./motion";
 
 export interface MenuEntry {
   id: string;
@@ -67,9 +67,8 @@ export function DropdownMenu(props: MenuProps) {
       placement="bottom"
       align={props.align ?? "start"}
       offset={4}
-      popupClass="flex-col rounded-lg border border-border bg-surface p-1 shadow-menu transition-all duration-150"
-      popupStartingClass="scale-95 opacity-0"
-      popupEndingClass="scale-95 opacity-0"
+      popupClass="flex-col rounded-lg border border-border bg-surface p-1 shadow-menu"
+      {...popupMotion(props.align ?? "start")}
       trigger={
         // A press target of its own, so that it is one for a press, a finger and a screen reader alike.
         <BaseButton

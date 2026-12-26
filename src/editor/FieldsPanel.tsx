@@ -27,7 +27,7 @@ import { listDrag, recordLine } from "./reorder";
 import type { ListDrag } from "./reorder";import { RichTextField } from "./RichTextField";
 import { Button, Count, Dialog, DropdownMenu, FieldControl, Icon, IconButton, SegmentedControl, TextField, toast } from "../ui";
 import type { IconName, MenuEntry } from "../ui";
-import { motion } from "../ui/motion";
+import { motion, popupMotion } from "../ui/motion";
 
 type Edit = ReturnType<typeof editWith>;
 type AnyRecord = Entry<Record<string, unknown>>;
@@ -304,7 +304,7 @@ function FloatingTitle(props: { tools: Tools }) {
   };
   return (
     <If when={drag.key() !== null}>
-      <View class="pointer-events-none absolute left-3 right-3" style={{ top: drag.top() + drag.travel() }} testID="section-ghost">
+      <View class="pointer-events-none absolute left-3 right-3" style={{ top: drag.top(), transform: `translateY(${drag.travel()}px)` }} testID="section-ghost">
         <View class="h-9 flex-row items-center gap-1.5 rounded-lg border border-border bg-surface px-3 shadow-menu">
           <If when={drag.key() !== null}>
             <Icon name={iconOf(state, drag.key() ?? "summary")} size={14} class="tint-muted-foreground" />
@@ -335,7 +335,7 @@ function FloatingRecord(props: { tools: Tools }) {
   };
   return (
     <If when={entry() !== undefined}>
-      <View class="pointer-events-none absolute left-3 right-3" style={{ top: recordDrag.drag.top() + recordDrag.drag.travel() }} testID="record-ghost">
+      <View class="pointer-events-none absolute left-3 right-3" style={{ top: recordDrag.drag.top(), transform: `translateY(${recordDrag.drag.travel()}px)` }} testID="record-ghost">
         <View class="h-[55px] flex-row items-center gap-2.5 rounded-lg border border-border bg-surface px-3 shadow-menu">
           <View class="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
           <View class="min-w-0 flex-1 flex-col justify-center gap-0.5">
@@ -380,9 +380,8 @@ function LevelInput(props: { value: string; onChange: (value: string) => void; a
       align="start"
       offset={4}
       cover={false}
-      popupClass="rounded-lg border border-border bg-surface p-1 shadow-menu transition-all duration-150"
-      popupStartingClass="scale-95 opacity-0"
-      popupEndingClass="scale-95 opacity-0"
+      popupClass="rounded-lg border border-border bg-surface p-1 shadow-menu"
+      {...popupMotion("start")}
       itemClass="h-7 flex-row items-center rounded-md px-2 text-xs text-foreground focus:bg-accent active:bg-accent/70"
       testID={props.testID}
       trigger={
@@ -943,7 +942,10 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
     },
     move: (id, before) => {
       const section = recordSection();
-      if (section !== null) edit.moveBefore(section, id, before ?? undefined);
+      if (section !== null) {
+        LayoutAnimation.configureNext({ duration: motion.base, create: motion.layoutSpring, update: motion.layoutSpring });
+        edit.moveBefore(section, id, before ?? undefined);
+      }
     },
     scrollBy: (by) => scroll?.scrollTo({ y: scrolled + by, animated: false }),
   });
@@ -976,6 +978,12 @@ export function FieldsPanel(props: { state: EditorState; edit: Edit }) {
   const landingOf = (module: SectionKey): Landing => ({
     ringed: drag.landsAfter() === module,
     line: lineOf(module),
+  });
+
+  // Cancel any in-flight drag interval if the panel unmounts mid-drag (e.g. crossing the compact breakpoint).
+  effect(() => () => {
+    drag.cancel();
+    movedRecords.cancel();
   });
 
   // Follow the reveal request only. Tracking the folding or expansion state

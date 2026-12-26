@@ -57,6 +57,8 @@ export interface ListDrag<K extends string> {
   row: (key: K) => (node: ViewRef) => void;
   /** The list scrolled while an item is dragged. */
   scrolled: () => void;
+  /** Stops an in-flight drag and its auto-scroll interval without moving anything. */
+  cancel: () => void;
 }
 
 /**
@@ -160,6 +162,7 @@ export function listDrag<K extends string>(options: { order: Accessor<K[]>; move
     const under = key();
     if (under === null) return;
     clearInterval(clock);
+    clock = 0;
     // Pointer moves drive the floating copy. The pan provides the release position even when the last pointer move was missed.
     const place = placeAt(e.origin.y + e.translation.y);
     const goes = place !== after(under);
@@ -204,6 +207,17 @@ export function listDrag<K extends string>(options: { order: Accessor<K[]>; move
     scrolled: () => {
       if (key() === null) return;
       void measure().then(follow);
+    },
+    cancel: () => {
+      clearInterval(clock);
+      clock = 0;
+      drag += 1;
+      key.set(null);
+      before.set(null);
+      landsAfter.set(null);
+      pointer = null;
+      places = [];
+      travel.set(0);
     },
   };
 }

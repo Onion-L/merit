@@ -2,14 +2,14 @@
 // first page as it comes out; the templates to start another in; and, for
 // each, the way to open it, name it again, copy it or throw it away. It
 // says which resumes have changes not saved, and offers to save them.
-import { Scroll, Text, View, createMotion, effect, signal } from "nsh";
+import { Scroll, Text, View, createMotion, signal } from "nsh";
 import type { Accessor } from "nsh";
 import { tx, relativeTime, templateDescription, templateName } from "../i18n";
 import { sampleIn } from "../domain/sample";
 import { isResumeEmpty, templateIds } from "../domain/resume";
 import type { Resume, TemplateId } from "../domain/resume";
 import { library, unsavedResumes } from "../store/library";
-import { activeResumeId, openResume } from "../store/session";
+import { openResume } from "../store/session";
 import { uiLanguage } from "../store/settings";
 import { A4, paper } from "../layout/document";
 import { Sheet } from "../layout/render";
@@ -17,7 +17,7 @@ import { laidOut } from "../layout/use";
 import { Button, Card, Dialog, DropdownMenu, FieldControl, Heading, IconButton, SearchField, TextField } from "../ui";
 import type { MenuEntry } from "../ui";
 import { Count, EmptyState, Icon } from "../ui";
-import { claimCardEntrance, motion, screenEnter } from "../ui/motion";
+import { claimCardEntrance } from "../ui/motion";
 import { requestImport } from "../shell/overlays";
 import { duplicate, newBlankResume, newFromTemplate, remove, rename, saveAll } from "../shell/actions";
 import { NewResumeMenu } from "../shell/AppHeader";
@@ -97,16 +97,22 @@ function ResumeCard(props: { resume: Accessor<Resume>; index: number; enteredCar
   const r = props.resume;
   const enter = createMotion(claimCardEntrance(props.enteredCards, r().id, props.index));
   const over = signal(false);
+  const menuFocused = signal(false);
   return (
     <View style={enter.style} class="min-w-0" testID={`resume-${r().id}`} onMouseEnter={() => over.set(true)} onMouseLeave={() => over.set(false)}>
       <Card
         onPress={() => openResume(r().id)}
         accessibilityLabel={tx("library.openResume", { name: r().name })}
-        class="transition duration-200 hover:border-input hover:shadow-card-hover"
+        class="hover:border-input hover:shadow-card-hover"
       >
         <View class="relative w-full items-center bg-well py-4" testID="resume-thumb">
           <FirstPage resume={r} />
-          <View class="absolute right-2 top-2 transition-opacity duration-150" classList={{ "opacity-0": !over() }}>
+          <View
+            class="absolute right-2 top-2 transition-opacity duration-150 ease-out"
+            classList={{ "opacity-0": !over() && !menuFocused() }}
+            onFocusIn={() => menuFocused.set(true)}
+            onFocusOut={() => menuFocused.set(false)}
+          >
             <DropdownMenu
               testID={`resume-${r().id}-menu`}
               label={tx("common.actions")}
@@ -144,7 +150,7 @@ function ResumeRow(props: { resume: Accessor<Resume>; onRename: (id: string) => 
     <Card
       onPress={() => openResume(r().id)}
       accessibilityLabel={tx("library.openResume", { name: r().name })}
-      class="flex-row items-center gap-3 rounded-lg px-3 py-2 transition duration-200 hover:border-input"
+      class="flex-row items-center gap-3 rounded-lg px-3 py-2 hover:border-input"
       testID={`resume-${r().id}-row`}
     >
       <View class="shrink-0 overflow-hidden rounded-sm" style={{ width: 22, height: 31, backgroundColor: paper.white }}>
@@ -195,12 +201,6 @@ export function Library() {
   const enteredCards = new Set<string>();
   const renaming = signal<string | null>(null);
   const name = signal("");
-  const enter = createMotion({ initial: { opacity: 1 } });
-
-  // The screen settles into place each time it comes to the front.
-  effect(() => {
-    if (activeResumeId() === null) void enter.play({ duration: motion.base, keyframes: screenEnter });
-  });
 
   const all = library;
   const shown = () => {
@@ -229,7 +229,7 @@ export function Library() {
   };
 
   return (
-    <View style={enter.style} class="min-h-0 flex-1 flex-col" testID="library">
+    <View class="min-h-0 flex-1 flex-col" testID="library">
       <Scroll class="flex-1 bg-home-background" contentClass="min-h-full" testID="library-scroll">
         <View class="w-full mx-auto flex-col gap-6 px-10 py-7" style={{ maxWidth: 1280 }} testID="library-content">
           <View class="flex-col gap-3">

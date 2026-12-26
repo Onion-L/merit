@@ -195,6 +195,31 @@ test("while the pointer rests at an edge of the list, the list scrolls by itself
   expect(scrolls.length).toBe(count);
 });
 
+test("cancel stops an active drag and its edge auto-scroll without moving anything", async () => {
+  const { drag, moves, scrolls } = listed();
+  const grip = drag.grip("work");
+  grip.onPanStart(pan(middle(1), 0));
+  await laid();
+  await laid();
+  drag.move(BOTTOM - 10);
+  await new Promise<void>((done) => setTimeout(done, 80));
+  expect(scrolls.length).toBeGreaterThan(0);
+  expect(drag.key()).toBe("work");
+  expect(drag.moves()).toBe(true);
+
+  drag.cancel();
+  expect(drag.key()).toBe(null);
+  expect(drag.before()).toBe(null);
+  expect(drag.landsAfter()).toBe(null);
+  expect(drag.moves()).toBe(false);
+  expect(drag.travel()).toBe(0);
+  expect(moves).toEqual([]);
+
+  const count = scrolls.length;
+  await new Promise<void>((done) => setTimeout(done, 80));
+  expect(scrolls.length).toBe(count);
+});
+
 test("a record's line is drawn in the section being dragged alone, under its last row at the end", () => {
   const work = ["first", "second"];
   // Over its own place, the record marks nothing.

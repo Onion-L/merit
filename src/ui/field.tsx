@@ -5,6 +5,7 @@ import { Button as BaseButton, Switch } from "nsh/base";
 import { Text, View } from "nsh";
 import type { JSX } from "nsh";
 import { isMonth } from "../domain/resume";
+import { easeOutCurve } from "./motion";
 
 /** The box a control in a panel sits in. */
 const control = "flex-1 flex-row items-center rounded-[7px] border bg-surface";
@@ -85,16 +86,25 @@ export function ColorSwatches(props: {
       <Each of={props.swatches} key={(swatch) => swatch.id}>
         {(swatch) => (
           <BaseButton
-            class="-m-[1.5px] size-[25px] items-center justify-center rounded-full border-[1.5px] border-transparent transition-colors duration-150 hover:border-muted-foreground"
+            class="-m-[1.5px] size-[25px] items-center justify-center rounded-full border-[1.5px] border-transparent hover:border-muted-foreground active:scale-90"
             classList={{ "border-foreground": props.value === swatch().id, "hover:border-muted-foreground": props.value !== swatch().id }}
+            style={{
+              transitionProperty: "border-color, transform",
+              transitionDuration: 120,
+              transitionTimingFunction: easeOutCurve,
+            }}
             onPress={() => props.onChange?.(swatch().id)}
             accessibilityLabel={`${props.accessibilityLabel} ${swatch().id}`}
             testID={`${props.testID}-${swatch().id}`}
           >
             <View
-              class="rounded-full"
-              classList={{ "size-4 ring-2 ring-sidebar": props.value === swatch().id, "size-[22px]": props.value !== swatch().id }}
-              style={{ backgroundColor: swatch().value }}
+              class="size-[22px] rounded-full transition-transform duration-150"
+              classList={{ "ring-2 ring-sidebar": props.value === swatch().id }}
+              style={{
+                backgroundColor: swatch().value,
+                transform: props.value === swatch().id ? "scale(0.73)" : "scale(1)",
+                transitionTimingFunction: easeOutCurve,
+              }}
             />
           </BaseButton>
         )}

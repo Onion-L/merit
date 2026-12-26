@@ -2,9 +2,9 @@
 // a zoom control, the look of it on the right, and the state of its saving
 // under everything. In a window too narrow for all three, the panels come
 // forward as sheets over the pages.
-import { Button as BaseButton, ResizablePanel, ResizablePanelGroup } from "nsh/base";
-import { Text, View, computed, createMotion, effect, keymap } from "nsh";
-import type { JSX } from "nsh";
+import { Button as BaseButton, Collapsible, ResizablePanel, ResizablePanelGroup } from "nsh/base";
+import { Text, View, computed, createMotion, effect, keymap, reduceMotion, signal, untracked } from "nsh";
+import type { Accessor, JSX } from "nsh";
 import { createResume } from "../domain/resume";
 import type { Resume } from "../domain/resume";
 import { tx } from "../i18n";
@@ -13,7 +13,7 @@ import { hasTightenHeadroom, layoutFingerprint, optimizeToOnePage, overflowLines
 import { findResume, librarySaveState, redo, saveNow, undo } from "../store/library";
 import { activeResumeId } from "../store/session";
 import { inDark } from "../store/settings";
-import { motion, screenEnter } from "../ui/motion";
+import { easeDrawerCurve, easeOutCurve, motion } from "../ui/motion";
 import { responsive, viewport } from "../ui/window";
 import { Button, Icon, IconButton, Spinner, toast } from "../ui";
 import { requestExport } from "../shell/overlays";
@@ -34,15 +34,86 @@ const GONE: Resume = createResume({ name: "", template: "classic" });
 const stepFrom = (now: number, direction: 1 | -1): number => (direction > 0 ? zoomSteps.find((step) => step > now + 0.001) : [...zoomSteps].reverse().find((step) => step < now - 0.001)) ?? now;
 
 /** A panel brought forward over the pages in a narrow window. */
-function Sheet(props: { side: "left" | "right"; onClose: () => void; children?: JSX.Element }) {
-  const enter = createMotion({ enter: props.side === "left" ? "fadeInLeft" : "fadeInRight", spring: motion.spring });
+function Sheet(props: { open: Accessor<boolean>; compact: Accessor<boolean>; side: "left" | "right"; onClose: () => void; children?: JSX.Element }) {
+  const mounted = signal(untracked(props.open));
+  const entered = signal(false);
+  let closeTimer: ReturnType<typeof setTimeout> | undefined;
+  let frame = 0;
+
+  effect(() => {
+    const isOpen = props.open();
+    if (isOpen) {
+      if (closeTimer !== undefined) {
+        clearTimeout(closeTimer);
+        closeTimer = undefined;
+      }
+      mounted.set(true);
+      cancelAnimationFrame(frame);
+      // Flip on the next frame so the transition runs from the closed transform/opacity to open.
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (props.open()) entered.set(true);
+      });
+    } else {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      entered.set(false);
+      if (untracked(mounted)) {
+        if (!props.compact()) {
+          mounted.set(false);
+        } else if (closeTimer === undefined) {
+          closeTimer = setTimeout(() => {
+            closeTimer = undefined;
+            mounted.set(false);
+          }, 210);
+        }
+      }
+    }
+  });
+
+  effect(() => () => {
+    cancelAnimationFrame(frame);
+    if (closeTimer !== undefined) clearTimeout(closeTimer);
+  });
+
+  effect(() => {
+    if (!props.open()) return;
+    return keymap.bind({ escape: props.onClose }, { when: "always" });
+  });
+
+  const hiddenTransform = () => `translateX(${props.side === "left" ? -300 : 300}px)`;
+  const reduced = reduceMotion;
+
   return (
-    <View class="absolute inset-0" testID={`sheet-${props.side}`}>
-      <View class="absolute inset-0 bg-black/30" onPress={props.onClose} accessibilityLabel={tx("common.close")} testID="sheet-backdrop" />
-      <View style={enter.style} class={`absolute inset-y-0 w-[300px] bg-sidebar shadow-dialog ${props.side === "left" ? "left-0" : "right-0"}`} testID={`sheet-${props.side}-panel`}>
-        {props.children}
+    <If when={mounted()}>
+      <View class={`absolute inset-0 ${props.open() ? "" : "pointer-events-none"}`} testID={`sheet-${props.side}`}>
+        <View
+          class={`absolute inset-0 bg-black/30 ${props.open() ? "" : "pointer-events-none"}`}
+          style={{
+            opacity: entered() ? 1 : 0,
+            transitionProperty: "opacity",
+            transitionDuration: entered() ? 220 : 180,
+            transitionTimingFunction: easeOutCurve,
+          }}
+          onPress={props.onClose}
+          accessibilityLabel={tx("common.close")}
+          testID="sheet-backdrop"
+        />
+        <View
+          class={`absolute inset-y-0 w-[300px] bg-sidebar shadow-dialog ${props.side === "left" ? "left-0" : "right-0"}`}
+          style={{
+            transform: reduced() || entered() ? "translateX(0px)" : hiddenTransform(),
+            opacity: reduced() ? (entered() ? 1 : 0) : 1,
+            transitionProperty: reduced() ? "opacity" : "transform",
+            transitionDuration: reduced() ? 160 : entered() ? 260 : 200,
+            transitionTimingFunction: reduced() ? easeOutCurve : easeDrawerCurve,
+          }}
+          testID={`sheet-${props.side}-panel`}
+        >
+          {props.children}
+        </View>
       </View>
-    </View>
+    </If>
   );
 }
 
@@ -85,10 +156,27 @@ function BaseButtonText(props: { label: string; onPress: () => void; accessibili
 /** Whether the resume is saved, in the one place the user looks to know. */
 function Saved() {
   const state = librarySaveState;
+  const checkEnter = createMotion({ initial: { opacity: 1, scale: 1 } });
+  let previous = untracked(state);
+  effect(() => {
+    const current = state();
+    if (current === "saved" && previous !== "saved") {
+      void checkEnter.play({
+        duration: 160,
+        keyframes: {
+          opacity: [0, 1],
+          scale: [{ value: 0.92, easing: "easeOut" }, 1],
+        },
+      });
+    }
+    previous = current;
+  });
   return (
     <View class="flex-row items-center gap-1.5" testID="save-state" accessibilityLabel={savedText(state())}>
       <If when={state() === "saved"}>
-        <Icon name="circle-check" size={12} class="tint-success" />
+        <View style={checkEnter.style}>
+          <Icon name="circle-check" size={12} class="tint-success" />
+        </View>
       </If>
       <If when={state() === "dirty"}>
         <View class="size-1.5 rounded-full bg-muted-foreground" />
@@ -122,16 +210,10 @@ export function Editor(props: { resumeId: string }) {
   const resume = () => findResume(props.resumeId) ?? GONE;
   const state = editorState(resume);
   const edit = editWith(props.resumeId);
-  const enter = createMotion({ initial: { opacity: 1 } });
   const compact = () => viewport() === "compact";
   // The columns' widths until the user drags the fields panel's handle to a width of their own.
   const leftWidth = responsive(284, 258, 0);
   const rightWidth = responsive(300, 268, 0);
-
-  // The screen settles into place each time it comes to the front.
-  effect(() => {
-    if (activeResumeId() === props.resumeId) void enter.play({ duration: motion.base, keyframes: screenEnter });
-  });
 
   // A panel opened as a sheet closes when the window is wide enough to hold it.
   effect(() => {
@@ -248,7 +330,7 @@ export function Editor(props: { resumeId: string }) {
   };
 
   return (
-    <View style={enter.style} class="min-h-0 flex-1 flex-col bg-background" testID="editor">
+    <View class="min-h-0 flex-1 flex-col bg-background" testID="editor">
       <View class="relative min-h-0 flex-1 flex-row" testID="editor-body">
         <ResizablePanelGroup
           axis="horizontal"
@@ -270,41 +352,53 @@ export function Editor(props: { resumeId: string }) {
             <FieldsPanel state={state} edit={edit} />
           </ResizablePanel>
           <ResizablePanel class="relative min-w-0 flex-1 flex-col" testID="preview-column">
-            <If when={showFitBanner()}>
-              <View class="shrink-0 flex-row items-center gap-2.5 border-b border-border bg-sidebar px-3 py-1.5" testID="sparse-page-banner">
-                <Icon name="info" size={14} class="tint-info" />
-                <Text class="min-w-0 flex-1 truncate text-[12px] text-soft-foreground" testID="sparse-page-text">
-                  {tx("preview.sparseLastPage")}
-                </Text>
-                <Button variant="outline" size="sm" icon="minimize-2" onPress={fitOnePage} testID="sparse-page-fit">
-                  {tx("preview.fitOnePage")}
-                </Button>
-                <IconButton
-                  icon="x"
-                  box={24}
-                  iconSize={13}
-                  label={tx("common.close")}
-                  onPress={() => state.sparseDismissed.set(true)}
-                  testID="sparse-page-dismiss"
-                />
-              </View>
-            </If>
-            <If when={showLimitBanner()}>
-              <View class="shrink-0 flex-row items-center gap-2.5 border-b border-border bg-sidebar px-3 py-1.5" testID="one-page-limit-banner">
-                <Icon name="info" size={14} class="tint-info" />
-                <Text class="min-w-0 flex-1 truncate text-[12px] text-soft-foreground" testID="one-page-limit-text">
-                  {tx(state.onePageNotice()?.tightened ? "preview.onePageTightenedBanner" : "preview.onePageAtLimitBanner", { lines: state.onePageNotice()?.overflowLines ?? 1 })}
-                </Text>
-                <IconButton
-                  icon="x"
-                  box={24}
-                  iconSize={13}
-                  label={tx("common.close")}
-                  onPress={() => state.sparseDismissed.set(true)}
-                  testID="one-page-limit-dismiss"
-                />
-              </View>
-            </If>
+            <Collapsible
+              open={showFitBanner()}
+              reveal
+              revealSpring={motion.fold}
+              class="shrink-0"
+              content={
+                <View class="flex-row items-center gap-2.5 border-b border-border bg-sidebar px-3 py-1.5" testID="sparse-page-banner">
+                  <Icon name="info" size={14} class="tint-info" />
+                  <Text class="min-w-0 flex-1 truncate text-[12px] text-soft-foreground" testID="sparse-page-text">
+                    {tx("preview.sparseLastPage")}
+                  </Text>
+                  <Button variant="outline" size="sm" icon="minimize-2" onPress={fitOnePage} testID="sparse-page-fit">
+                    {tx("preview.fitOnePage")}
+                  </Button>
+                  <IconButton
+                    icon="x"
+                    box={24}
+                    iconSize={13}
+                    label={tx("common.close")}
+                    onPress={() => state.sparseDismissed.set(true)}
+                    testID="sparse-page-dismiss"
+                  />
+                </View>
+              }
+            />
+            <Collapsible
+              open={showLimitBanner()}
+              reveal
+              revealSpring={motion.fold}
+              class="shrink-0"
+              content={
+                <View class="flex-row items-center gap-2.5 border-b border-border bg-sidebar px-3 py-1.5" testID="one-page-limit-banner">
+                  <Icon name="info" size={14} class="tint-info" />
+                  <Text class="min-w-0 flex-1 truncate text-[12px] text-soft-foreground" testID="one-page-limit-text">
+                    {tx(state.onePageNotice()?.tightened ? "preview.onePageTightenedBanner" : "preview.onePageAtLimitBanner", { lines: state.onePageNotice()?.overflowLines ?? 1 })}
+                  </Text>
+                  <IconButton
+                    icon="x"
+                    box={24}
+                    iconSize={13}
+                    label={tx("common.close")}
+                    onPress={() => state.sparseDismissed.set(true)}
+                    testID="one-page-limit-dismiss"
+                  />
+                </View>
+              }
+            />
             <Preview
               resume={resume}
               laid={state.laid}
@@ -323,16 +417,12 @@ export function Editor(props: { resumeId: string }) {
             <Inspector state={state} edit={edit} />
           </View>
         </If>
-        <If when={compact() && state.leftOpen()}>
-          <Sheet side="left" onClose={closeSheets}>
-            <FieldsPanel state={state} edit={edit} />
-          </Sheet>
-        </If>
-        <If when={compact() && state.rightOpen()}>
-          <Sheet side="right" onClose={closeSheets}>
-            <Inspector state={state} edit={edit} />
-          </Sheet>
-        </If>
+        <Sheet side="left" open={() => compact() && state.leftOpen()} compact={compact} onClose={closeSheets}>
+          <FieldsPanel state={state} edit={edit} />
+        </Sheet>
+        <Sheet side="right" open={() => compact() && state.rightOpen()} compact={compact} onClose={closeSheets}>
+          <Inspector state={state} edit={edit} />
+        </Sheet>
       </View>
       <View class="h-[26px] shrink-0 flex-row items-center justify-between border-t border-border bg-sidebar px-3" testID="status-bar">
         <Saved />

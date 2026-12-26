@@ -30,7 +30,7 @@ See tests for behavioral verification:
 - **Typography, icons and motion**:
   - App UI uses `Inter` (`font-sans`, registered via `src/ui/fonts.ts`), scaled by role: `15px` semibold for screen headings (`Heading` in `src/ui/typography.tsx`), `13px` for rows, `12px`–`12.5px` for controls, `11px` for captions. Add a preset in `typography.tsx` when multiple screens share a role.
   - Icons are Lucide SVGs only, stored in `assets/icons/` and mapped in `src/ui/icon.tsx`.
-  - Motion durations and springs come from `src/ui/motion.ts` (`fast`, `base`, `slow`, `spring`, `fold`, `layoutSpring`, `feedback`, `opening`).
+  - Motion durations and springs come from `src/ui/motion.ts` (`fast`, `base`, `slow`, `spring`, `fold`, `layoutSpring`, `feedback`, `easeOutCurve`, `easeDrawerCurve`, `popupMotion`).
 
 ## Component kit and messages (`src/ui/`, `src/i18n/`)
 

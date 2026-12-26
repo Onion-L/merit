@@ -20,7 +20,7 @@ export { ToastHost, toast } from "./toast";
 export type { ToastOptions, ToastTone } from "./toast";
 export { Count, EmptyState, SearchField, Spinner, TextField } from "./misc";
 export type { TextFieldProps } from "./misc";
-export { feedback, motion, opening } from "./motion";
+export { easeDrawerCurve, easeOutCurve, feedback, motion, popupMotion } from "./motion";
 export { installScrollbars } from "./scroll";
 export { responsive, viewport } from "./window";
 export type { Viewport } from "./window";

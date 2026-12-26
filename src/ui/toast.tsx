@@ -2,7 +2,7 @@
 // bottom of the window: saved, exported, deleted. A toast can carry the one
 // action that follows from it, such as undoing what was just done.
 import { Button as BaseButton } from "nsh/base";
-import { Overlay, Text, View, createMotion, signal } from "nsh";
+import { Overlay, Text, View, createMotion, effect, signal } from "nsh";
 import { tx } from "../i18n";
 import { Icon } from "./icon";
 import type { IconName } from "./icon";
@@ -54,13 +54,24 @@ function Card(props: { item: Shown }) {
   const item = props.item;
   const motion = createMotion({ enter: "fadeInUp" });
   let leaving = false;
+  let disposed = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const leave = async () => {
-    if (leaving) return;
+    if (leaving || disposed) return;
     leaving = true;
+    clearTimeout(timer);
+    timer = undefined;
     await motion.play("fadeOutDown");
-    dismiss(item.id);
+    if (!disposed) dismiss(item.id);
   };
-  setTimeout(() => void leave(), item.duration ?? (item.onAction && item.actionLabel ? 7500 : 4500));
+  effect(() => {
+    timer = setTimeout(() => void leave(), item.duration ?? (item.onAction && item.actionLabel ? 7500 : 4500));
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      timer = undefined;
+    };
+  });
   const look = toneIcon[item.tone ?? "info"];
   return (
     <View

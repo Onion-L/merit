@@ -14,7 +14,7 @@ import { laidOut } from "../layout/use";
 import { ColorSwatches, Icon, SegmentedControl, TextField, Toggle } from "../ui";
 import type { Option } from "../ui/field";
 import type { Choice } from "../ui/tabs";
-import { motion } from "../ui/motion";
+import { easeOutCurve, motion, popupMotion } from "../ui/motion";
 import type editWith from "./edit";
 import type { EditorState } from "./state";
 
@@ -73,7 +73,8 @@ function TemplateOption(props: { template: TemplateId; current: TemplateId; onCh
   const selected = () => props.current === props.template;
   return (
     <BaseButton
-      class="flex-1 flex-col items-stretch gap-2 rounded-lg"
+      class="flex-1 flex-col items-stretch gap-2 rounded-lg transition-transform duration-[150ms] active:scale-[0.97]"
+      style={{ transitionTimingFunction: easeOutCurve }}
       onPress={() => props.onChoose(props.template)}
       accessibilityLabel={templateName(props.template)}
       selected={selected()}
@@ -196,9 +197,8 @@ function Style(props: { state: EditorState; edit: Edit }) {
             align="end"
             offset={4}
             cover={false}
-            popupClass="rounded-lg border border-border bg-surface p-1 shadow-menu transition-all duration-150"
-            popupStartingClass="scale-95 opacity-0"
-            popupEndingClass="scale-95 opacity-0"
+            popupClass="rounded-lg border border-border bg-surface p-1 shadow-menu"
+            {...popupMotion("end")}
             itemClass="h-7 flex-row items-center rounded-md px-2 text-xs text-foreground focus:bg-accent active:bg-accent/70"
             trigger={
               <View class="h-11 flex-1 flex-row items-center justify-end" testID="setting-font">

@@ -9,6 +9,7 @@ import { tx } from "../i18n";
 import type { UiLanguage } from "../i18n";
 import { uiLanguage } from "../store/settings";
 import { FieldControl, Icon, IconButton, TextField, Toggle, monthIsOff } from "../ui";
+import { easeOutCurve, popupMotion } from "../ui/motion";
 
 /** A field's name over its control, and what is wrong with the value under it once the user has left it. */
 export function Field(props: {
@@ -141,13 +142,21 @@ function MonthPicker(props: { value: string; onChange: (value: string) => void; 
       align="end"
       offset={4}
       trigger={
-        <View class="size-[30px] shrink-0 items-center justify-center rounded-[7px] border border-input bg-surface transition-colors duration-150 hover:bg-secondary" accessibilityLabel={props.accessibilityLabel} testID={`${props.testID}-picker`}>
+        <BaseButton
+          class="size-[30px] shrink-0 items-center justify-center rounded-[7px] border border-input bg-surface hover:bg-secondary active:scale-95"
+          style={{
+            transitionProperty: "background-color, border-color, transform",
+            transitionDuration: 120,
+            transitionTimingFunction: easeOutCurve,
+          }}
+          accessibilityLabel={props.accessibilityLabel}
+          testID={`${props.testID}-picker`}
+        >
           <Icon name="calendar" size={13} class="tint-muted-foreground" />
-        </View>
+        </BaseButton>
       }
-      popupClass="rounded-lg border border-border bg-surface p-2 shadow-menu transition-all duration-150"
-      popupStartingClass="scale-95 opacity-0"
-      popupEndingClass="scale-95 opacity-0"
+      popupClass="rounded-lg border border-border bg-surface p-2 shadow-menu"
+      {...popupMotion("end")}
     >
       <View class="w-[188px] flex-col gap-2" testID={`${props.testID}-months`}>
         <View class="flex-row items-center justify-between">
@@ -161,8 +170,13 @@ function MonthPicker(props: { value: string; onChange: (value: string) => void; 
               <Each of={row()} key={(month) => String(month)}>
                 {(month) => (
                   <BaseButton
-                    class="h-7 flex-1 items-center justify-center rounded-md text-xs text-foreground transition-colors duration-100 hover:bg-accent active:bg-accent/70"
+                    class="h-7 flex-1 items-center justify-center rounded-md text-xs text-foreground hover:bg-accent active:scale-95 active:bg-accent/70"
                     classList={{ "bg-primary text-primary-foreground hover:bg-primary": month() === chosen() }}
+                    style={{
+                      transitionProperty: "background-color, color, transform",
+                      transitionDuration: 120,
+                      transitionTimingFunction: easeOutCurve,
+                    }}
                     onPress={() => pick(month())}
                     accessibilityLabel={`${shown()} ${monthNames[uiLanguage()][month() - 1]}`}
                     testID={`${props.testID}-month-${month()}`}

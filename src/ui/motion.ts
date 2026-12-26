@@ -10,24 +10,38 @@ export const motion = {
   base: 200,
   /** A screen changing. */
   slow: 300,
-  /** Popups and sheets: out a little past where they stop, and settle. */
-  spring: { stiffness: 520, damping: 34 },
+  /** Popups and sheets: near-critically damped, settling cleanly without bounce. */
+  spring: { stiffness: 520, damping: 44, mass: 1 },
   /** A section folding: quick and firm, stopping where it goes. */
   fold: { stiffness: 1000, damping: 63, mass: 1 },
   /** Layout: views moving to new places. */
-  layoutSpring: { type: "spring", stiffness: 520, damping: 36, mass: 1 } as const,
+  layoutSpring: { type: "spring", stiffness: 520, damping: 44, mass: 1 } as const,
 } as const;
 
-/** The transition classes for feedback on a control. */
-export const feedback = "transition duration-100 ease-out";
-/** The transition classes for something that opens. */
-export const opening = "transition duration-200 ease-out";
+/** Strong ease-out curve for crisp entrances and interactive transitions. */
+export const easeOutCurve = "cubic-bezier(0.23, 1, 0.32, 1)" as const;
+/** Drawer slide curve for compact sheets entering and exiting from an edge. */
+export const easeDrawerCurve = "cubic-bezier(0.32, 0.72, 0, 1)" as const;
 
-/** A screen coming to the front: already there, and settling into place. */
-export const screenEnter: { opacity: number[]; translateY: ({ value: number; easing: "easeOut" } | number)[] } = {
-  opacity: [0.35, 1],
-  translateY: [{ value: 6, easing: "easeOut" }, 0],
-};
+/** The transition classes for feedback on a control. */
+export const feedback = "transition duration-[120ms] ease-out";
+
+/** Transition properties and origin for trigger-anchored popups: strong ease-out on enter, faster exit. */
+export function popupMotion(align: "start" | "end" = "start") {
+  return {
+    popupStyle: {
+      transformOrigin: align === "end" ? "top right" : "top left",
+      transitionProperty: "transform, opacity",
+      transitionDuration: 150,
+      transitionTimingFunction: easeOutCurve,
+    },
+    popupStartingClass: "scale-95 opacity-0",
+    popupEndingClass: "scale-[0.97] opacity-0",
+    popupEndingStyle: {
+      transitionDuration: 110,
+    },
+  };
+}
 
 /** A card arriving with the ones beside it, one after another. */
 const cardEnter = "fadeInUp" as const;

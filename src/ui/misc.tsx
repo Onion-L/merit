@@ -28,7 +28,7 @@ export function EmptyState(props: { icon: IconName; title: string; body?: string
 export function Spinner(props: { size?: number; label?: string; class?: string }) {
   return (
     <View class={`flex-row items-center justify-center gap-2 ${props.class ?? ""}`} accessibilityLabel={props.label} testID="spinner">
-      <Icon name="loader-circle" size={props.size ?? 14} class="tint-muted-foreground motion-reduce:animate-none animate-spin" />
+      <Icon name="loader-circle" size={props.size ?? 14} class="tint-muted-foreground animate-spin" />
       {props.label ? <Text class="text-xs text-muted-foreground">{props.label}</Text> : null}
     </View>
   );

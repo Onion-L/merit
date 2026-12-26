@@ -8,7 +8,7 @@ import { tx } from "../i18n";
 import { IconButton } from "./button";
 import { Icon } from "./icon";
 import type { IconName } from "./icon";
-import { feedback } from "./motion";
+import { easeOutCurve, feedback } from "./motion";
 
 export interface Choice {
   id: string;
@@ -96,8 +96,13 @@ export function SegmentedControl(props: {
             selected={props.value === item().id}
             onPress={() => props.onChange?.(item().id)}
             accessibilityLabel={item().label}
-            class={`group flex-1 flex-row items-center justify-center gap-[5px] border border-transparent hover:text-foreground selected:border-segment-border selected:bg-segment selected:shadow-sm ${size.segment} ${quietText}`}
-            style={{ height: size.height }}
+            class={`group flex-1 flex-row items-center justify-center gap-[5px] border border-transparent hover:text-foreground active:scale-[0.98] selected:border-segment-border selected:bg-segment selected:shadow-sm ${size.segment} ${quietText}`}
+            style={{
+              height: size.height,
+              transitionProperty: "background-color, border-color, color, box-shadow, transform",
+              transitionDuration: 150,
+              transitionTimingFunction: easeOutCurve,
+            }}
             testID={`${props.testID}-${item().id}`}
           >
             {choiceIcon(item().icon, size.icon)}
