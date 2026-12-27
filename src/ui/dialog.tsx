@@ -11,6 +11,7 @@ export interface DialogProps {
   description?: string;
   width?: number;
   alert?: boolean;
+  busy?: boolean;
   footer?: JSX.Element;
   children?: JSX.Element;
   testID?: string;
@@ -21,6 +22,8 @@ export function Dialog(props: DialogProps) {
     <BaseDialog
       open={props.open}
       animation="fade"
+      closeOnEscape={!props.busy}
+      closeOnBackdropPress={!props.busy}
       onOpenChange={(e) => props.onOpenChange(e.open)}
       backdropClass="bg-black/45"
       role={props.alert ? "alertdialog" : "dialog"}

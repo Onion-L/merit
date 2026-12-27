@@ -117,6 +117,7 @@ export function ImportDialog() {
     try {
       const [file] = await Picker.pickFiles({ filters: [{ name: tx("import.files"), extensions: ["pdf", "docx", "md", "markdown", "txt", "json"] }], maxSize: LIMIT });
       if (!file) return;
+      problem.set(null);
       const resume = await importDocument(file);
       addResume(resume);
       closeImport();
@@ -134,6 +135,7 @@ export function ImportDialog() {
     <Dialog
       open={importOpen()}
       onOpenChange={close}
+      busy={busy()}
       title={tx("import.title")}
       description={tx("import.description")}
       width={440}
@@ -141,10 +143,10 @@ export function ImportDialog() {
       footer={
         failed() ? (
           <>
-            <Button variant="secondary" onPress={() => closeImport()} testID="import-failed-cancel">
+            <Button variant="secondary" onPress={() => closeImport()} disabled={busy()} testID="import-failed-cancel">
               {tx("common.cancel")}
             </Button>
-            <Button variant="primary" onPress={() => void pick()} testID="import-again">
+            <Button variant="primary" onPress={() => void pick()} disabled={busy()} testID="import-again">
               {tx("import.pickAnother")}
             </Button>
           </>

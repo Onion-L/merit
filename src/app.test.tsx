@@ -7,8 +7,10 @@ import { bulletRich, emptyRich, legacyRich, plainRich, textOf } from "./domain/r
 import type { RichRun, RichText } from "./domain/rich";
 import { toMarkdown } from "./platform/markdown";
 import { decodePng } from "./platform/png";
+import { photoFrom } from "./platform/portrait";
 import { createSampleResume } from "./domain/sample";
 import { imageOf, pageWith } from "./testing/files";
+import { withFiles } from "./testing/picker";
 
 const LIBRARY_KEY = "merit.library.v1";
 
@@ -664,22 +666,26 @@ test("what was written is there again when the app opens next", async () => {
 });
 
 test("a file becomes a new resume, and a file that is not one says why", async () => {
-  const app = await start();
-  if (await draws(app)) return;
   const backup = toBackup(createSampleResume());
-  app.onPick(() => [{ name: "Grace.json", type: "application/json", data: new TextEncoder().encode(backup.replaceAll("Sam Taylor", "Grace Hopper")) }]);
+  const grace = { name: "Grace.json", type: "application/json", data: new TextEncoder().encode(backup.replaceAll("Sam Taylor", "Grace Hopper")) };
+  const app = await withFiles([
+    grace,
+    grace,
+    { name: "old.doc", type: "application/msword", data: new Uint8Array([1, 2, 3]) },
+    { name: "scan.pdf", type: "application/pdf", data: new TextEncoder().encode("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF") },
+    { name: "王小明-简历.md", type: "text/markdown", data: new TextEncoder().encode("# 王小明\n\n产品设计师 · 北京 · xm@example.com\n\n## 工作经历\n\n### 某公司 · 产品经理\n2020.01 – 至今\n- 做了三年产品\n\n## 技能\n- Figma — 精通\n") },
+  ]);
   await app.press("id:import");
   await app.waitUntil(() => app.shows("id:import-dialog"), { timeout: 3000 });
   await app.press("id:import-pick");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 6000 });
-  expect(saved(app).length).toBe(2);
+  await settled(app, () => saved(app).length === 2);
   expect(saved(app).some((resume) => resume.name === "Grace Hopper — Resume")).toBe(true);
   const back = async () => {
     await app.press("id:tab-library");
     await app.waitUntil(() => !app.shows("id:export"), { timeout: 4000 });
   };
   await back();
-  app.onPick(() => [{ name: "Grace.json", type: "application/json", data: new TextEncoder().encode(backup.replaceAll("Sam Taylor", "Grace Hopper")) }]);
   await app.press("id:import");
   await app.waitUntil(() => app.shows("id:import-pick"), { timeout: 3000 });
   await app.press("id:import-pick");
@@ -689,54 +695,49 @@ test("a file becomes a new resume, and a file that is not one says why", async (
   expect(new Set(graces.map((resume) => resume.id)).size).toBe(2);
   await back();
   const before = app.storage()[LIBRARY_KEY];
-  app.onPick(() => [{ name: "old.doc", type: "application/msword", data: new Uint8Array([1, 2, 3]) }]);
   await app.press("id:import");
   await app.waitUntil(() => app.shows("id:import-pick"), { timeout: 3000 });
   await app.press("id:import-pick");
   await app.waitUntil(() => app.texts().includes("无法导入这个文件"), { timeout: 6000 });
   expect(app.texts()).toContain("只支持文本型 PDF、DOCX、Markdown 和 JSON 备份文件。");
   expect(app.storage()[LIBRARY_KEY]).toBe(before);
-  app.onPick(() => [{ name: "scan.pdf", type: "application/pdf", data: new TextEncoder().encode("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF") }]);
   await app.press("id:import-again");
   await app.waitUntil(() => app.texts().includes("没有读到文字"), { timeout: 6000 });
   expect(app.storage()[LIBRARY_KEY]).toBe(before);
   await app.press("id:import-failed-cancel");
   await app.waitUntil(() => !app.shows("id:import-dialog"), { timeout: 3000 });
-  app.onPick(() => [{ name: "王小明-简历.md", type: "text/markdown", data: new TextEncoder().encode("# 王小明\n\n产品设计师 · 北京 · xm@example.com\n\n## 工作经历\n\n### 某公司 · 产品经理\n2020.01 – 至今\n- 做了三年产品\n\n## 技能\n- Figma — 精通\n") }]);
   await app.press("id:import");
   await app.waitUntil(() => app.shows("id:import-pick"), { timeout: 3000 });
   await app.press("id:import-pick");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 6000 });
+  await settled(app, () => saved(app).length === 4);
   const imported = saved(app).find((resume) => resume.name === "王小明-简历");
   expect(imported?.basics.name).toBe("王小明");
   expect(imported?.work[0].company).toBe("某公司");
   expect(imported?.work[0].description).toEqual(bulletRich(["做了三年产品"]));
   expect(imported?.skills).toEqual(bulletRich(["Figma — 精通"]));
-});
+}, 60000);
 
 test("the picker refuses imports over 20 MiB and the library stays as it was", async () => {
-  const app = await start();
-  if (await draws(app)) return;
-  const before = app.storage()[LIBRARY_KEY];
   const limit = 20 * 1024 * 1024;
-  app.onPick(() => [{ name: "large.md", type: "text/markdown", data: new Uint8Array(limit + 1) }]);
+  const app = await withFiles([{ name: "large.md", type: "text/markdown", size: limit + 1 }]);
+  const before = app.storage()[LIBRARY_KEY];
   await app.press("id:import");
   await app.waitUntil(() => app.shows("id:import-pick"), { timeout: 3000 });
   await app.press("id:import-pick");
   await app.waitUntil(() => app.texts().includes("文件太大了。"), { timeout: 6000 });
-  expect(app.picks().at(-1)?.maxSize).toBe(limit);
+  expect(Number(app.storage()["maximum-size"])).toBe(limit);
   expect(app.storage()[LIBRARY_KEY]).toBe(before);
   expect(saved(app).length).toBe(1);
 });
 
 test("a PDF's portrait comes in with its words as the resume's photo", async () => {
-  const app = await start();
-  if (await draws(app)) return;
-  app.onPick(() => [{ name: "Ada.pdf", type: "application/pdf", data: pageWith(imageOf(5, 6, 8, (x, y) => [40 * x, 30 * y, 120])) }]);
+  const app = await withFiles([{ name: "Ada.pdf", type: "application/pdf", data: pageWith(imageOf(5, 6, 8, (x, y) => [40 * x, 30 * y, 120])) }]);
   await app.press("id:import");
   await app.waitUntil(() => app.shows("id:import-pick"), { timeout: 3000 });
   await app.press("id:import-pick");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 6000 });
+  await settled(app, () => saved(app).length === 2);
   const ada = saved(app).find((resume) => resume.basics.name === "Ada Lovelace");
   expect(ada?.basics.avatar?.startsWith("data:image/")).toBe(true);
   app.dispose();
@@ -785,16 +786,16 @@ test("switching templates keeps the photo and what its resume says of showing it
 });
 
 test("a photo picked while its switch is off comes in shown, and one undo takes the pick whole back", async () => {
-  const app = await start();
-  if (await draws(app)) return;
+  const photo = await photoFrom({ kind: "pixels", width: 1, height: 1, rgba: Uint8Array.of(65, 90, 130, 255) });
+  const data = Uint8Array.from(atob(photo!.split(",")[1]), (char) => char.charCodeAt(0));
+  const app = await withFiles([{ name: "photo.png", type: "image/png", data }]);
   await app.press("text:Sam Taylor — Resume");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
   await app.press("id:setting-avatar");
   await settled(app, () => saved(app)[0].basics.showAvatar === false);
   const was = saved(app)[0].basics.avatar;
-  app.onPick(() => [{ name: "photo.png", type: "image/png", data: new Uint8Array([1, 2, 3]) }]);
   await app.press("id:change-avatar-text");
-  await settled(app, () => saved(app)[0].basics.avatar !== was);
+  await settled(app, () => saved(app)[0].basics.avatar === photo);
   expect(saved(app)[0].basics.showAvatar).toBe(true);
   await app.press("id:undo");
   await settled(app, () => saved(app)[0].basics.avatar === was);

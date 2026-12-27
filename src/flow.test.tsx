@@ -11,6 +11,7 @@ import { installTranslations } from "./i18n";
 import { makeExport } from "./platform/exports";
 import { pdfToMarkdown } from "./platform/office";
 import { parseMarkdown } from "./platform/markdown";
+import { withFiles } from "./testing/picker";
 
 installTranslations();
 
@@ -133,13 +134,6 @@ async function leaveField(app: App) {
   await app.keyboard.press("escape");
 }
 
-async function draws(app: App): Promise<boolean> {
-  return app.screenshot().then(
-    () => true,
-    () => false,
-  );
-}
-
 test("from a blank resume to one file: the head's extras, a module of the user's own, the summary in bold, the fit onto one page, a template, and the PDF", async () => {
   const app = await start({ [LIBRARY_KEY]: JSON.stringify({ version: 1, resumes: [] }) });
   await app.waitUntil(() => app.shows("id:library-search"), { timeout: 5000 });
@@ -196,22 +190,22 @@ test("from a blank resume to one file: the head's extras, a module of the user's
 }, 90000);
 
 test("a Markdown file comes in as a resume of its own, goes out as a JSON backup, and comes back as one more", async () => {
-  const app = await start();
-  if (await draws(app)) return;
   const file = ["# 林小雨", "产品设计师 · 北京 · lx@example.com", "微信：wx_123", "求职状态：随时到岗", "", "## 个人简介", "负责**支付平台**的体验设计，关注可用性与细节。", "", "## 校园经历", "带领**摄影社**两年，组织过迎新晚会。"].join("\n");
-  app.onPick(() => [{ name: "林小雨.md", type: "text/markdown", data: new TextEncoder().encode(file) }]);
+  let app = await withFiles([{ name: "林小雨.md", type: "text/markdown", data: new TextEncoder().encode(file) }]);
   await app.press("id:import");
   await app.waitUntil(() => app.shows("id:import-dialog"), { timeout: 3000 });
   await app.press("id:import-pick");
   await app.waitUntil(() => app.texts().includes("导出"), { timeout: 6000 });
+  await settled(app, () => saved(app).length === 2);
   const first = saved(app).find((resume) => resume.name === "林小雨")!;
   expect(first.basics.name).toBe("林小雨");
   expect(first.summary).toEqual([{ runs: [{ text: "负责" }, { text: "支付平台", bold: true }, { text: "的体验设计，关注可用性与细节。" }] }]);
   expect(first.basics.extras.map((extra) => [extra.label, extra.value])).toEqual([["微信", "wx_123"], ["求职状态", "随时到岗"]]);
   expect(first.custom.map(ownWords)).toEqual([{ kind: "text", title: "校园经历", content: [{ runs: [{ text: "带领" }, { text: "摄影社", bold: true }, { text: "两年，组织过迎新晚会。" }] }], records: [] }]);
   const [backup] = await makeExport(first, "json");
-  app.onPick(() => [{ name: "林小雨.json", type: "application/json", data: backup.bytes }]);
-  await app.press("id:tab-library");
+  const library = app.storage()[LIBRARY_KEY];
+  app.dispose();
+  app = await withFiles([{ name: "林小雨.json", type: "application/json", data: backup.bytes }], { [LIBRARY_KEY]: library });
   await app.waitUntil(() => app.shows("id:library-search"), { timeout: 4000 });
   await app.press("id:import");
   await app.waitUntil(() => app.shows("id:import-pick"), { timeout: 3000 });
