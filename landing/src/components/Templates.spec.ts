@@ -40,6 +40,12 @@ describe.skipIf(!chrome)("the template gallery", () => {
           const stage = document.querySelector(".template-scroll-stage");
           const panel = stage.querySelector(".template-preview").lastElementChild;
           flushSync(() => panel.querySelector('[aria-label="Compact Career"]').click());
+          const chosen = panel.querySelector('[aria-label="Compact Career"]');
+          chosen.focus();
+          flushSync(() => chosen.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+          const focused = document.activeElement.getAttribute("aria-label");
+          const selected = panel.querySelector('[aria-pressed="true"]').getAttribute("aria-label");
+          flushSync(() => chosen.click());
           const bounds = panel.getBoundingClientRect();
           const buttons = [...panel.querySelectorAll("button")];
           const inside = buttons.every(button => {
@@ -48,7 +54,7 @@ describe.skipIf(!chrome)("the template gallery", () => {
           });
           const clear = stage.querySelector(".template-language").getBoundingClientRect().bottom <= stage.querySelector(".mp").getBoundingClientRect().top;
           parent.document.body.textContent = JSON.stringify({
-            inside, clear, count: buttons.length, pinned: getComputedStyle(stage).position === "sticky", name: panel.querySelector("p span").textContent
+            inside, clear, focused, selected, count: buttons.length, pinned: getComputedStyle(stage).position === "sticky", name: panel.querySelector("p span").textContent
           });
         </script>`));
     });
@@ -77,6 +83,14 @@ describe.skipIf(!chrome)("the template gallery", () => {
     expect(desktop.count).toBe(23);
     expect(desktop.inside).toBe(true);
     expect(desktop.pinned).toBe(true);
+  }, 15000);
+
+  test("a tall phone can scroll past the sample and use the arrow keys to compare templates", async () => {
+    const phone = await gallery("390x844");
+    expect(phone.pinned).toBe(false);
+    expect(phone.focused).toBe("Modern Header");
+    expect(phone.selected).toBe("Modern Header");
+    expect(phone.inside).toBe(true);
   }, 15000);
 
   test("a short phone leaves the contact line clear and the controls reachable by scrolling", async () => {

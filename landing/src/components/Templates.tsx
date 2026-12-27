@@ -17,7 +17,7 @@ export function Templates() {
   const track = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const preview = useRef<HTMLDivElement>(null);
-  const [pinned, setPinned] = useState(true);
+  const [pinned, setPinned] = useState(false);
   const [ready, setReady] = useState(false);
   const [sampleLang, setSampleLang] = useState<"zh" | "en">(locale);
   const [position, setPosition] = useState(0);
@@ -61,11 +61,11 @@ export function Templates() {
     const element = track.current;
     const frameElement = stage.current;
     if (!element || !frameElement) return;
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const desktop = matchMedia("(min-width: 1024px) and (prefers-reduced-motion: no-preference)");
     let frame = 0;
     const update = () => {
       frame = 0;
-      const fits = !reduced.matches && frameElement.offsetHeight <= window.innerHeight;
+      const fits = desktop.matches && frameElement.offsetHeight <= window.innerHeight;
       setPinned(fits);
       if (!fits) {
         const settled = Math.round(currentPosition.current);
@@ -92,20 +92,20 @@ export function Templates() {
     update();
     window.addEventListener("scroll", requestUpdate, { passive: true });
     window.addEventListener("resize", requestUpdate);
-    reduced.addEventListener("change", requestUpdate);
+    desktop.addEventListener("change", requestUpdate);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("scroll", requestUpdate);
       window.removeEventListener("resize", requestUpdate);
-      reduced.removeEventListener("change", requestUpdate);
+      desktop.removeEventListener("change", requestUpdate);
     };
   }, []);
 
   const showPreview = () => {
     if (pinned || !matchMedia("(max-width: 1023px)").matches) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    requestAnimationFrame(() => preview.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" }));
+    requestAnimationFrame(() => preview.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" }));
   };
   const pick = (index: number) => {
     currentPosition.current = index;
@@ -171,22 +171,38 @@ export function Templates() {
               />
             </div>
             <div className="mt-6 flex items-center justify-center gap-5 max-lg:mt-4 max-lg:flex-col max-lg:gap-3 lg:mx-auto lg:w-full lg:flex-col lg:gap-3 lg:rounded-2xl lg:border lg:border-ink/10 lg:bg-white lg:px-4 lg:py-3 lg:shadow-[0_12px_36px_rgb(18_38_74/0.08)]">
-              <div className="flex items-center justify-between max-lg:flex-col max-lg:gap-3 lg:w-full lg:gap-6">
+              <div className="flex items-center justify-between max-lg:w-full max-lg:flex-col max-lg:gap-3 lg:w-full lg:gap-6">
                 <p className="flex items-baseline justify-center gap-3 text-[17px] leading-[1.4] whitespace-nowrap text-ink-deep">
                   <span className="font-semibold">{templateNames[choice]}</span>
                   <span className="text-[12px] font-normal tracking-[0.08em] text-ink-muted">{String(choiceIndex + 1).padStart(2, "0")} / {String(TEMPLATE_IDS.length).padStart(2, "0")}</span>
                 </p>
-                <div role="group" aria-label={t.pick} className="flex w-full max-w-[320px] gap-1 lg:w-auto">
+                <div role="group" aria-label={t.pick} className="flex w-full max-w-[320px] lg:w-auto lg:gap-1">
                   {TEMPLATE_IDS.map((id, index) => (
                     <button
                       key={id}
                       type="button"
                       aria-label={templateNames[id]}
+                      title={templateNames[id]}
                       aria-pressed={choiceIndex === index}
+                      tabIndex={choiceIndex === index ? 0 : -1}
                       onClick={() => pick(index)}
-                      className="group grid h-9 min-w-0 flex-1 cursor-pointer place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2554b8] lg:h-7 lg:w-6 lg:flex-none"
+                      onKeyDown={(event) => {
+                        const last = TEMPLATE_IDS.length - 1;
+                        const keys: Record<string, number> = {
+                          ArrowLeft: index === 0 ? last : index - 1,
+                          ArrowRight: index === last ? 0 : index + 1,
+                          Home: 0,
+                          End: last,
+                        };
+                        const target = keys[event.key];
+                        if (target === undefined) return;
+                        event.preventDefault();
+                        event.currentTarget.parentElement?.querySelectorAll("button")[target]?.focus({ preventScroll: true });
+                        pick(target);
+                      }}
+                      className="group grid h-10 min-w-0 flex-1 cursor-pointer place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2554b8] lg:h-7 lg:w-6 lg:flex-none"
                     >
-                      <span className="h-0.5 w-4 rounded-full bg-ink transition-transform duration-200 group-hover:scale-x-125" style={{ opacity: 0.2 + 0.8 * Math.max(0, 1 - Math.abs(index - position)) }} />
+                      <span className="h-1 w-5 rounded-full bg-ink lg:h-0.5 lg:w-4 transition-transform duration-200 group-hover:scale-x-125" style={{ opacity: 0.2 + 0.8 * Math.max(0, 1 - Math.abs(index - position)) }} />
                     </button>
                   ))}
                 </div>

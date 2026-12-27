@@ -626,9 +626,9 @@ export function meritEngine() {
     }
     S.sig = {
       head: `${S.tabTitle}|${S.dirty}|${S.saving}`,
-      left: [S.edits, S.open?.id ?? "", S.open?.p ?? -1, presentSig, revealSig, S.focus?.key ?? "", S.lit ? blockKey(S.lit) : "", S.caret].join(),
+      left: [S.edits, S.resume.style.fontSize, S.open?.id ?? "", S.open?.p ?? -1, presentSig, revealSig, S.focus?.key ?? "", S.lit ? blockKey(S.lit) : "", S.caret].join(),
       page: [S.edits, S.resume.template, S.resume.style.font, S.resume.style.accent, S.resume.style.fontSize, S.resume.style.lineHeight, S.resume.style.sectionGap, S.resume.style.margin, S.scale > 1, S.litP.toFixed(3), S.litPrev ? blockKey(S.litPrev) : "", S.lit ? blockKey(S.lit) : "", S.open?.p ?? -1, presentSig, revealSig].join(),
-      insp: `${S.resume.template}|${S.resume.style.accent}|${S.resume.style.font}|${S.resume.style.fontSize}|${S.resume.style.lineHeight}|${S.resume.style.sectionGap}|${S.resume.style.margin}`,
+      insp: `${S.resume.basics.avatar !== null}|${S.resume.basics.showAvatar}|${S.resume.template}|${S.resume.style.accent}|${S.resume.style.font}|${S.resume.style.fontSize}|${S.resume.style.lineHeight}|${S.resume.style.sectionGap}|${S.resume.style.margin}`,
       scroll: scroll.toFixed(2),
       scale: S.scale.toFixed(4),
       pill: String(S.zoom),

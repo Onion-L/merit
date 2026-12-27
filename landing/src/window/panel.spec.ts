@@ -32,3 +32,24 @@ describe("the fields panel's foot", () => {
     expect(en.includes("Add module")).toBe(true);
   });
 });
+
+test("the demo follows the body size and shows the editor's alignment and list tools", () => {
+  const engine = meritEngine();
+  const frame = engine.seek(engine.duration, { style: { fontSize: 12 } });
+  const html = fieldsPanelHTML(frame, "zh");
+  expect(html).toContain('data-testid="input-summary-size"');
+  expect(html).toContain("12 pt");
+  expect(html).toContain('data-testid="input-summary-align"');
+  expect(html).toContain('data-testid="input-skills-ordered"');
+  expect(html).not.toContain('data-testid="input-summary-undo"');
+  expect(frame.sig.left).not.toBe(engine.seek(engine.duration).sig.left);
+});
+
+test("the demo updates the photo switch when a portrait first appears", () => {
+  const engine = meritEngine();
+  const blank = engine.seek(0);
+  const sample = engine.seek(engine.duration);
+  expect(blank.resume.basics.avatar).toBeNull();
+  expect(sample.resume.basics.avatar).not.toBeNull();
+  expect(sample.sig.insp).not.toBe(blank.sig.insp);
+});

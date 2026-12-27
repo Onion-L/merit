@@ -45,6 +45,7 @@ const WIN_COPY: Record<Locale, {
   saving: string;
   dirty: string;
   saved: string;
+  save: string;
   pageIndicator: (total: number) => string;
   sparseLastPage: string;
   fitOnePage: string;
@@ -96,6 +97,7 @@ const WIN_COPY: Record<Locale, {
     saving: "保存中…",
     dirty: "未保存",
     saved: "已保存",
+    save: "保存",
     pageIndicator: (total) => `第 1 页，共 ${total} 页`,
     sparseLastPage: "第 2 页内容较少，可尝试收进一页",
     fitOnePage: "收进一页",
@@ -147,6 +149,7 @@ const WIN_COPY: Record<Locale, {
     saving: "Saving…",
     dirty: "Not saved",
     saved: "Saved",
+    save: "Save",
     pageIndicator: (total) => `Page 1 of ${total}`,
     sparseLastPage: "Page 2 is mostly empty — try fitting on 1 page",
     fitOnePage: "Fit to 1 page",
@@ -336,7 +339,8 @@ function statusHTML(S: Frame, locale: Locale): string {
   const state = S.saving ? "saving" : S.dirty ? "dirty" : "saved";
   const text = state === "saving" ? w.saving : state === "dirty" ? w.dirty : w.saved;
   const icon = state === "saving" ? `<span style="width:12px;height:12px;transform:rotate(${n(S.t * 0.36)}deg)">${ic("loader-circle", 12)}</span>` : state === "dirty" ? '<span class="dot"></span>' : ic("circle-check", 12, OK);
-  return `<div class="save" data-testid="save-state">${icon}${T(text, 11, 14, { color: MUTED, id: "save-text" })}</div>
+  const action = state === "dirty" ? `<span class="save-current" data-testid="save-current">${T(w.save, 11, 14, { weight: 500 })}</span>` : "";
+  return `<div class="save" data-testid="save-state">${icon}${T(text, 11, 14, { color: MUTED, id: "save-text" })}${action}</div>
   ${T(w.pageIndicator(S.totalPages), 11, 14, { color: MUTED, id: "page-indicator", tabular: true })}
 `;
 }
@@ -500,12 +504,13 @@ function richCaret(x: number, y: number): string {
   return `<span class="rcaret" data-testid="rich-editor-caret" style="left:${n(x)}px;top:${n(y + 2)}px;"></span>`;
 }
 
-function richToolbar(id: string, points: boolean, inList = false): string {
-  const tool = (icon: string, name: string, on = false): string => `<span class="tb${on ? " on" : ""}" ${fb(`${id}-${name}`, on ? "toolOn" : "tool")} data-testid="${id}-${name}">${ic(icon, 14, on ? WHITE : undefined)}</span>`;
+function richToolbar(id: string, size: number, points: boolean, inList = false): string {
+  const tool = (icon: string, name: string, on = false): string => `<span class="tb${on ? " on" : ""}" ${fb(`${id}-${name}`, on ? "toolOn" : "tool")} data-testid="${id}-${name}">${ic(icon, 13, on ? WHITE : undefined)}</span>`;
   return `<div class="toolbar" data-testid="${id}-toolbar">
     <div class="tb-group">${tool("bold", "bold")}${tool("italic", "italic")}${tool("underline", "underline")}${tool("link", "link")}</div>
-    ${points ? `<div class="tb-group tb-list">${tool("list", "list", inList)}${tool("indent-increase", "indent")}${tool("indent-decrease", "outdent")}</div>` : ""}
-    ${tool("remove-formatting", "clear")}<div class="tb-group tb-history">${tool("undo-2", "undo")}${tool("redo-2", "redo")}</div>
+    <span class="tb-select" data-testid="${id}-size">${T(`${size} pt`, 11, 14, { color: MUTED, tabular: true })}${ic("chevron-down", 10)}</span>
+    <span class="tb-select" data-testid="${id}-align">${ic("align-left", 11)}${ic("chevron-down", 10)}</span>
+    ${points ? `<div class="tb-list">${tool("list", "list", inList)}${tool("list-ordered", "ordered")}${tool("indent-increase", "indent")}${tool("indent-decrease", "outdent")}${tool("remove-formatting", "clear")}</div>` : tool("remove-formatting", "clear")}
   </div>`;
 }
 
@@ -523,7 +528,7 @@ function richCardHTML(S: Frame, locale: Locale, module: "summary" | "skills", pl
   return `<div class="sec" data-testid="section-wrap-${module}">
   ${sectionTitleHTML(S, module, true, 0, locale)}
   <div class="card${litCard ? " lit" : ""}">
-    ${richToolbar(`input-${module}`, module === "skills")}
+    ${richToolbar(`input-${module}`, S.resume.style.fontSize, module === "skills")}
     <div class="rich" data-h="input-${module}" data-testid="input-${module}" style="height:${height}px;">${body}${caret}</div>
   </div>
 </div>`;
@@ -581,13 +586,13 @@ function workFormHTML(S: Frame, entry: Entry, locale: Locale, closing = false): 
     }
   }
   const descH = Math.max(96, 20 + lines * 16);
-  const height = 318 + descH;
+  const height = 319 + descH;
   if (closing) return { html: "", height };
   if (S.focus?.key === key("description") && S.caret) body += richCaret(12 + textWidth(last, 12), 10 + (lines - 1) * 16);
   const description = `<div class="field" data-testid="field-${id}-description">
   <div class="flabel">${T(w.description, 11, 14, { weight: 500, color: MUTED })}</div>
   <div style="display:flex;flex-direction:column">
-    ${richToolbar(`points-${id}-description`, true, true)}
+    ${richToolbar(`points-${id}-description`, S.resume.style.fontSize, true, true)}
     <div class="rich plist" data-h="points-${id}-description" data-testid="points-${id}-description" style="height:${descH}px;">${body}</div>
   </div>
 </div>`;
@@ -615,7 +620,7 @@ function entryHTML(S: Frame, module: string, entry: Entry, locale: Locale): stri
   <div class="erow" style="height:${rowH}px;">
     <span class="dot${lit ? " lit" : ""}"></span>
     <div class="etoggle" ${fb(`entry-${id}-toggle`, "")} data-testid="entry-${id}-toggle" role="button" aria-label="${esc(title)}">${T(fitText(title, 186, 13, 500), 13, 17, { weight: 500, id: "entry-title", w: textWidth(title, 13, 500) > 186 ? 186 : undefined })}${sub ? T(fitText(sub, 186, 11), 11, 15, { color: MUTED, w: textWidth(sub, 11) > 186 ? 186 : undefined }) : ""}</div>
-    <span class="menu" ${fb(`entry-${id}-menu`, "menu")} data-testid="entry-${id}-menu">${ic("grip-vertical", 16)}</span>
+    <span class="menu" ${fb(`entry-${id}-menu`, "menu")} data-testid="entry-${id}-menu">${ic("grip-vertical", 14)}</span>
   </div>
   ${form}
 </div>`;

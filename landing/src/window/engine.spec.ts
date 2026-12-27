@@ -73,6 +73,6 @@ describe("the window's animation", () => {
     expect(custom.lit).toEqual({ module: "work", entryId: "w1" });
     expect(custom.litP).toBe(1);
     expect(custom.totalPages).toBeGreaterThanOrEqual(1);
-    expect(custom.sig.insp).toBe("twocolumn|#C2410C|georgia|12|1.5|20|70.87");
+    expect(custom.sig.insp).toBe("true|true|twocolumn|#C2410C|georgia|12|1.5|20|70.87");
   });
 });
