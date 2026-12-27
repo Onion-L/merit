@@ -187,32 +187,36 @@ test("turning auto-save on in the settings writes what was waiting", async () =>
 });
 
 test("the window's close saves what was kept and hides it until the Dock asks for it again", async () => {
-  const app = await start({ "merit.settings.v1": BY_HAND });
-  await app.press("text:Sam Taylor — Resume");
-  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+  const app = await open("./testing/ExitCases.tsx", {
+    platform: "macos",
+    width: 1440,
+    height: 900,
+    storage: { "merit.settings.v1": BY_HAND },
+  });
+  await settled(app, () => saved(app).length === 1);
+  await openSample(app);
   await write(app, "id:input-basics-name", "Sam Taylor II");
   expect(app.texts()).toContain("未保存");
   expect(saved(app)[0].basics.name).toBe("Sam Taylor");
+  const graphical = await draws(app);
   const window = app.window("main");
-  try {
-    await window.pressClose();
-  } catch {
-    app.dispose();
-    return;
-  }
+  if (graphical) await app.keyboard.press("f5");
+  else await window.pressClose();
   await settled(app, () => saved(app)[0]?.basics.name === "Sam Taylor II");
-  await app.waitUntil(() => window.state()?.visible === false, { timeout: 5000 });
-  try {
-    await app.reopen();
-  } catch (error) {
-    if ((error as { code?: string })?.code === "ERR_NSH_TEST_UNSUPPORTED") return;
-    throw error;
-  }
-  expect(app.quit()).toBe(false);
-  await app.waitUntil(() => window.state()?.visible === true, { timeout: 5000 });
+  await settled(app, () => graphical ? app.storage()["window-state"] === "hidden" : window.state()?.visible === false);
+  if (graphical) await app.keyboard.press("f6");
+  else await app.reopen();
+  await settled(app, () => graphical ? app.storage()["window-state"] === "focused" : window.state()?.visible === true);
+  expect(graphical ? app.storage()["desktop-quit"] === "allowed" : app.quit()).toBe(false);
   expect(app.value("id:input-basics-name")).toBe("Sam Taylor II");
-  await app.quitRequest();
-  await app.waitUntil(() => app.quit(), { timeout: 5000 });
+  if (graphical) await app.keyboard.press("f7");
+  else await app.quitRequest();
+  await settled(app, () => graphical ? app.storage()["desktop-quit"] === "allowed" : app.quit());
+  if (graphical && app.shows("id:app-title-bar")) {
+    await write(app, "id:input-basics-name", "Sam Taylor III");
+    await window.pressClose();
+    await settled(app, () => saved(app)[0]?.basics.name === "Sam Taylor III" && window.state()?.visible === false);
+  }
 });
 
 test("a change in the form shows on the page at once, can be taken back, and is saved by itself", async () => {
@@ -2371,4 +2375,76 @@ test("saving or closing one draft leaves the other draft untouched", async () =>
   await app.press("id:save-current");
   await settled(app, () => saved(app)[0].basics.name === "Sam A");
   expect(app.accessibility("id:save-state")?.label).toBe("已保存");
+});
+
+async function withRefusedWrites() {
+  const sample = { ...createSampleResume(), id: "sample" };
+  return open("./testing/RefusedWrites.tsx", {
+    platform: "macos",
+    width: 1024,
+    height: 680,
+    storage: { "merit.settings.v1": BY_HAND, [LIBRARY_KEY]: JSON.stringify({ version: 1, resumes: [sample] }) },
+  });
+}
+
+test("a failed save keeps the window and the draft open for retry", async () => {
+  const app = await withRefusedWrites();
+  await settled(app, () => app.shows("id:library"));
+  await openSample(app);
+  await write(app, "id:input-basics-name", "Sam A");
+  const window = app.shows("id:app-title-bar") ? app.window("main") : null;
+  if (window) await window.pressClose();
+  else await app.keyboard.press("f5");
+  await settled(app, () => app.shows("id:save-retry"));
+  expect(app.storage()["window-state"]).toBeUndefined();
+  if (window) expect(window.state()?.visible).toBe(true);
+  expect(saved(app)[0].basics.name).toBe("Sam Taylor");
+  expect(app.value("id:input-basics-name")).toBe("Sam A");
+  await app.press("id:save-retry");
+  await settled(app, () => saved(app)[0].basics.name === "Sam A");
+  expect(app.accessibility("id:save-state")?.label).toBe("已保存");
+});
+
+test("a failed quit from the library keeps a visible way to save the draft again", async () => {
+  const app = await withRefusedWrites();
+  await settled(app, () => app.shows("id:library"));
+  await openSample(app);
+  await write(app, "id:input-basics-name", "Sam A");
+  await app.press("id:tab-library");
+  const graphical = await draws(app);
+  if (graphical) await app.keyboard.press("f7");
+  else await app.quitRequest();
+  await settled(app, () => app.texts().includes("保存失败"));
+  if (graphical) await settled(app, () => app.storage()["desktop-quit"] === "cancelled");
+  else expect(app.quit()).toBe(false);
+  expect(saved(app)[0].basics.name).toBe("Sam Taylor");
+  await app.press("id:library-save-all");
+  await settled(app, () => !app.shows("id:library-unsaved"));
+  expect(saved(app)[0].basics.name).toBe("Sam A");
+});
+
+test("leaving the web editor with a draft asks before exit, a saved resume can leave directly", async () => {
+  const app = await open("./testing/ExitCases.tsx", {
+    platform: "web",
+    width: 1440,
+    height: 900,
+    storage: { "merit.settings.v1": BY_HAND },
+  });
+  await settled(app, () => saved(app).length === 1);
+  await openSample(app);
+  await write(app, "id:input-basics-name", "Sam A");
+  const graphical = await draws(app);
+  if (graphical) {
+    await app.keyboard.press("f8");
+    await settled(app, () => app.storage()["browser-quit"] === "blocked");
+  } else {
+    await app.quitRequest();
+    expect(app.storage()["browser-quit"]).toBeUndefined();
+  }
+  expect(saved(app)[0].basics.name).toBe("Sam Taylor");
+  await app.press("id:save-current");
+  await settled(app, () => saved(app)[0].basics.name === "Sam A");
+  if (graphical) await app.keyboard.press("f8");
+  else await app.quitRequest();
+  await settled(app, () => app.storage()["browser-quit"] === "allowed");
 });

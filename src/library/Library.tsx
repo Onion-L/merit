@@ -4,7 +4,7 @@ import { tx, relativeTime, templateDescription, templateName } from "../i18n";
 import { sampleIn } from "../domain/sample";
 import { isResumeEmpty, templateIds } from "../domain/resume";
 import type { Resume, TemplateId } from "../domain/resume";
-import { library, unsavedResumes } from "../store/library";
+import { library, librarySaveState, unsavedResumes } from "../store/library";
 import { openResume } from "../store/session";
 import { uiLanguage } from "../store/settings";
 import { A4, paper } from "../layout/document";
@@ -239,12 +239,16 @@ export function Library() {
               </View>
               <NewResumeMenu testID="library-new" variant="primary" iconOnly={false} />
             </View>
-            <If when={unsavedResumes().length > 0}>
+            <If when={unsavedResumes().length > 0 || librarySaveState() === "error"}>
               <View class="flex-row items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2" testID="library-unsaved">
-                <View class="size-1.5 shrink-0 rounded-full bg-muted-control" />
-                <Text class="min-w-0 flex-1 text-xs text-muted-foreground">{tx("library.unsavedCount", { count: unsavedResumes().length })}</Text>
+                <If when={librarySaveState() === "error"} else={<View class="size-1.5 shrink-0 rounded-full bg-muted-control" />}>
+                  <Icon name="circle-alert" size={14} class="tint-destructive" />
+                </If>
+                <Text class="min-w-0 flex-1 text-xs text-muted-foreground">
+                  {librarySaveState() === "error" ? tx("status.saveError") : tx("library.unsavedCount", { count: unsavedResumes().length })}
+                </Text>
                 <Button variant="secondary" size="sm" onPress={() => void saveAll()} testID="library-save-all">
-                  {tx("library.saveAll")}
+                  {tx(unsavedResumes().length ? "library.saveAll" : "common.retry")}
                 </Button>
               </View>
             </If>

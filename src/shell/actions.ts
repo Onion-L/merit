@@ -1,7 +1,7 @@
 import { tx } from "../i18n";
 import { createResume } from "../domain/resume";
 import type { Resume, TemplateId } from "../domain/resume";
-import { addResume, discardChanges, duplicateResume, forgetHistory, library, removeResume, renameResume, restoreResume, saveNow, uniqueName, unsavedResumes } from "../store/library";
+import { addResume, discardChanges, duplicateResume, forgetHistory, library, librarySaveState, removeResume, renameResume, restoreResume, saveNow, uniqueName, unsavedResumes } from "../store/library";
 import { closeResume, openResume } from "../store/session";
 import { choose, confirm } from "../ui/dialog";
 import { toast } from "../ui/toast";
@@ -45,8 +45,9 @@ export async function closeTab(id: string): Promise<void> {
 }
 
 export async function saveAll(): Promise<void> {
-  if (unsavedResumes().length === 0) return;
+  if (unsavedResumes().length === 0 && librarySaveState() !== "error") return;
   const saved = await saveNow();
+  if (saved && librarySaveState() !== "saved") return;
   toast({ title: tx(saved ? "library.savedAll" : "status.saveError"), tone: saved ? "success" : "error" });
 }
 

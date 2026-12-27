@@ -302,7 +302,8 @@ export const zh = {
   "settings.light": "浅色",
   "settings.dark": "深色",
   "settings.autoSave": "自动保存",
-  "settings.autoSaveHint": "关闭时，改动只在保存（⌘S）或离开应用时写入。",
+  "settings.autoSaveHint": "关闭自动保存后，点「保存」或按 ⌘S 保存当前简历。关闭窗口或退出应用时会保存全部修改。",
+  "settings.webSaveHint": "关闭自动保存后，请在刷新或离开网页前保存简历。",
   "settings.localFirst": "简历只保存在这台设备上，不需要账号。",
   "settings.version": "版本 %{version}",
 

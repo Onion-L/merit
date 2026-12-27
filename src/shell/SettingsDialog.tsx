@@ -1,4 +1,4 @@
-import { Text, View, appInfo } from "nsh";
+import { Text, View, appInfo, platform } from "nsh";
 import { tx } from "../i18n";
 import { appearanceChoice, autoSaveChoice, chooseAppearance, chooseAutoSave, chooseLanguage, languageChoice } from "../store/settings";
 import type { Appearance, LanguageChoice } from "../store/settings";
@@ -35,7 +35,7 @@ export function SettingsDialog() {
       </View>
       <View class="flex-col gap-1">
         <Text class="text-xs text-muted-foreground">{tx("settings.localFirst")}</Text>
-        <Text class="text-[11px] text-faint-foreground">{tx("settings.autoSaveHint")}</Text>
+        <Text class="text-[11px] text-faint-foreground">{tx(platform.os === "web" ? "settings.webSaveHint" : "settings.autoSaveHint")}</Text>
         <Text class="text-[11px] text-faint-foreground">{tx("settings.version", { version: appInfo().version ?? "" })}</Text>
       </View>
     </Dialog>

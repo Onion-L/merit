@@ -304,7 +304,8 @@ export const en: Record<MessageKey, string> = {
   "settings.light": "Light",
   "settings.dark": "Dark",
   "settings.autoSave": "Auto-save",
-  "settings.autoSaveHint": "When off, changes are written when you save (⌘S) or when the app quits.",
+  "settings.autoSaveHint": "With auto-save off, click Save or press ⌘S to save this resume. Closing the window or quitting saves all changes.",
+  "settings.webSaveHint": "With auto-save off, save your changes before reloading or leaving this page.",
   "settings.localFirst": "Your resumes stay on this device. No account needed.",
   "settings.version": "Version %{version}",
 

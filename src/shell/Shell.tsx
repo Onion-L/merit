@@ -1,5 +1,5 @@
 import { Application, currentWindow, isAvailable } from "nsh/desktop";
-import { View, effect, keymap } from "nsh";
+import { View, effect, keymap, platform } from "nsh";
 import { findResume, librarySaveState, saveNow } from "../store/library";
 import { autoSaveChoice } from "../store/settings";
 import { activeResumeId, openTabs } from "../store/session";
@@ -13,6 +13,7 @@ import { ImportDialog } from "../platform/importer";
 import { AppHeader } from "./AppHeader";
 import { SettingsDialog } from "./SettingsDialog";
 import { newBlankResume } from "./actions";
+import { desktopEvents, quitFromWeb } from "./exit";
 import { requestImport, showSettings } from "./overlays";
 
 function Screens() {
@@ -36,22 +37,16 @@ function Screens() {
 
 function saveBeforeLeaving() {
   effect(() => {
+    if (platform.os === "web") return Application.on("quitRequest", () => quitFromWeb(Application));
     if (!isAvailable) return;
-    const stops = [
-      Application.on("quitRequest", async () => {
-        await saveNow();
-        Application.quit();
-      }),
-    ];
     const window = currentWindow();
-    stops.push(Application.on("reopen", () => window.focus()));
+    const events = desktopEvents(Application, window);
     window.set({ closeOnPress: false });
-    stops.push(
-      window.on("closePress", async () => {
-        await saveNow();
-        window.hide();
-      }),
-    );
+    const stops = [
+      Application.on("quitRequest", events.quitRequest),
+      Application.on("reopen", events.reopen),
+      window.on("closePress", events.closePress),
+    ];
     return () => stops.forEach((stop) => stop());
   });
 }
