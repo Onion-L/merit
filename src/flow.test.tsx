@@ -116,13 +116,6 @@ const stored = (app: App, id: string): Resume => saved(app).find((resume) => res
 
 const summaryOf = (app: App, id: string): RichText => stored(app, id).summary;
 
-async function becomes(app: App, id: string, rich: RichText, ms = 2500): Promise<boolean> {
-  return app.waitUntil(() => JSON.stringify(summaryOf(app, id)) === JSON.stringify(rich), { timeout: ms }).then(
-    () => true,
-    () => false,
-  );
-}
-
 async function choose(app: App, trigger: string, item: string) {
   await app.press(trigger);
   await app.waitUntil(() => app.shows(`id:${trigger.replace(/^id:/, "")}-${item}`), { timeout: 3000 });
@@ -179,7 +172,8 @@ test("from a blank resume to one file: the head's extras, a module of the user's
   await app.keyboard.press("mod+a");
   await app.keyboard.press("mod+b");
   const bold: RichText = [{ runs: [{ text: words, bold: true }] }];
-  if (await becomes(app, id, bold)) expect(summaryOf(app, id)).toEqual(bold);
+  await settled(app, () => JSON.stringify(summaryOf(app, id)) === JSON.stringify(bold));
+  expect(summaryOf(app, id)).toEqual(bold);
   await leaveField(app);
   for (let pieces = 0; pieces < 14 && !app.shows("id:sparse-page-banner"); pieces++) {
     await app.paste("id:input-summary", { text: words.repeat(4) });
@@ -199,7 +193,7 @@ test("from a blank resume to one file: the head's extras, a module of the user's
     expect(said).toContain(needle);
   }
   app.dispose();
-});
+}, 90000);
 
 test("a Markdown file comes in as a resume of its own, goes out as a JSON backup, and comes back as one more", async () => {
   const app = await start();

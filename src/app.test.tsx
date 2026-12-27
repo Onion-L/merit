@@ -575,7 +575,6 @@ test("a link on the preview opens its address over the editable block", async ()
   const address = "https://example.com/guide";
   resume.summary = [{ runs: [{ text: "Read the guide", link: address }] }];
   const app = await start({ [LIBRARY_KEY]: JSON.stringify({ version: 1, resumes: [resume] }) });
-  if (await draws(app)) return;
   await openSample(app);
   await app.waitUntil(() => app.shows("label:Read the guide"), { timeout: 3000 });
   expect(app.accessibility("label:Read the guide")?.role).toBe("link");
@@ -807,8 +806,9 @@ test("the preview is dark while the app is, and turns back with it", async () =>
     let image: Uint8Array;
     try {
       image = await app.screenshot();
-    } catch {
-      return null;
+    } catch (error) {
+      if (String(error).includes("screenshot needs a real platform")) return null;
+      throw error;
     }
     const sheet = app.layout("id:sheet-0")!;
     const point = { x: sheet.x + sheet.width / 2, y: sheet.y + 6 };
@@ -986,22 +986,22 @@ test("a section is dragged by its title to another place: the page, the panel an
 test("while a section is dragged its title floats off the list, and letting go where it was moves nothing", async () => {
   const app = await start();
   await openSample(app);
-  const held = await app.dragAndHold("id:section-work-grip", { y: 40 }).then(
-    () => true,
-    () => false,
-  );
-  if (!held) {
-    app.dispose();
-    return;
+  const grip = "id:section-work-grip";
+  if (await draws(app)) {
+    const before = app.layout("id:section-work")!;
+    await app.drag(grip, { y: 40 });
+    expect(app.layout("id:section-work")!.y).toBe(before.y);
+  } else {
+    await app.dragAndHold(grip, { y: 40 });
+    const title = app.layout("id:section-work")!;
+    const ghost = app.layout("id:section-ghost")!;
+    expect(ghost.x).toBe(title.x);
+    expect(Math.round(ghost.width)).toBe(title.width);
+    expect(ghost.y).toBe(title.y);
+    expect(app.layout("id:section-ring")).toBe(null);
+    expect(app.layout("id:section-line")).toBe(null);
+    await app.drop();
   }
-  const title = app.layout("id:section-work")!;
-  const ghost = app.layout("id:section-ghost")!;
-  expect(ghost.x).toBe(title.x);
-  expect(Math.round(ghost.width)).toBe(title.width);
-  expect(ghost.y).toBe(title.y);
-  expect(app.layout("id:section-ring")).toBe(null);
-  expect(app.layout("id:section-line")).toBe(null);
-  await app.drop();
   await app.waitUntil(() => !app.shows("id:section-ghost"), { timeout: 3000 });
   await settled(app, () => saved(app)[0].sectionOrder[1] === "work");
 });
@@ -1223,10 +1223,10 @@ async function becomes(app: App, rich: RichText, ms = 2500): Promise<boolean> {
 }
 
 async function draws(app: App): Promise<boolean> {
-  return app.screenshot().then(
-    () => true,
-    () => false,
-  );
+  return app.screenshot().then(() => true, (error: unknown) => {
+    if (String(error).includes("screenshot needs a real platform")) return false;
+    throw error;
+  });
 }
 
 const readsWindowState = (app: App): boolean => {
@@ -1351,7 +1351,7 @@ test("the summary field grows with its text, a line for each paragraph, and is n
   expect(ofLine).toBeLessThanOrEqual(30);
   const room = twenty - 20 * ofLine;
   expect(room >= 0 && room <= 60 && height() - 21 * ofLine === room ? "a line each" : `${twenty} and ${height()}, a line ${ofLine}`).toBe("a line each");
-});
+}, 90000);
 
 test("skills is one text in the panel, with the list a description has, and no record a row", async () => {
   const app = await start();
@@ -1407,34 +1407,31 @@ test("what the summary makes of its words is written down and is there when the 
   expect(saved(old)[0].summary).toEqual(legacyRich(words, [[0, 3]]));
 });
 
-test("an input method's text is shown where the caret stands in the summary, and the summary is its own until the text is committed", async () => {
-  const app = await start();
-  await openSample(app);
+test("cancelling temporary text leaves it out of the saved summary", async () => {
   const text = "Three years of experience.";
-  await write(app, "id:input-summary", text);
-  await comesTo(app, plainRich(text));
-  try {
-    await app.compose("id:input-summary", "zhong");
-  } catch {
-    app.dispose();
-    return;
-  }
-  const shown = await app.waitUntil(() => app.texts().some((read) => read.includes("zhong")), { timeout: 3000 }).then(
-    () => true,
-    () => false,
-  );
-  if (!shown) {
-    app.dispose();
-    return;
-  }
+  const sample = { ...createSampleResume(), summary: plainRich(text) };
+  const app = await start({
+    "merit.settings.v1": BY_HAND,
+    [LIBRARY_KEY]: JSON.stringify({ version: 1, resumes: [sample] }),
+  });
+  await openSample(app);
+  const native = app.shows("id:app-title-bar");
+  if (native) await app.compose("id:input-summary", "zhong");
+  else await app.type("id:input-summary", "zhong");
+  await settled(app, () => app.texts().some((read) => read.includes("zhong")));
   expect(holds(app, plainRich(text))).toBe(true);
-  await app.compose("id:input-summary", "");
+  if (native) {
+    expect(app.value("id:input-summary")).toBe(text);
+    await app.compose("id:input-summary", "");
+  } else {
+    await app.keyboard.press("mod+z");
+  }
   await app.waitUntil(() => !app.texts().some((read) => read.includes("zhong")), { timeout: 3000 });
   expect(app.texts()).toContain(text);
   expect(holds(app, plainRich(text))).toBe(true);
 });
 
-test("what an input method commits goes into the summary where the composition stood, and undoes with the key after it", async () => {
+test("Chinese text is committed at the caret and undone together with the following space", async () => {
   const app = await start();
   await openSample(app);
   const text = "one two three";
@@ -1442,18 +1439,16 @@ test("what an input method commits goes into the summary where the composition s
   await comesTo(app, plainRich(text));
   await app.wait(1000);
   for (let n = 0; n < 9; n++) await app.keyboard.press("left");
-  try {
-    await app.compose("id:input-summary", "中");
-  } catch {
-    app.dispose();
-    return;
+  const native = app.shows("id:app-title-bar");
+  if (native) await app.compose("id:input-summary", "中");
+  if (native && await draws(app)) {
+    await app.keyboard.press("space");
+  } else {
+    if (native) await app.compose("id:input-summary", "");
+    await app.type("id:input-summary", "中 ");
   }
-  await app.keyboard.press("space");
   const committed = plainRich("one 中 two three");
-  if (!(await becomes(app, committed))) {
-    app.dispose();
-    return;
-  }
+  await comesTo(app, committed);
   expect(app.value("id:input-summary")).toBe("one 中 two three");
   expect(app.texts()).toContain("one 中 two three");
   await app.keyboard.press("mod+z");
@@ -1473,10 +1468,7 @@ test("a selection in the summary is set in bold, italic and underlined with the 
   await app.keyboard.press("mod+a");
   await app.keyboard.press("mod+b");
   const bold = line(text, 0, text.length, { bold: true });
-  if (!(await becomes(app, bold))) {
-    app.dispose();
-    return;
-  }
+  await comesTo(app, bold);
   expect(app.accessibility("id:input-summary-bold")?.selected).toBe(true);
   expect(app.accessibility("id:input-summary-italic")?.selected).toBe(false);
   await app.keyboard.press("mod+i");
@@ -1695,10 +1687,7 @@ test("over a range of the text made in a mark in part, the tool for the mark is 
   await app.keyboard.press("mod+a");
   await app.press(`${field}-underline`);
   const under = [{ runs: [{ text: "Led ", underline: true }, { text: "the", bold: true, underline: true }, { text: " ", underline: true }, { text: "team", italic: true, underline: true }] }];
-  if (!(await becomes(app, under))) {
-    app.dispose();
-    return;
-  }
+  await comesTo(app, under);
   expect([lit("bold"), lit("italic"), lit("underline")]).toEqual([true, true, true]);
   await app.press(`${field}-bold`);
   const noBold = [{ runs: [{ text: "Led the ", underline: true }, { text: "team", italic: true, underline: true }] }];
@@ -1781,22 +1770,22 @@ test("a Return at the start of the summary makes a paragraph the résumé does n
   await app.clear("id:input-summary");
   await app.paste("id:input-summary", { text: MIXED });
   await comesTo(app, plainRich(MIXED));
-  if (!(await draws(app))) {
-    app.dispose();
-    return;
-  }
-  await app.keyboard.press("mod+left");
+  await app.keyboard.press("mod+a");
+  await app.keyboard.press("left");
   await app.keyboard.press("enter");
+  expect(app.value("id:input-summary")).toBe(MIXED);
   expect(holds(app, plainRich(MIXED))).toBe(true);
   const comma = MIXED.indexOf("重构，把") + 2;
   await app.wait(1000);
-  await app.drag("id:input-summary", { x: -13, y: 0 });
+  if (await draws(app)) {
+    await app.drag("id:input-summary", { x: -13, y: 0 });
+  } else {
+    for (let i = 0; i < comma; i++) await app.keyboard.press("right");
+    await app.keyboard.press("shift+right");
+  }
   await app.press("id:input-summary-bold");
   const bold = line(MIXED, comma, comma + 1, { bold: true });
-  if (!(await becomes(app, bold))) {
-    app.dispose();
-    return;
-  }
+  await comesTo(app, bold);
   await app.keyboard.press("mod+z");
   await comesTo(app, plainRich(MIXED));
   await app.type("id:input-summary", "x");

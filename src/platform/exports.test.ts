@@ -68,9 +68,9 @@ test("loading the app font invalidates widths measured with the fallback face", 
   expect(Math.abs(after - fresh)).toBeLessThan(0.1);
 });
 
-test("the web editor indents the text of a nested point past its parent", async () => {
+test("the editor indents the text of a nested point past its parent", async () => {
   const app = await canvasHost();
-  if (!app || !app.texts().includes("web")) return;
+  if (!app) return;
   await app.setColorScheme("light");
   await app.press("id:show-points");
   await app.waitUntil(() => app.value("id:points")?.includes("MMMMMMMM") === true, { timeout: 5000 });
