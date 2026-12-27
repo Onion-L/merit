@@ -11,9 +11,9 @@ import { tx } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { findResume } from "../store/library";
 import { closeExport, exportRequest } from "../shell/overlays";
-import { canWriteFiles, deliver } from "./files";
+import { defaultDestination, deliver } from "./files";
 import { canShare, offer } from "./share";
-import type { MadeFile } from "./files";
+import type { Destination, MadeFile } from "./files";
 import { saveWithPanel, nameOfPath } from "./savePanel";
 import { exportFormats, makeExport } from "./exports";
 import type { ExportFormat } from "./exports";
@@ -34,26 +34,36 @@ const looks: Record<ExportFormat, Look> = {
   json: { icon: "braces", label: "export.json", description: "export.jsonDescription", copy: true },
 };
 
-export function ExportDialog() {
+export function ExportDialog(props: { destination?: Destination }) {
   const resume = () => findResume(exportRequest() ?? "");
   const busy = signal<ExportFormat | null>(null);
-  const failed = signal(false);
-  const last = signal<ExportFormat | null>(null);
+  const failed = signal<{ format: ExportFormat; copy: boolean } | null>(null);
   effect(() => {
-    if (resume() !== undefined) failed.set(false);
+    if (exportRequest() === null) failed.set(null);
   });
 
   const close = () => {
     if (busy() === null) closeExport();
   };
 
-  const run = async (format: ExportFormat) => {
+  const run = async (format: ExportFormat, copy = false) => {
     const current = resume();
     if (!current || busy() !== null) return;
     busy.set(format);
-    last.set(format);
+    failed.set(null);
     try {
-      const given = await give(await makeExport(current, format), fileStem(current.name));
+      const files = await makeExport(current, format);
+      if (copy) {
+        const result = await Clipboard.writeText(new TextDecoder().decode(files[0].bytes));
+        if (result === "failed") {
+          failed.set({ format, copy });
+          return;
+        }
+        closeExport();
+        toast({ title: tx(result === "written" ? "export.copied" : "export.copyRequested"), tone: result === "written" ? "success" : "info" });
+        return;
+      }
+      const given = await give(files, fileStem(current.name), props.destination ?? defaultDestination());
       closeExport();
       if (given.how === "cancelled") return;
       const body = given.how === "downloaded" ? "export.downloadedBody" : given.how === "panel" ? "export.savedBody" : "export.doneBody";
@@ -67,22 +77,9 @@ export function ExportDialog() {
       });
       if (given.how === "exports") await offer(given.paths, current.name);
     } catch {
-      failed.set(true);
+      failed.set({ format, copy });
     } finally {
       busy.set(null);
-    }
-  };
-
-  const copy = async (format: "markdown" | "json") => {
-    const current = resume();
-    if (!current || busy() !== null) return;
-    try {
-      const [file] = await makeExport(current, format);
-      await Clipboard.writeText(new TextDecoder().decode(file.bytes));
-      closeExport();
-      toast({ title: tx("export.copied"), tone: "success" });
-    } catch {
-      failed.set(true);
     }
   };
 
@@ -90,6 +87,7 @@ export function ExportDialog() {
     <Dialog
       open={resume() !== undefined}
       onOpenChange={close}
+      busy={busy() !== null}
       title={tx("export.title")}
       description={resume()?.name}
       width={440}
@@ -103,8 +101,8 @@ export function ExportDialog() {
             <Button
               variant="primary"
               onPress={() => {
-                failed.set(false);
-                if (last()) void run(last()!);
+                const retry = failed();
+                if (retry) void run(retry.format, retry.copy);
               }}
               testID="export-retry"
             >
@@ -127,18 +125,18 @@ export function ExportDialog() {
           <View class="size-10 items-center justify-center rounded-full bg-destructive/10">
             <Icon name="circle-alert" size={20} class="tint-destructive" />
           </View>
-          <Text class="text-[14px] font-semibold text-foreground">{tx("export.failedTitle")}</Text>
-          <Text class="max-w-[320px] text-[12.5px] leading-5 text-muted-foreground">{tx("export.failedBody")}</Text>
+          <Text class="text-[14px] font-semibold text-foreground">{tx(failed()?.copy ? "export.copyFailedTitle" : "export.failedTitle")}</Text>
+          <Text class="max-w-[320px] text-[12.5px] leading-5 text-muted-foreground">{tx(failed()?.copy ? "export.copyFailedBody" : "export.failedBody")}</Text>
         </View>
       ) : (
         <View class="flex-col gap-0.5 rounded-lg bg-well p-1">
           {exportFormats.map((format) => {
             const look = looks[format];
-            const working = busy() !== null;
             return (
               <View class="flex-row items-center rounded-md" testID={`export-row-${format}`}>
                 <BaseButton
-                  class={`group min-w-0 flex-1 flex-row items-center gap-3 rounded-md px-2.5 py-2 text-left ${feedback} hover:bg-surface focus-visible:bg-surface active:bg-surface ${working ? "pointer-events-none opacity-60" : ""}`}
+                  class={`group min-w-0 flex-1 flex-row items-center gap-3 rounded-md px-2.5 py-2 text-left ${feedback} hover:bg-surface focus-visible:bg-surface active:bg-surface ${busy() !== null ? "pointer-events-none opacity-60" : ""}`}
+                  disabled={busy() !== null}
                   onPress={() => void run(format)}
                   accessibilityLabel={`${tx(look.label)}: ${tx(look.description)}`}
                   testID={`export-${format}`}
@@ -161,12 +159,12 @@ export function ExportDialog() {
                 {look.copy ? (
                   <IconButton
                     icon="copy"
-                    label={tx("common.copy")}
+                    label={tx("export.copyFormat", { format: tx(look.label) })}
                     iconSize={14}
                     box={28}
-                    class={working ? "mr-1 opacity-40" : "mr-1"}
-                    disabled={working}
-                    onPress={() => void copy(format as "markdown" | "json")}
+                    class="mr-1 disabled:opacity-40"
+                    disabled={busy() !== null}
+                    onPress={() => void run(format, true)}
                     testID={`export-copy-${format}`}
                   />
                 ) : null}
@@ -181,10 +179,10 @@ export function ExportDialog() {
 
 type Delivery = "panel" | "exports" | "downloaded" | "cancelled";
 
-async function give(files: MadeFile[], stem: string): Promise<{ how: Delivery; paths: string[]; names: string }> {
-  if (!canWriteFiles()) {
+async function give(files: MadeFile[], stem: string, destination: Destination): Promise<{ how: Delivery; paths: string[]; names: string }> {
+  if (destination === "web") {
     const out = files.length > 1 ? [zipFiles(files, `${stem}.zip`)] : files;
-    const given = await deliver(out);
+    const given = await deliver(out, destination);
     return {
       how: "downloaded",
       paths: given.flatMap((file) => (file.path ? [file.path] : [])),
@@ -196,7 +194,7 @@ async function give(files: MadeFile[], stem: string): Promise<{ how: Delivery; p
     if (saved.cancelled) return { how: "cancelled", paths: [], names: "" };
     return { how: "panel", paths: saved.paths, names: saved.paths.map(nameOfPath).join(", ") };
   } catch {
-    const given = await deliver(files);
+    const given = await deliver(files, destination);
     return {
       how: "exports",
       paths: given.flatMap((file) => (file.path ? [file.path] : [])),

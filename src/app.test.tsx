@@ -843,40 +843,37 @@ test("the preview is dark while the app is, and turns back with it", async () =>
   await app.press("id:settings");
 });
 
-test("exporting says what it made, or that it could not", async () => {
-  const app = await start();
-  await app.press("text:Sam Taylor — Resume");
-  await app.waitUntil(() => app.texts().includes("导出"), { timeout: 5000 });
+async function exporting(scenario: "default" | "desktop" | "retry" = "default") {
+  const app = await open("./testing/ExportCases.tsx", {
+    width: 1440,
+    height: 900,
+    platform: scenario === "retry" ? "web" : "macos",
+    storage: { "merit.settings.v1": CHINESE, "export-case": scenario },
+  });
+  await settled(app, () => saved(app).length === 1 && app.shows("id:app-header"));
+  return app;
+}
+
+test("exporting names the file and says whether it was saved or handed to the browser", async () => {
+  const app = await exporting();
+  const before = app.storage()[LIBRARY_KEY];
+  await openSample(app);
+  const desktop = app.shows("id:app-title-bar");
   await app.press("id:export");
-  await app.waitUntil(() => app.shows("id:export-json"), { timeout: 3000 });
+  await settled(app, () => app.shows("id:export-json"));
   await app.press("id:export-json");
-  await app.waitUntil(() => app.texts().includes("导出失败") || app.texts().includes("已导出"), { timeout: 8000 });
-  if (app.texts().includes("导出失败")) {
-    expect(app.texts()).toContain("没有生成任何文件，简历本身没有受影响。");
-    await app.press("id:export-failed-close");
-  } else {
-    await app.waitUntil(() => !app.shows("id:export-dialog"), { timeout: 3000 });
-  }
-  expect(saved(app).length).toBe(1);
+  await settled(app, () => !app.shows("id:export-dialog") && app.texts().includes("已导出"));
+  expect(app.texts()).toContain(desktop ? "Sam Taylor — Resume.json 已保存。" : "Sam Taylor — Resume.json 已交给浏览器下载。");
+  const requests = JSON.parse(app.storage()[desktop ? "panel-requests" : "download-requests"] ?? "[]");
+  expect(requests.length).toBe(1);
+  const text = desktop ? requests[0][0].text : new TextDecoder().decode(Uint8Array.from(atob(requests[0].base64), (char) => char.charCodeAt(0)));
+  expect(JSON.parse(text)).toEqual({ format: "merit-resume", version: 1, resume: saved(app)[0] });
+  expect(app.storage()[LIBRARY_KEY]).toBe(before);
 });
 
 test("a desktop export goes through the save panel, and a cancelled panel writes nothing", async () => {
-  const asked: { name: string; bytes: Uint8Array }[][] = [];
-  const app = await open("../App.tsx", {
-    width: 1440,
-    height: 900,
-    platform: "macos",
-    storage: { "merit.settings.v1": CHINESE },
-    modules: {
-      "merit-native": {
-        "SavePanel.save": (_title: string, _button: string, files: { name: string; bytes: Uint8Array }[]) => {
-          asked.push(files);
-          return asked.length === 1 ? { cancelled: false, paths: files.map((file) => `/tmp/${file.name}`) } : { cancelled: true, paths: [] };
-        },
-      },
-    },
-  });
-  await app.waitUntil(() => app.shows("id:app-header") && app.texts().length > 6 && app.storage()[LIBRARY_KEY] !== undefined, { timeout: 10000 });
+  const app = await exporting("desktop");
+  const asked = (): { name: string; text: string }[][] => JSON.parse(app.storage()["panel-requests"] ?? "[]");
   await openSample(app);
   await app.press("id:export");
   await app.waitUntil(() => app.shows("id:export-json"), { timeout: 3000 });
@@ -884,41 +881,21 @@ test("a desktop export goes through the save panel, and a cancelled panel writes
   await app.waitUntil(() => app.texts().includes("Sam Taylor — Resume.json 已保存。"), { timeout: 8000 });
   expect(app.shows("id:export-dialog")).toBe(false);
   expect(app.shows("id:toast-action-1")).toBe(false);
-  expect(asked.length).toBe(1);
-  expect(asked[0][0].name).toBe("Sam Taylor — Resume.json");
-  expect(Object.keys(asked[0][0].bytes as object).length).toBeGreaterThan(100);
+  expect(asked().length).toBe(1);
+  expect(asked()[0][0].name).toBe("Sam Taylor — Resume.json");
+  expect(JSON.parse(asked()[0][0].text)).toEqual({ format: "merit-resume", version: 1, resume: saved(app)[0] });
   await app.press("id:export");
   await app.waitUntil(() => app.shows("id:export-json"), { timeout: 3000 });
   await app.press("id:export-json");
   await app.waitUntil(() => !app.shows("id:export-dialog"), { timeout: 3000 });
-  expect(asked.length).toBe(2);
+  expect(asked().length).toBe(2);
+  expect(asked()[1]).toEqual(asked()[0]);
   expect(app.texts().filter((text) => text === "已导出").length).toBe(1);
   expect(app.texts().includes("导出失败")).toBe(false);
 });
 
 test("a failed browser download can be retried with the same backup and no changes to the library", async () => {
-  const downloads: unknown[] = [];
-  const app = await open("../App.tsx", {
-    platform: "web",
-    width: 1440,
-    height: 900,
-    storage: { "merit.settings.v1": CHINESE },
-    host: {
-      handlers: {
-        "files.download": (request: unknown) => {
-          downloads.push(request);
-          if (downloads.length === 1) throw new Error("Download failed");
-          return true;
-        },
-      },
-    },
-  }).catch((error: unknown) => {
-    if ((error as { code?: string })?.code === "ERR_NSH_TEST_UNSUPPORTED") return null;
-    throw error;
-  });
-  if (!app) return;
-
-  await settled(app, () => saved(app).length === 1);
+  const app = await exporting("retry");
   const before = app.storage()[LIBRARY_KEY];
   const [resume] = saved(app);
   await openSample(app);
@@ -931,6 +908,7 @@ test("a failed browser download can be retried with the same backup and no chang
 
   await app.press("id:export-retry");
   await app.waitUntil(() => !app.shows("id:export-dialog") && app.texts().includes("已导出"), { timeout: 6000 });
+  const downloads = JSON.parse(app.storage()["download-requests"] ?? "[]");
   expect(downloads.length).toBe(2);
   expect(downloads[1]).toEqual(downloads[0]);
   const request = downloads[1] as { name: string; type: string; base64: string };
@@ -2387,6 +2365,20 @@ async function withRefusedWrites() {
     storage: { "merit.settings.v1": BY_HAND, [LIBRARY_KEY]: JSON.stringify({ version: 1, resumes: [sample] }) },
   });
 }
+
+test("a refused clipboard write retries copying the chosen format without exporting a file", async () => {
+  const app = await withRefusedWrites();
+  await settled(app, () => app.shows("id:library"));
+  await openSample(app);
+  await app.press("id:export");
+  await app.press("id:export-copy-json");
+  expect(app.shows("id:export-failed")).toBe(true);
+  expect(app.texts()).toContain("复制失败");
+  expect(app.texts()).not.toContain("已复制到剪贴板");
+  await app.press("id:export-retry");
+  await settled(app, () => !app.shows("id:export-dialog"));
+  expect(JSON.parse(app.storage()["clipboard"])).toEqual({ format: "merit-resume", version: 1, resume: saved(app)[0] });
+});
 
 test("a failed save keeps the window and the draft open for retry", async () => {
   const app = await withRefusedWrites();

@@ -9,6 +9,7 @@ import { Library } from "../library/Library";
 import { TemplateChooser } from "../library/TemplateChooser";
 import { Editor } from "../editor/Editor";
 import { ExportDialog } from "../platform/exporter";
+import type { Destination } from "../platform/files";
 import { ImportDialog } from "../platform/importer";
 import { AppHeader } from "./AppHeader";
 import { SettingsDialog } from "./SettingsDialog";
@@ -62,7 +63,7 @@ function appKeys() {
   effect(() => keymap.bind({ "mod+i": requestImport }, { when: "always" }));
 }
 
-export function Shell() {
+export function Shell(props: { exportDestination?: Destination }) {
   saveBeforeLeaving();
   saveOnAutoSave();
   appKeys();
@@ -70,7 +71,7 @@ export function Shell() {
     <View class="min-h-0 flex-1 flex-col" testID="shell">
       <AppHeader />
       <Screens />
-      <ExportDialog />
+      <ExportDialog destination={props.exportDestination} />
       <ImportDialog />
       <TemplateChooser />
       <SettingsDialog />

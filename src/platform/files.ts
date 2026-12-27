@@ -16,7 +16,9 @@ export interface Given {
   name: string;
 }
 
-export const canWriteFiles = (): boolean => platform.os !== "web";
+export type Destination = "desktop" | "web";
+
+export const defaultDestination = (): Destination => platform.os === "web" ? "web" : "desktop";
 
 export const exportsFolder = (): string | null => {
   const dir = process.dataDir;
@@ -47,8 +49,8 @@ export function uniqueFileNames(files: readonly MadeFile[], taken: readonly stri
   }
 }
 
-export async function deliver(files: readonly MadeFile[]): Promise<Given[]> {
-  if (canWriteFiles()) {
+export async function deliver(files: readonly MadeFile[], destination: Destination): Promise<Given[]> {
+  if (destination === "desktop") {
     const folder = exportsFolder();
     if (!folder) throw new Error("The app has no folder to write to.");
     await mkdir(folder, { recursive: true });
