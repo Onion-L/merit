@@ -639,6 +639,7 @@ test("a resume is not named again as one another has", async () => {
   await app.waitUntil(() => app.shows("id:rename-input"), { timeout: 3000 });
   await app.clear("id:rename-input");
   await app.type("id:rename-input", "Sam Taylor — Resume");
+  expect(app.texts()).toContain("已有同名简历，请换一个名称。");
   await app.keyboard.press("enter");
   await app.wait(300);
   expect(app.shows("id:rename")).toBe(true);
@@ -2354,6 +2355,57 @@ test("saving or closing one draft leaves the other draft untouched", async () =>
   await app.press("id:save-current");
   await settled(app, () => saved(app)[0].basics.name === "Sam A");
   expect(app.accessibility("id:save-state")?.label).toBe("已保存");
+});
+
+test("clearing a library search restores the input, list and templates together", async () => {
+  const app = await start();
+  await app.press("id:view-list");
+  await app.type("id:library-search-input", "nobody");
+  await app.press("id:library-search-clear");
+  expect(app.value("id:library-search-input")).toBe("");
+  expect(app.shows("id:resume-list")).toBe(true);
+  expect(app.shows("id:templates")).toBe(true);
+  await app.type("id:library-search-input", "taylor");
+  await app.keyboard.press("enter");
+  expect(app.shows("id:export")).toBe(true);
+  await app.press("id:tab-library");
+  expect(app.value("id:library-search-input")).toBe("taylor");
+  await app.type("id:library-search-input", "x");
+  await app.keyboard.press("escape");
+  expect(app.value("id:library-search-input")).toBe("");
+});
+
+test("the library and template picker fit narrow and short windows in both languages", async () => {
+  for (const language of ["en", "zh"]) {
+    const app = await start({ "merit.settings.v1": JSON.stringify({ language }) }, "web");
+    await app.setViewport(390, 844);
+    const inside = (id: string, width: number) => {
+      const box = app.layout(`id:${id}`)!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    };
+    for (const id of ["library-new", "library-search", "library-sort", "view-grid", "view-list"]) inside(id, 390);
+    expect(app.layout("id:template-classic")!.width).toBeGreaterThanOrEqual(168);
+    await choose(app, "id:library-new", "template");
+    inside("choose-classic", 390);
+    expect(app.layout("id:choose-classic")!.width).toBeGreaterThanOrEqual(200);
+    await app.setViewport(1024, 680);
+    const scroll = app.layout("id:template-chooser-scroll")!;
+    expect(scroll.y + scroll.height).toBeLessThanOrEqual(680);
+    await escapeCloses(app, "id:template-chooser");
+    await app.setViewport(360, 680);
+    await app.press("text:Sam Taylor — Resume");
+    await settled(app, () => app.shows("id:export"));
+    inside("settings", 360);
+    await app.press("id:export");
+    inside("export-row-json", 360);
+    await app.press("id:export-close");
+    await app.press("id:settings");
+    inside("setting-language", 360);
+    await app.press("id:settings-dialog-close");
+    expect(app.shows("id:settings-dialog")).toBe(false);
+    app.dispose();
+  }
 });
 
 async function withRefusedWrites() {

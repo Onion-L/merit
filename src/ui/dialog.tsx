@@ -1,7 +1,7 @@
 import { Dialog as BaseDialog } from "nsh/base";
-import { Text, View, signal } from "nsh";
+import { Text, View, signal, windowSize } from "nsh";
 import type { JSX } from "nsh";
-import { Button } from "./button";
+import { Button, IconButton } from "./button";
 import { tx } from "../i18n";
 
 export interface DialogProps {
@@ -30,12 +30,15 @@ export function Dialog(props: DialogProps) {
       accessibilityLabel={props.title}
       accessibilityDescription={props.description}
       class="m-auto flex-col gap-4 overflow-hidden rounded-xl border border-border bg-surface p-5 shadow-dialog"
-      style={{ width: props.width ?? 420 }}
+      style={{ width: Math.min(props.width ?? 420, windowSize().width - 24) }}
       testID={props.testID}
     >
-      <View class="flex-col gap-1.5 pr-6">
+      <View class="relative flex-col gap-1.5 pr-6">
         <Text class="text-[15px] font-semibold leading-5 text-foreground">{props.title}</Text>
         {props.description ? <Text class="text-[12.5px] leading-5 text-muted-foreground">{props.description}</Text> : null}
+        <If when={!props.footer}>
+          <IconButton icon="x" box={26} label={tx("common.close")} onPress={() => props.onOpenChange(false)} class="absolute -right-1 -top-1" testID={`${props.testID}-close`} />
+        </If>
       </View>
       {props.children}
       {props.footer ? <View class="flex-row items-center justify-end gap-2 pt-1">{props.footer}</View> : null}

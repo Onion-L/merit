@@ -1,4 +1,4 @@
-import { Scroll, Text, View, signal } from "nsh";
+import { Scroll, Text, View, signal, windowSize } from "nsh";
 import { tx, templateDescription, templateName } from "../i18n";
 import { sampleIn } from "../domain/sample";
 import { templateIds } from "../domain/resume";
@@ -16,7 +16,7 @@ function Choice(props: { template: TemplateId; onChoose: (template: TemplateId) 
   const sample = signal(sampleIn(props.template));
   const pages = laidOut(sample);
   return (
-    <Button variant="outline" onPress={() => props.onChoose(props.template)} class="h-auto flex-col items-stretch gap-0 rounded-xl p-3" accessibilityLabel={tx("library.useTemplate")} testID={`choose-${props.template}`}>
+    <Button variant="outline" onPress={() => props.onChoose(props.template)} class="h-auto flex-col items-stretch gap-0 rounded-xl p-3" accessibilityLabel={templateName(props.template)} testID={`choose-${props.template}`}>
       <View class="w-full items-center overflow-hidden rounded-lg bg-well py-4">
         <Sheet page={pages().document.pages[0]} scale={THUMB / A4.width} />
       </View>
@@ -41,7 +41,7 @@ export function TemplateChooser() {
       width={720}
       testID="template-chooser"
     >
-      <Scroll class="h-[640px]" contentClass="grid w-full grid-cols-3 gap-3" testID="template-chooser-scroll">
+      <Scroll style={{ height: Math.min(640, windowSize().height - 184) }} contentClass="grid w-full grid-cols-[repeat(auto-fill,minmax(204px,1fr))] gap-3" testID="template-chooser-scroll">
         <Each of={templateIds} key={(template) => template}>
           {(template) => (
             <Choice

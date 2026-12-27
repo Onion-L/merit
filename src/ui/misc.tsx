@@ -1,7 +1,7 @@
 import { Button as BaseButton, Input } from "nsh/base";
 import type { InputProps } from "nsh/base";
-import { Text, View } from "nsh";
-import type { JSX } from "nsh";
+import { Text, View, effect, keymap, signal } from "nsh";
+import type { InputRef, JSX } from "nsh";
 import { tx } from "../i18n";
 import { Icon } from "./icon";
 import type { IconName } from "./icon";
@@ -48,23 +48,37 @@ export interface SearchFieldProps {
 }
 
 export function SearchField(props: SearchFieldProps) {
-  const input: TextFieldProps = {
-    value: props.value,
-    onChange: (e) => props.onChange(e.value),
-    placeholder: props.placeholder,
-    onSubmit: props.onSubmit,
-    autoFocus: props.autoFocus,
-    accessibilityLabel: props.placeholder,
-    testID: props.testID ? `${props.testID}-input` : undefined,
+  let input: InputRef | undefined;
+  const focused = signal(false);
+  const composing = signal(false);
+  const clear = () => {
+    props.onChange("");
+    input?.focus();
   };
+  effect(() => {
+    if (!focused() || composing() || !props.value) return;
+    return keymap.bind({ escape: clear }, { when: "always", overFocused: true });
+  });
   return (
-    <View class="h-7 flex-row items-center gap-2 rounded-full border border-transparent bg-well pl-2.5 pr-1 focus-within:border-input" style={props.width ? { width: props.width } : undefined} testID={props.testID}>
+    <View class={`h-7 min-w-0 flex-row items-center gap-2 rounded-full border border-transparent bg-well pl-2.5 pr-1 focus-within:border-muted-control ${props.width ? "" : "flex-1"}`} style={props.width ? { width: props.width } : undefined} testID={props.testID}>
       <Icon name="search" size={13} class="tint-muted-control" />
-      <TextField {...input} />
+      <TextField
+        ref={(node) => (input = node)}
+        value={props.value}
+        onChange={(e) => props.onChange(e.value)}
+        onFocus={() => focused.set(true)}
+        onBlur={() => focused.set(false)}
+        onCompositionChange={(event) => composing.set(event.composing)}
+        placeholder={props.placeholder}
+        onSubmit={props.onSubmit}
+        autoFocus={props.autoFocus}
+        accessibilityLabel={props.placeholder}
+        testID={props.testID ? `${props.testID}-input` : undefined}
+      />
       {props.value ? (
         <BaseButton
           class={`flex-row items-center justify-center rounded-full p-1 ${feedback} hover:bg-accent`}
-          onPress={() => props.onChange("")}
+          onPress={clear}
           accessibilityLabel={tx("common.clear")}
           testID={props.testID ? `${props.testID}-clear` : undefined}
         >
@@ -92,6 +106,7 @@ export function TextField(props: TextFieldProps) {
       onBlur={props.onBlur}
       onSubmit={props.onSubmit}
       onKeyDown={props.onKeyDown}
+      onCompositionChange={props.onCompositionChange}
       autoFocus={props.autoFocus}
       selectTextOnFocus={props.selectTextOnFocus}
       submitBehavior={props.submitBehavior}
