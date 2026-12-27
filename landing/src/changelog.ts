@@ -48,6 +48,30 @@ export const changelogByLocale: Record<Locale, ChangelogContent> = {
     },
     releases: [
       {
+        version: "v0.1.7",
+        date: "2026-12-27",
+        tagUrl: tagUrl("v0.1.7"),
+        headline: "简历排版更稳定，编辑时文字更清晰",
+        summary: "修复日期重叠和中英文混排时的过大空格，改善浅色与深色模式下的文字对比度。",
+        groups: [
+          {
+            kind: "improved",
+            items: [
+              "邮箱和网址各占一整行，较长的模板名称可分两行显示。",
+              "简历修改时间、设置说明和保存状态更易读，已填内容与占位提示也更容易区分。",
+            ],
+          },
+          {
+            kind: "fixed",
+            items: [
+              "只填写起止日期的经历也会保留行高，避免日期与下一条经历重叠。",
+              "两端对齐时，中文段落中的英文单词和长链接周围不再出现过大的空格。",
+              "修复官网模板展示中的色板和导航按钮越界，以及小屏幕上语言切换按钮遮挡联系方式的问题。",
+            ],
+          },
+        ],
+      },
+      {
         version: "v0.1.6",
         date: "2026-12-26",
         tagUrl: tagUrl("v0.1.6"),
@@ -223,6 +247,30 @@ export const changelogByLocale: Record<Locale, ChangelogContent> = {
       fixed: "Fixed",
     },
     releases: [
+      {
+        version: "v0.1.7",
+        date: "2026-12-27",
+        tagUrl: tagUrl("v0.1.7"),
+        headline: "More reliable résumé layouts and clearer text",
+        summary: "Fixes overlapping dates and uneven spacing in mixed Chinese and English text, and improves contrast in light and dark modes.",
+        groups: [
+          {
+            kind: "improved",
+            items: [
+              "Email and website fields now use the full row. Long template names can wrap to a second line.",
+              "Edit times, settings notes, and save status are easier to read. Entered values stand out from placeholders.",
+            ],
+          },
+          {
+            kind: "fixed",
+            items: [
+              "Entries with only dates now keep enough space to avoid overlapping the next entry.",
+              "Justified Chinese paragraphs no longer leave large gaps around English words and long links.",
+              "The website’s template gallery keeps color swatches and navigation buttons in view, and the language switcher stays clear of contact details on small screens.",
+            ],
+          },
+        ],
+      },
       {
         version: "v0.1.6",
         date: "2026-12-26",
