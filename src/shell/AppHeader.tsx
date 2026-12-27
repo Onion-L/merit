@@ -74,7 +74,7 @@ export function AppHeader() {
                     class="group size-7 shrink-0 items-center justify-center rounded-full transition duration-100 hover:bg-accent selected:bg-secondary"
                     testID="tab-library"
                   >
-                    <Icon name="layout-grid" size={14} class="tint-muted-foreground group-hover:tint-foreground group-selected:tint-foreground" />
+                    <Icon name="layout-grid" size={14} class="tint-muted-control group-hover:tint-foreground group-selected:tint-foreground" />
                   </Tab>
                 ) : (
                   <DocTab

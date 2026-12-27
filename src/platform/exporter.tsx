@@ -155,7 +155,7 @@ export function ExportDialog() {
                       <Spinner size={15} />
                     </View>
                   ) : (
-                    <Icon name="chevron-right" size={15} class="tint-faint-foreground group-hover:tint-muted-foreground" />
+                    <Icon name="chevron-right" size={15} class="tint-faint-control group-hover:tint-muted-control" />
                   )}
                 </BaseButton>
                 {look.copy ? (

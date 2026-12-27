@@ -102,10 +102,10 @@
   }
   @media (min-width: 640px) and (max-width: 1023px) {
     .template-scroll-stage {
-      padding-top: 64px !important;
+      padding-top: 8px !important;
       padding-bottom: 8px !important;
     }
-    .template-preview {
+    .template-sheet {
       max-width: 46svh !important;
     }
   }
@@ -114,7 +114,7 @@
       padding-top: 12px !important;
       padding-bottom: 12px !important;
     }
-    .template-preview {
+    .template-sheet {
       max-width: 50svh !important;
     }
   }
@@ -131,11 +131,6 @@
     .template-scroll-stage {
       position: relative !important;
       min-height: auto !important;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) and (max-width: 1023px) {
-    .template-scroll-stage {
-      padding-top: 64px !important;
     }
   }
 }

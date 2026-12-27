@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { createSampleResume } from "../domain/sample";
-import { densityPresets, emptyCustomRecord, listModules, templateIds, uid } from "../domain/resume";
+import { densityPresets, emptyCustomRecord, emptyEntry, listModules, templateIds, uid } from "../domain/resume";
 import type { CustomModule, OrderedModule, Resume, SectionKey, TemplateId } from "../domain/resume";
 import { bulletRich, emptyRich, legacyRich, plainRich } from "../domain/rich";
 import type { RichText } from "../domain/rich";
@@ -128,6 +128,16 @@ for (const template of templates) {
     expect(name !== undefined).toBe(true);
     const above = first.filter((item) => item.ref.module !== "basics" && item.y < name!.y - 0.5).map((item) => item.text);
     expect(above).toEqual([]);
+  });
+
+  test(`${template}: a date-only job reserves a full line before the next job`, () => {
+    const sample = createSampleResume();
+    const work = ["2025", "2024"].map((year) => ({ ...emptyEntry("work"), start: `${year}-01`, end: `${year}-12` }));
+    const dates = layoutResume({ ...sample, template, work }, measurer).document.pages[0].items
+      .filter((item): item is TextItem => item.kind === "text" && item.ref.module === "work" && item.ref.entryId !== undefined);
+    expect(dates.map((item) => item.text)).toEqual(["Jan 2025 – Dec 2025", "Jan 2024 – Dec 2024"]);
+    expect(dates[0].height).toBeGreaterThanOrEqual(dates[0].face.size * sample.style.lineHeight - 0.01);
+    expect(dates[1].y).toBeGreaterThanOrEqual(dates[0].y + dates[0].height);
   });
 
   test(`${template}: nothing on a page lies over anything else`, () => {
@@ -432,6 +442,36 @@ test("classic: a justified block gives its lines the whole column but the last, 
     expect(right(rows[rows.length - 1])).toBeLessThan(margin + width - 4);
   }
   expect(chinese[0].length).toBeGreaterThan(20);
+});
+
+test("a justified mixed line shares space between Chinese characters when a long link wraps", () => {
+  const measure = new BoldIsWider(1);
+  const column = { family: "Inter", size: 10, lineHeight: 14, color: "#111", width: 160 };
+  const link = "example.com/project-reports";
+  const lead = "负责 Web 平台研发与维护";
+  const rows = wrap(measure, [{ text: lead + " " }, { text: link, link }], column, { ref: { module: "summary" }, align: "justify" });
+  expect(rows.length).toBe(2);
+  const parts = rows[0].parts;
+  expect(parts.map((part) => part.text).join("")).toBe(lead);
+  const spaces = parts.filter((part) => part.text === " ");
+  expect(spaces.length).toBe(2);
+  for (const space of spaces) expect(space.width).toBeLessThanOrEqual(2 * measure.width(" ", space.face));
+  expect(parts[1].x).toBeGreaterThan(parts[0].x + parts[0].width);
+  expect(Math.abs(parts.at(-1)!.x + parts.at(-1)!.width - column.width)).toBeLessThan(0.01);
+  expect(rows[1].parts[0].link).toBe(link);
+  expect(rows[1].parts[0].x).toBe(0);
+  expect(rows[1].parts[0].width).toBe(measure.width(link, rows[1].parts[0].face));
+});
+
+test("a short mixed phrase stays together when the next link needs a line of its own", () => {
+  const measure = new BoldIsWider(1);
+  const column = { family: "Inter", size: 10, lineHeight: 14, color: "#111", width: 160 };
+  for (const lead of ["负责 Web", "在 Web 中"]) {
+    const [first] = wrap(measure, [{ text: `${lead} example.com/project-reports` }], column, { ref: { module: "summary" }, align: "justify" });
+    const last = first.parts.at(-1)!;
+    expect(first.parts.map((part) => part.text).join("")).toBe(lead);
+    expect(Math.abs(last.x + last.width - measure.width(lead, last.face))).toBeLessThan(0.01);
+  }
 });
 
 test("classic: a run set in a size of its own is set in the points it says, and a block the writer aligned stands where they put it", () => {

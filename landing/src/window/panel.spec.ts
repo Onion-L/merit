@@ -1,9 +1,20 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import theme from "../../../theme.json";
 import { standInForThePage } from "./testing";
 
 standInForThePage();
 const { meritEngine } = await import("./engine");
 const { fieldsPanelHTML } = await import("./render");
+
+test("the demo matches the editor's light text colors and keeps controls separate", () => {
+  const css = readFileSync(new URL("./window.css", import.meta.url), "utf8");
+  const colors = Object.fromEntries(Array.from(css.matchAll(/--([\w-]+):\s*(#[\da-f]+)/gi), ([, key, value]) => [key, value]));
+  const light = theme.cssVars.light;
+  expect(colors["muted-text"]).toBe(light["muted-foreground"]);
+  expect(colors.faint).toBe(light["faint-foreground"]);
+  expect(colors.muted).toBe(light["muted-control"]);
+});
 
 describe("the fields panel's foot", () => {
   const engine = meritEngine();

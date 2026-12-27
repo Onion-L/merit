@@ -139,8 +139,8 @@ function Section(props: { id: string; icon: IconName; title: string; count: numb
           accessibilityLabel={props.title}
           testID={`section-${props.id}-toggle`}
         >
-          <Icon name="chevron-down" size={12} class={`tint-muted-foreground transition-transform duration-200 ${props.folded() ? "-rotate-90" : ""}`} />
-          <Icon name={props.icon} size={14} class="tint-muted-foreground" />
+          <Icon name="chevron-down" size={12} class={`tint-muted-control transition-transform duration-200 ${props.folded() ? "-rotate-90" : ""}`} />
+          <Icon name={props.icon} size={14} class="tint-muted-control" />
           {naming() ? null : <Text class={`min-w-0 flex-1 truncate text-[13px] font-medium ${hidden() ? "text-muted-foreground" : "text-foreground"}`}>{props.title}</Text>}
         </BaseButton>
         {naming() && mine ? <SectionName mine={mine} /> : null}
@@ -258,7 +258,7 @@ function FloatingTitle(props: { tools: Tools }) {
       <View class="pointer-events-none absolute left-3 right-3" style={{ top: drag.top(), transform: `translateY(${drag.travel()}px)` }} testID="section-ghost">
         <View class="h-9 flex-row items-center gap-1.5 rounded-lg border border-border bg-surface px-3 shadow-menu">
           <If when={drag.key() !== null}>
-            <Icon name={iconOf(state, drag.key() ?? "summary")} size={14} class="tint-muted-foreground" />
+            <Icon name={iconOf(state, drag.key() ?? "summary")} size={14} class="tint-muted-control" />
             <Text class="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">{name()}</Text>
             <If when={count() > 0}>
               <Count n={count()} />
@@ -287,7 +287,7 @@ function FloatingRecord(props: { tools: Tools }) {
     <If when={entry() !== undefined}>
       <View class="pointer-events-none absolute left-3 right-3" style={{ top: recordDrag.drag.top(), transform: `translateY(${recordDrag.drag.travel()}px)` }} testID="record-ghost">
         <View class="h-[55px] flex-row items-center gap-2.5 rounded-lg border border-border bg-surface px-3 shadow-menu">
-          <View class="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
+          <View class="size-1.5 shrink-0 rounded-full bg-muted-control" />
           <View class="min-w-0 flex-1 flex-col justify-center gap-0.5">
             <Text class="max-w-full truncate text-[13px] font-medium leading-[17px] text-foreground">{titleOf(entry()!) || tx(def()!.entryName)}</Text>
             <If when={subtitleOf(def()!, entry()!) !== ""}>
@@ -308,7 +308,7 @@ function AddRow(props: { label: string; onPress: () => void; testID?: string }) 
       accessibilityLabel={props.label}
       testID={props.testID}
     >
-      <Icon name="plus" size={14} class="tint-muted-foreground" />
+      <Icon name="plus" size={14} class="tint-muted-control" />
       <Text class="text-[13px] text-muted-foreground">{props.label}</Text>
     </BaseButton>
   );
@@ -332,9 +332,9 @@ function LevelInput(props: { value: string; onChange: (value: string) => void; a
       itemClass="h-7 flex-row items-center rounded-md px-2 text-xs text-foreground focus:bg-accent active:bg-accent/70"
       testID={props.testID}
       trigger={
-        <View class="h-[30px] w-full flex-row items-center justify-between rounded-[7px] border border-input bg-surface pl-2 pr-1.5 transition-colors duration-150 focus-within:border-muted-foreground" testID={`${props.testID}-trigger`}>
+        <View class="h-[30px] w-full flex-row items-center justify-between rounded-[7px] border border-input bg-surface pl-2 pr-1.5 transition-colors duration-150 focus-within:border-muted-control" testID={`${props.testID}-trigger`}>
           <Text class={`truncate text-xs ${props.value ? "text-foreground" : "text-muted-foreground"}`}>{props.value ? levelTitle(props.value) : tx("field.optional")}</Text>
-          <Icon name="chevrons-up-down" size={11} class="tint-muted-foreground" />
+          <Icon name="chevrons-up-down" size={11} class="tint-muted-control" />
         </View>
       }
     />
@@ -378,7 +378,7 @@ function EntryRow(props: { def: ModuleDef; section: SectionKey; entry: RecordSig
       </If>
       <Collapsible open={open()} reveal revealSpring={motion.fold} class="flex-col" content={<View class="flex-col gap-2.5 px-3 pb-3">{form()}</View>}>
         <View class="group flex-row items-center gap-2.5 py-2.5 pl-3 pr-2" classList={{ "opacity-40": dragged() }}>
-          <View class="size-1.5 shrink-0 rounded-full" classList={{ "bg-info": lit(), "bg-muted-foreground": !lit() }} />
+          <View class="size-1.5 shrink-0 rounded-full" classList={{ "bg-info": lit(), "bg-muted-control": !lit() }} />
           <BaseButton
             class="min-w-0 flex-1 flex-col items-start justify-center gap-0.5 transition duration-100"
             onPress={toggle}
@@ -530,7 +530,7 @@ function SmallAction(props: { icon: IconName; label: string; onPress: () => void
       accessibilityLabel={props.label}
       testID={props.testID}
     >
-      <Icon name={props.icon} size={13} class="tint-muted-foreground" />
+      <Icon name={props.icon} size={13} class="tint-muted-control" />
     </BaseButton>
   );
 }
@@ -581,6 +581,7 @@ function ExtraRow(props: { extra: Accessor<Entry<Extra>>; position: Accessor<num
 function Basics(props: { state: EditorState; edit: Edit; follow: Follow }) {
   const { state, edit } = props;
   const basics = () => state.resume().basics;
+  const stacked = (kind: FieldKind) => kind === "email" || kind === "url";
   const focus = () => state.lit.set(blockOf("basics"));
   const folded = () => isFolded(state, "basics");
   return (
@@ -597,7 +598,7 @@ function Basics(props: { state: EditorState; edit: Edit; follow: Follow }) {
               <Image src={basics().avatar ?? ""} style={{ width: 36, height: 36, objectFit: "cover" }} />
             </If>
             <If when={!basics().avatar}>
-              <Icon name="image-plus" size={16} class="tint-muted-foreground" />
+              <Icon name="image-plus" size={16} class="tint-muted-control" />
             </If>
           </BaseButton>
           <Text class="min-w-0 flex-1 truncate text-[13px] text-foreground">{tx("field.photo")}</Text>
@@ -617,7 +618,7 @@ function Basics(props: { state: EditorState; edit: Edit; follow: Follow }) {
         </View>
         <Each of={basicFields}>
           {(field: Accessor<FieldDef>, index) => (
-            <View class={`h-11 flex-row items-center gap-3 px-3 ${index() < basicFields.length - 1 || basics().extras.length > 0 ? "border-b border-card-border" : ""}`} testID={`field-basics-${field().key}`}>
+            <View class={`px-3 ${stacked(field().kind) ? "h-14 flex-col gap-1 py-2" : "h-11 flex-row items-center gap-3"} ${index() < basicFields.length - 1 || basics().extras.length > 0 ? "border-b border-card-border" : ""}`} testID={`field-basics-${field().key}`}>
               <Text class="shrink-0 text-[13px] text-foreground">{tx(field().label)}</Text>
               <TextField
                 value={basics()[field().key as "name"]}
@@ -626,7 +627,7 @@ function Basics(props: { state: EditorState; edit: Edit; follow: Follow }) {
                 onFocus={focus}
                 accessibilityLabel={tx(field().label)}
                 testID={`input-basics-${field().key}`}
-                class={`text-right text-[13px] ${problemOf(lineKind(field().kind), basics()[field().key as "name"]) ? "text-destructive" : "text-muted-foreground"}`}
+                class={`text-[13px] ${stacked(field().kind) ? "text-left" : "text-right"} ${problemOf(lineKind(field().kind), basics()[field().key as "name"]) ? "text-destructive" : "text-muted-foreground"}`}
               />
             </View>
           )}

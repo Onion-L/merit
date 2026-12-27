@@ -26,7 +26,7 @@ const buttonSizes: Record<ButtonSize, string> = {
 const buttonIcons: Record<ButtonVariant, string> = {
   primary: "tint-primary-foreground",
   secondary: "tint-secondary-foreground",
-  ghost: "tint-muted-foreground group-hover:tint-foreground group-selected:tint-primary-foreground",
+  ghost: "tint-muted-control group-hover:tint-foreground group-selected:tint-primary-foreground",
   outline: "tint-foreground",
   danger: "tint-destructive-foreground",
 };
@@ -87,8 +87,8 @@ const iconButtonBoxes = {
 };
 
 const iconButtonIcons = {
-  quiet: "tint-muted-foreground group-hover:tint-foreground group-selected:tint-foreground",
-  filled: "tint-muted-foreground group-hover:tint-foreground group-selected:tint-primary-foreground",
+  quiet: "tint-muted-control group-hover:tint-foreground group-selected:tint-foreground",
+  filled: "tint-muted-control group-hover:tint-foreground group-selected:tint-primary-foreground",
 };
 
 const withKey = (tooltip: string, shortcut?: string) => (shortcut ? `${tooltip} (${keymap.label(shortcut)})` : tooltip);

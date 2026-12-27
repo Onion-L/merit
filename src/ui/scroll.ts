@@ -1,6 +1,6 @@
 import { Scrollbar } from "nsh/base";
 
-const thumb = "rounded-full bg-muted-foreground opacity-50 transition-opacity duration-200 ease-out group-hover:opacity-80";
+const thumb = "rounded-full bg-muted-control opacity-50 transition-opacity duration-200 ease-out group-hover:opacity-80";
 
 export function installScrollbars() {
   Scrollbar.setTheme({

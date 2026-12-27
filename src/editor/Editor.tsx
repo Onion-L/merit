@@ -168,7 +168,7 @@ function Saved() {
         </View>
       </If>
       <If when={state() === "dirty"}>
-        <View class="size-1.5 rounded-full bg-muted-foreground" />
+        <View class="size-1.5 rounded-full bg-muted-control" />
       </If>
       <If when={state() === "pending" || state() === "saving"}>
         <Spinner size={12} />
@@ -320,7 +320,7 @@ export function Editor(props: { resumeId: string }) {
           axis="horizontal"
           class="min-w-0 flex-1 flex-row"
           handleClass="bg-border"
-          handleThumbClass="h-5 w-[3px] rounded-full bg-muted-foreground opacity-0 transition group-hover:opacity-40"
+          handleThumbClass="h-5 w-[3px] rounded-full bg-muted-control opacity-0 transition group-hover:opacity-40"
           handleAccessibilityLabel={tx("editor.resizePanel")}
           testID="editor-columns"
         >

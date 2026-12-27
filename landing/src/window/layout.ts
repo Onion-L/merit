@@ -212,6 +212,7 @@ interface Line {
 }
 
 const HAN = "\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3040-\u30FF\uAC00-\uD7AF";
+const CJK = new RegExp(`[${HAN}]`);
 const WORD = `A-Za-z0-9\u00C0-\u024F\u0370-\u04FF`;
 const TOKEN = new RegExp(`[${HAN}]|[${WORD}]+(?:['\u2019\\-\\u2013_./&@:%#+~!?][${WORD}]+)*|\\s+|.`, "g");
 const NO_START = /^[\uFF0C\u3002\u3001\uFF1B\uFF1A\uFF1F\uFF01\uFF09\u3015\u3011\u300B\u300D\u300F\u3009\u201D\u2019\u00B7\u2026%,.;:?!)\]}\u2014\u2013]/;
@@ -236,22 +237,20 @@ function wrap(runs: KitRun[], column: Column, options: ParaOptions): Line[] {
   const firstLine = indent + (options.firstLine ?? 0);
   const align = options.align ?? "left";
   const room = (index: number) => column.width - (index === 0 ? Math.min(firstLine, indent) : indent);
-  let end: Part[] = [];
-  let endRoom = 0;
+  let end: Line | undefined;
   if (options.end && options.end.length > 0) {
-    const laid = wrap(options.end, { ...column, width: column.width }, { ref: options.ref, align: "right" });
-    if (laid.length === 1) {
-      end = laid[0]!.parts;
-      endRoom = laid[0]!.width + 12;
-    }
+    const laid = wrap(options.end, column, { ref: options.ref, align: "right", lineHeight: options.lineHeight });
+    if (laid.length === 1) end = laid[0];
   }
+  const endRoom = end ? end.width + 12 : 0;
   const lines: Line[] = [];
   let line: (typeof tokens)[number][] = [];
   let width = 0;
   const emit = (last = false) => {
     while (line.length > 0 && line[line.length - 1]!.space) width -= line.pop()!.width;
     const first = lines.length === 0;
-    if (line.length === 0 && !(first && end.length > 0)) {
+    const suffix = first ? end : undefined;
+    if (line.length === 0 && !suffix) {
       line = [];
       width = 0;
       return;
@@ -259,11 +258,16 @@ function wrap(runs: KitRun[], column: Column, options: ParaOptions): Line[] {
     const start = first ? firstLine : indent;
     const available = room(lines.length) - (first ? endRoom : 0);
     const shift = align === "center" ? (available - width) / 2 : align === "right" ? available - width : 0;
-    const extra = align === "justify" && !last && line.length > 1 ? Math.max(0, available - width) : 0;
+    let extra = align === "justify" && !last && line.length > 1 ? Math.max(0, available - width) : 0;
     const spaces = line.reduce((count, token) => count + (token.space ? 1 : 0), 0);
-    const perSpace = spaces > 0 ? extra / spaces : 0;
-    const perGap = spaces === 0 && line.length > 1 ? extra / (line.length - 1) : 0;
-    const height = line.reduce((tall, token) => Math.max(tall, lineOf(resolved[token.run]!.face)), 0);
+    const maxSpaceStretch = column.size / 4;
+    const mixed = spaces > 0 && extra > spaces * maxSpaceStretch && line.some((token) => CJK.test(token.text));
+    const gapAfter = (at: number) => at + 1 < line.length && (!mixed || (CJK.test(line[at]!.text) && CJK.test(line[at + 1]!.text)));
+    const gaps = mixed ? line.reduce((count, _, at) => count + (gapAfter(at) ? 1 : 0), 0) : line.length - 1;
+    if (mixed && extra > spaces * maxSpaceStretch + gaps * column.size) extra = 0;
+    const perSpace = spaces === 0 ? 0 : mixed ? Math.min(extra / spaces, maxSpaceStretch) : extra / spaces;
+    const perGap = gaps > 0 && (mixed || spaces === 0) ? (extra - perSpace * spaces) / gaps : 0;
+    const height = line.reduce((tall, token) => Math.max(tall, lineOf(resolved[token.run]!.face)), suffix?.height ?? 0);
     const parts: Part[] = [];
     const owners: number[] = [];
     let x = start + shift;
@@ -278,9 +282,9 @@ function wrap(runs: KitRun[], column: Column, options: ParaOptions): Line[] {
         parts.push({ text: token.text, x, width: token.width + stretch, face: source.face, color: source.color, link: source.link, underline: source.underline });
         owners.push(token.run);
       }
-      x += token.width + stretch + (at < line.length - 1 ? perGap : 0);
+      x += token.width + stretch + (perGap > 0 && gapAfter(at) ? perGap : 0);
     });
-    lines.push({ parts: first ? [...parts, ...end] : parts, height, width });
+    lines.push({ parts: suffix ? [...parts, ...suffix.parts] : parts, height, width });
     line = [];
     width = 0;
   };

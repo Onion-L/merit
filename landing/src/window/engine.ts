@@ -412,7 +412,7 @@ export function meritEngine() {
 
   mark("email");
   showPointer();
-  move(176, 250, 350);
+  move(66, 266, 350);
   wait(40);
   press("field-basics-email", null, 84, setFocus({ kind: "line", key: "basics.email" }));
   hidePointer();
@@ -423,7 +423,7 @@ export function meritEngine() {
   mark("phone");
   speed = REPLAY;
   showPointer();
-  move(176, 294, 280);
+  move(176, 306, 280);
   wait(30);
   press("field-basics-phone", null, 80, setFocus({ kind: "line", key: "basics.phone" }));
   hidePointer();
@@ -432,7 +432,7 @@ export function meritEngine() {
   wait(100);
   mark("location");
   showPointer();
-  move(176, 338, 225);
+  move(176, 350, 225);
   wait(20);
   press("field-basics-location", null, 74, setFocus({ kind: "line", key: "basics.location" }));
   hidePointer();
@@ -441,7 +441,7 @@ export function meritEngine() {
   wait(90);
   mark("website");
   showPointer();
-  move(176, 382, 215);
+  move(66, 410, 215);
   wait(20);
   press("field-basics-website", null, 72, setFocus({ kind: "line", key: "basics.website" }));
   hidePointer();
@@ -451,7 +451,7 @@ export function meritEngine() {
 
   mark("summary");
   showPointer();
-  move(150, 504, 235);
+  move(150, 574, 235);
   wait(30);
   press("input-summary", null, 80, (S) => { setFocus({ kind: "rich", module: "summary", key: "summary" })(S); setLit({ module: "summary" })(S); });
   hidePointer();
@@ -465,6 +465,7 @@ export function meritEngine() {
 
   mark("work");
   showPointer();
+  scrollTo(68, 260, 0);
   move(128, 656, 410);
   wait(80);
   press("add-work", (S) => {
@@ -489,7 +490,7 @@ export function meritEngine() {
   type(toWork("role"), [SAMPLE.work[0]!.role], { base: 68, to: 56 });
   wait(90);
   showPointer();
-  move(150, 831, 195);
+  move(150, 837, 195);
   wait(20);
   press("w1.location", null, 70, setFocus({ kind: "line", key: "w1.location" }));
   hidePointer();
@@ -497,8 +498,8 @@ export function meritEngine() {
   type(toWork("location"), [SAMPLE.work[0]!.location], { base: 68, to: 54 });
   wait(100);
   showPointer();
-  scrollTo(150, 270);
-  move(66, 734, 280);
+  scrollTo(300, 270);
+  move(66, 663, 280);
   wait(20);
   press("w1.start", null, 70, setFocus({ kind: "line", key: "w1.start" }));
   hidePointer();
@@ -506,7 +507,7 @@ export function meritEngine() {
   type(toMonth("start"), [SAMPLE.work[0]!.start.replace("-", "")], { base: 116, to: 88 });
   wait(150);
   showPointer();
-  move(216, 717, 240);
+  move(198, 639, 240);
   wait(50);
   press("period-w1-current", (S) => {
     S.resume.work[0]!.current = true;
@@ -514,7 +515,7 @@ export function meritEngine() {
     S.edits++;
   }, 120, setBlur());
   wait(180);
-  move(150, 822, 240);
+  move(150, 780, 240);
   wait(30);
   press("w1.description", null, 78, setFocus({ kind: "rich", module: "work", entryId: "w1", key: "w1.description" }));
   hidePointer();
@@ -529,7 +530,7 @@ export function meritEngine() {
   type(toLastPoint, [bullets[2]!], { base: 12, to: 8, sigma: 0.3 });
   wait(170);
   showPointer();
-  scrollTo(112, 240);
+  scrollTo(180, 240);
   move(128, 548, 300);
   wait(70);
   press("entry-w1-toggle", (S) => {

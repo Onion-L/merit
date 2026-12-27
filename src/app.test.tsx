@@ -395,6 +395,42 @@ test("the style offers three densities: one sets the size, the leading, the sect
   expect(lights()).toEqual([false, false, true]);
 });
 
+test("the basics panel gives email and website the full row and keeps name and phone inline", async () => {
+  const app = await start();
+  await openSample(app);
+  await app.drag("label:内容栏宽度", { x: -1200 });
+  for (const [key, label] of [["email", "邮箱"], ["website", "网站或社交链接"], ["name", "姓名"], ["phone", "电话"]]) {
+    const row = app.layout(`id:field-basics-${key}`)!;
+    const title = app.layout(`id:field-basics-${key} >> text:${label}`)!;
+    const input = app.layout(`id:input-basics-${key}`)!;
+    if (key === "email" || key === "website") {
+      expect(input.y).toBeGreaterThanOrEqual(title.y + title.height);
+      expect(input.x).toBe(title.x);
+      expect(input.width).toBeGreaterThanOrEqual(row.width - 24);
+    } else {
+      expect(input.x).toBeGreaterThanOrEqual(title.x + title.width);
+      expect(input.y).toBeLessThan(title.y + title.height);
+    }
+  }
+});
+
+test("the narrow template picker reserves two lines for every English name", async () => {
+  const app = await start({ "merit.settings.v1": JSON.stringify({ language: "en", appearance: "system", autoSave: true }) });
+  await app.setViewport(1200, 900);
+  await app.waitUntil(() => app.layout("id:app")?.width === 1200);
+  await app.press("text:Sam Taylor — Resume");
+  await app.waitFor("id:template-picker");
+  for (const id of templateIds) {
+    const option = `id:template-option-${id}`;
+    const name = app.accessibility(option)!.label!;
+    const button = app.layout(option)!;
+    const label = app.layout(`${option} >> text:${name}`)!;
+    expect(label.height).toBeGreaterThanOrEqual(32);
+    expect(label.y + label.height).toBeLessThanOrEqual(button.y + button.height + 0.5);
+    expect(label.width).toBeLessThanOrEqual(button.width);
+  }
+});
+
 test("the density segments fit inside the narrow medium inspector in English without clipping", async () => {
   const app = await start({ "merit.settings.v1": JSON.stringify({ language: "en", appearance: "system", autoSave: true }) });
   await app.setViewport(1200, 900);

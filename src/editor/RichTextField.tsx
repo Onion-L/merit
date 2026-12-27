@@ -406,7 +406,7 @@ export function RichTextField(props: {
     />
   );
   return (
-    <View class={props.framed ? "flex-col overflow-hidden rounded-[7px] border border-input bg-surface transition-colors duration-150 focus-within:border-muted-foreground" : "flex-col"}>
+    <View class={props.framed ? "flex-col overflow-hidden rounded-[7px] border border-input bg-surface transition-colors duration-150 focus-within:border-muted-control" : "flex-col"}>
       <Toolbar class={`flex-wrap items-center gap-0.5 border-b border-border px-1 py-1 ${props.framed ? "bg-muted/60" : "bg-surface/60"}`} accessibilityLabel={tx("editor.formatting")} testID={`${props.testID}-toolbar`}>
         <If
           when={props.points === true}

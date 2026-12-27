@@ -36,7 +36,7 @@ export interface Tint extends PlacedBlock {
 
 type BasicsKey = "name" | "title" | "email" | "phone" | "location" | "website";
 const FAMILY = "MeritInter,-apple-system,'system-ui','Segoe UI',Roboto,'Helvetica Neue',Arial,'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif";
-const FG = "var(--fg)", MUTED = "var(--muted)", FAINT = "var(--faint)", INFO = "var(--info)", OK = "var(--success)", WHITE = "#FFF";
+const FG = "var(--fg)", MUTED = "var(--muted-text)", FAINT = "var(--faint)", INFO = "var(--info)", OK = "var(--success)", WHITE = "#FFF";
 const SECTION_ICON: Record<string, string> = { basics: "user", summary: "align-left", work: "briefcase", education: "graduation-cap", projects: "boxes", skills: "sparkles", certificates: "award", languages: "languages" };
 
 const WIN_COPY: Record<Locale, {
@@ -285,7 +285,7 @@ function T(text: string, size: number, line: number, o: TextOptions = {}): strin
   if (o.tabular) span += "font-variant-numeric:tabular-nums;";
   return `<div class="t${o.cls ? ` ${o.cls}` : ""}"${o.id ? ` data-testid="${o.id}"` : ""} style="width:${n(width)}px;height:${n(line)}px;${o.clip ? "overflow:hidden;" : ""}font-size:${n(size)}px;font-weight:${weight};font-family:${family};line-height:${n(line)}px;${ls ? `letter-spacing:${n(ls)}px;` : ""}${o.color ? `color:${o.color};` : ""}${o.pad ? `padding:${o.pad};` : ""}${o.radius ? `border-radius:${o.radius};` : ""}${o.bg ? `background:${o.bg};` : ""}${o.style ?? ""}"><span style="${span}">${esc(text)}</span></div>`;
 }
-const ic = (name: string, size: number, color: string = MUTED, extra = ""): string => `<svg width="${size}" height="${size}" viewBox="0 0 24 24"${color ? ` style="color:${color}"` : ""}${extra}>${ICONS[name]}</svg>`;
+const ic = (name: string, size: number, color: string = "var(--muted)", extra = ""): string => `<svg width="${size}" height="${size}" viewBox="0 0 24 24"${color ? ` style="color:${color}"` : ""}${extra}>${ICONS[name]}</svg>`;
 const FB = { accent: "#ECECEA", secondary: "#E4E4E2", input: "#DADAD7", muted: "#7B7B78", fg: "#1B1B1A", bg: "#F7F7F5" };
 const rgb = (hex: string): number[] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 const alpha = (hex: string, a: number): string => `rgba(${rgb(hex).join(",")},${n(a)})`;
@@ -394,20 +394,18 @@ function zoomPillInner(S: Pick<Frame, "zoom">, locale: Locale): string {
   const said = fit ? WIN_COPY[locale].fitPage : `${Math.round((S.zoom as number) * 100)}%`;
   return `<span class="bord"></span><span class="zb" role="button" tabindex="0" data-zoom="out" ${fb("zoom-out", "pill")} data-testid="zoom-out">${ic("zoom-out", 14)}</span><span class="zl" ${fit ? "" : 'role="button" tabindex="0" data-zoom="fit" '} ${fb("zoom-label", "pill")} data-testid="zoom-label">${T(said, 11, 14, { weight: 500, tabular: true, w: 76, at: (76 - boxWidthTabular(said, 11, 500)) / 2 })}</span><span class="zb" role="button" tabindex="0" data-zoom="in" ${fb("zoom-in", "pill")} data-testid="zoom-in">${ic("zoom-in", 14)}</span>${fit ? "" : `<span class="zb" role="button" tabindex="0" data-zoom="fit" ${fb("zoom-fit", "pill")} data-testid="zoom-fit">${ic("move-horizontal", 14)}</span>`}`;
 }
-const THUMB_COL_WIDTH = (275 - 16) / 3;
 const THUMB_COLS = [{ left: 0, width: 86.5, inset: 12 }, { left: 94.5, width: 86, inset: 12 }, { left: 188.5, width: 86.5, inset: 12.5 }];
-const floor64 = (v: number): number => Math.floor(v * 64) / 64;
 function thumbHTML(page: Page, id: TemplateId, S: { resume: Pick<Resume, "template"> }, locale: Locale): string {
   const on = S.resume.template === id;
   const index = TEMPLATE_IDS.indexOf(id), col = THUMB_COLS[index % 3];
-  const row = Math.floor(index / 3), top = row === 0 ? 0 : 123.5 * row, tall = row === 0 ? 111.5 : 112;
+  const row = Math.floor(index / 3), top = 139.5 * row, tall = row === 0 ? 127.5 : 128;
   let inner = "";
   for (const item of page.items) if (!linked(item)) inner += pageItemHTML(item, true);
   for (const item of page.items) if (linked(item)) inner += pageItemHTML(item, true);
   const name = TEMPLATE_NAMES[locale][id], weight = on ? 500 : 400;
   return `<div class="topt" role="button" tabindex="0" aria-pressed="${on}" aria-label="${esc(name)}" data-template="${id}" data-h="template-option-${id}" data-testid="template-option-${id}" style="left:${n(col.left)}px;top:${n(top)}px;width:${n(col.width)}px;height:${n(tall)}px;">
   <div class="thumb" style="height:${row === 0 ? 87.5 : 88}px;"><div class="mini" style="left:${n(col.inset)}px;"><div class="paper" style="width:595px;height:842px;transform:scale(${THUMB_SCALE});">${inner}</div></div><div class="ring${on ? " on" : ""}"${on ? "" : ` data-h="template-option-${id}" data-f="thumb"`}></div></div>
-  ${T(name, 13, 16, { weight, color: on ? FG : MUTED, w: col.width, at: floor64((THUMB_COL_WIDTH - textWidth(name, 13, weight)) / 2), style: `position:absolute;left:0;top:${row === 0 ? 95.5 : 96}px;` })}
+  <div class="tname" style="font-weight:${weight};color:${on ? FG : MUTED}">${esc(name)}</div>
 </div>`;
 }
 
@@ -541,7 +539,7 @@ function controlHTML(S: Frame, key: string, text: string, o: { month?: boolean; 
     shown = digits.length > 4 ? `${digits.slice(0, 4)}-${digits.slice(4)}` : digits;
   }
   const room = (o.boxW ?? 236) - 14, natural = textWidth(shown, 12), over = natural > room + 0.01;
-  const out = T(shown || o.placeholder || "", 12, 16, { color: shown ? FG : MUTED, clip: over, at: over && focused ? room - natural : 0 });
+  const out = T(shown || o.placeholder || "", 12, 16, { color: shown ? FG : FAINT, clip: over, at: over && focused ? room - natural : 0 });
   const caret = focused && S.caret ? `<span class="icare" style="left:${n(over ? room - 1 : natural)}px;top:0;height:15px;background:var(--fg);"></span>` : "";
   return `<span class="fc${focused ? " focus" : ""}" ${fb(`fc-${key}`, "field")} data-testid="control-${key}" style="width:${n(o.boxW ?? 236)}px;"><span class="in">${out}${caret}</span></span>`;
 }
@@ -634,15 +632,15 @@ function leftHTML(S: Frame, locale: Locale): string {
   </div>`;
   for (const [key, label] of copy.basicsRows) {
     const value = b[key] ?? "";
-    const w = 236 - boxWidth(label, 13) - 12;
+    const stacked = key === "email" || key === "website";
+    const w = stacked ? 236 : 236 - boxWidth(label, 13) - 12;
     const focused = S.focus?.key === `basics.${key}`;
-    const off = key === "website" ? 0.5 : 0;
     const shown = value || (key === "name" ? "" : copy.optional), natural = textWidth(shown, 13), over = natural > w + 0.01;
-    const end = w - natural;
-    out += `<div class="brow${key === copy.basicsRows[copy.basicsRows.length - 1][0] && b.extras.length === 0 ? " last" : ""}" data-h="field-basics-${key}" data-testid="field-basics-${key}">${T(label, 13, 16, { style: `top:${off}px;` })}<div class="val" data-testid="input-basics-${key}" style="top:${off}px;">${T(shown, 13, 16, { color: MUTED, align: "r", w, clip: over, at: over && !focused ? 0 : undefined, style: "top:1px;" })}${focused && S.caret ? `<span class="icare" style="left:${n(over ? w - 1 : end)}px;top:1.5px;height:16px;background:var(--muted);"></span>` : ""}</div></div>`;
+    const end = stacked ? (value ? natural : 0) : w - natural;
+    out += `<div class="brow${stacked ? " stacked" : ""}${key === copy.basicsRows[copy.basicsRows.length - 1][0] && b.extras.length === 0 ? " last" : ""}" data-h="field-basics-${key}" data-testid="field-basics-${key}">${T(label, 13, 16)}<div class="val" data-testid="input-basics-${key}">${T(shown, 13, 16, { color: value ? MUTED : FAINT, align: stacked ? undefined : "r", w, clip: over, at: over && !focused ? 0 : undefined, style: "top:1px;" })}${focused && S.caret ? `<span class="icare" style="left:${n(over ? w - 1 : end)}px;top:1.5px;height:16px;background:var(--muted);"></span>` : ""}</div></div>`;
   }
   for (const extra of b.extras) {
-    out += `<div class="brow" data-testid="extra-${esc(extra.id)}">${T(extra.label || copy.extrasLabel, 13, 16, { color: MUTED })}<div class="val">${T(extra.value || copy.extrasValue, 13, 16, { color: MUTED, align: "r" })}</div></div>`;
+    out += `<div class="brow" data-testid="extra-${esc(extra.id)}">${T(extra.label || copy.extrasLabel, 13, 16, { color: extra.label ? FG : FAINT })}<div class="val">${T(extra.value || copy.extrasValue, 13, 16, { color: extra.value ? FG : FAINT, align: "r" })}</div></div>`;
   }
   out += `<div class="add" data-testid="add-basics-extra">${ic("plus", 14)}${T(copy.extrasAdd, 13, 16, { color: MUTED })}</div>`;
   out += `</div></div>`;
@@ -698,7 +696,7 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
       <div class="lcol" data-testid="left-column"><div class="fscroll" data-testid="fields-scroll"><div class="fbody"></div></div><div class="handle"></div></div>
       <div class="pcol" data-testid="preview-column"><div class="sban" data-testid="sparse-page-banner" style="display:none"></div><div class="pscroll" data-testid="preview-scroll"><div class="pages" data-testid="preview-pages"></div></div>
         <div class="zoom" data-testid="zoom-pill"></div>
-        <div class="toast" data-testid="toast-1" style="display:none">${ic("circle-check", 15, OK)}<span class="tt">${T(WIN_COPY[locale].toastCreated, 12, 16, { weight: 500 })}</span><span class="tclose" data-testid="toast-close-1">${ic("x", 13, MUTED)}</span></div>
+        <div class="toast" data-testid="toast-1" style="display:none">${ic("circle-check", 15, OK)}<span class="tt">${T(WIN_COPY[locale].toastCreated, 12, 16, { weight: 500 })}</span><span class="tclose" data-testid="toast-close-1">${ic("x", 13)}</span></div>
       </div>
       <div class="rcol" data-testid="inspector"><div class="ibody" data-testid="inspector-scroll"></div></div>
     </div>
@@ -712,7 +710,7 @@ export function createWindow(host: HTMLElement, thumbs: Record<TemplateId, Page>
   };
   const drawBanner = () => {
     const w = WIN_COPY[locale];
-    el.banner.innerHTML = `${ic("info", 14, INFO)}<span class="smsg">${T(w.sparseLastPage, 12, 16)}</span><span class="sbtn" role="button" tabindex="0" data-testid="sparse-page-fit">${ic("minimize-2", 14, FG)}${T(w.fitOnePage, 12, 16)}</span><span class="sx" role="button" tabindex="0" aria-label="${esc(w.fitOnePage)}" data-testid="sparse-page-dismiss">${ic("x", 13, MUTED)}</span>`;
+    el.banner.innerHTML = `${ic("info", 14, INFO)}<span class="smsg">${T(w.sparseLastPage, 12, 16)}</span><span class="sbtn" role="button" tabindex="0" data-testid="sparse-page-fit">${ic("minimize-2", 14, FG)}${T(w.fitOnePage, 12, 16)}</span><span class="sx" role="button" tabindex="0" aria-label="${esc(w.fitOnePage)}" data-testid="sparse-page-dismiss">${ic("x", 13)}</span>`;
   };
   drawBanner();
   el.zoom.innerHTML = zoomPillInner({ zoom: "fit" }, locale);

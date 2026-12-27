@@ -64,7 +64,7 @@ export function DropdownMenu(props: MenuProps) {
           {props.icon && !props.iconOnly ? <Icon name={props.icon} size={iconSize} class={tint} /> : null}
           {props.iconOnly ? null : <Text class={size === "xs" ? "tabular-nums" : undefined}>{props.label}</Text>}
           {props.iconOnly ? (
-            <Icon name={props.icon ?? "ellipsis"} size={props.chevron ? iconSize : 16} class={props.chevron ? tint : "tint-muted-foreground group-hover:tint-foreground"} testID={props.testID ? `${props.testID}-icon-${props.icon ?? "ellipsis"}` : undefined} />
+            <Icon name={props.icon ?? "ellipsis"} size={props.chevron ? iconSize : 16} class={props.chevron ? tint : "tint-muted-control group-hover:tint-foreground"} testID={props.testID ? `${props.testID}-icon-${props.icon ?? "ellipsis"}` : undefined} />
           ) : null}
           {!props.iconOnly || props.chevron ? <Icon name="chevron-down" size={chevronSize} class={tint} /> : null}
         </BaseButton>
@@ -79,7 +79,7 @@ export function DropdownMenu(props: MenuProps) {
           accessibilityLabel={item.label}
           testID={`${props.testID}-${item.id}`}
         >
-          {item.icon ? <Icon name={item.icon} size={14} class={item.destructive ? "tint-destructive" : "tint-muted-foreground"} /> : null}
+          {item.icon ? <Icon name={item.icon} size={14} class={item.destructive ? "tint-destructive" : "tint-muted-control"} /> : null}
           <Text class="flex-1 whitespace-nowrap">{item.label}</Text>
           {item.shortcut ? <Text class="ml-4 text-[11px] text-faint-foreground">{keymap.label(item.shortcut)}</Text> : null}
         </MenuItem>,

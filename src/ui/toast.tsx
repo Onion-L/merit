@@ -93,7 +93,7 @@ function Card(props: { item: Shown }) {
         accessibilityLabel={tx("common.close")}
         testID={`toast-close-${item.id}`}
       >
-        <Icon name="x" size={13} class="tint-muted-foreground" />
+        <Icon name="x" size={13} class="tint-muted-control" />
       </BaseButton>
     </View>
   );

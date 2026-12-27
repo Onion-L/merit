@@ -135,7 +135,7 @@ function MonthPicker(props: { value: string; onChange: (value: string) => void; 
           accessibilityLabel={props.accessibilityLabel}
           testID={`${props.testID}-picker`}
         >
-          <Icon name="calendar" size={13} class="tint-muted-foreground" />
+          <Icon name="calendar" size={13} class="tint-muted-control" />
         </BaseButton>
       }
       popupClass="rounded-lg border border-border bg-surface p-2 shadow-menu"

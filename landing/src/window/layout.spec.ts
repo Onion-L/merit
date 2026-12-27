@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { A4 } from "./types";
+import { A4, entry } from "./types";
 import type { Item, Page, TemplateId } from "./types";
 import { standInForThePage } from "./testing";
 
@@ -17,6 +17,26 @@ describe("the page's layout", () => {
     const { pages } = layoutResume(SAMPLE);
     expect(pages.length).toBe(1);
     expect([pages[0]!.width, pages[0]!.height]).toEqual([A4.width, A4.height]);
+  });
+
+  test("a date-only job reserves a full line before the next job", () => {
+    const work = ["2025", "2024"].map((year) => entry({ id: year, start: `${year}-01`, end: `${year}-12` }));
+    const dates = layoutResume({ ...SAMPLE, work }).pages[0]!.items.filter((item) => item.kind === "text" && item.ref.module === "work" && item.ref.entryId);
+    expect(dates.length).toBe(2);
+    expect(dates[0]!.height).toBeGreaterThan(0);
+    expect(dates[1]!.y).toBeGreaterThanOrEqual(dates[0]!.y + dates[0]!.height);
+  });
+
+  test("a justified mixed line shares space between Chinese characters when a long link wraps", () => {
+    const link = "example.com/design-and-architecture/performance";
+    const summary = [{ runs: [{ text: "负责 Web 平台研发和性能优化，设计并落地全链路监控，完善页面加载策略，整理研发实践和系统设计方案，详细项目文档见 " }, { text: link, link }], align: "justify" as const }];
+    const text = layoutResume({ ...SAMPLE, summary }).pages[0]!.items.filter((item) => item.kind === "text" && item.ref.module === "summary");
+    const spaces = text.filter((item) => item.kind === "text" && item.text === " ");
+    expect(spaces.length).toBe(2);
+    for (const space of spaces) expect(space.width).toBeLessThanOrEqual(SAMPLE.style.fontSize);
+    const last = text.at(-2)!;
+    expect(last.x + last.width).toBeCloseTo(A4.width - SAMPLE.style.margin);
+    expect(text.at(-1)!.y).toBeGreaterThan(last.y);
   });
 
   test("an address longer than the column is broken where it stands, never run past the page", () => {

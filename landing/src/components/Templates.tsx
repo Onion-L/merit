@@ -9,10 +9,6 @@ import { Section } from "./Section";
 type Pages = typeof import("../window/pages");
 type PageSet = Record<TemplateId, string>;
 
-function pinsTemplates(): boolean {
-  return !matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 export function Templates() {
   const { locale } = useLocale();
   const { templates: t } = getContent(locale);
@@ -21,6 +17,7 @@ export function Templates() {
   const track = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const preview = useRef<HTMLDivElement>(null);
+  const [pinned, setPinned] = useState(true);
   const [ready, setReady] = useState(false);
   const [sampleLang, setSampleLang] = useState<"zh" | "en">(locale);
   const [position, setPosition] = useState(0);
@@ -68,7 +65,9 @@ export function Templates() {
     let frame = 0;
     const update = () => {
       frame = 0;
-      if (reduced.matches) {
+      const fits = !reduced.matches && frameElement.offsetHeight <= window.innerHeight;
+      setPinned(fits);
+      if (!fits) {
         const settled = Math.round(currentPosition.current);
         if (settled !== currentPosition.current) {
           currentPosition.current = settled;
@@ -88,12 +87,15 @@ export function Templates() {
     const requestUpdate = () => {
       if (!frame) frame = requestAnimationFrame(update);
     };
+    const observer = new ResizeObserver(requestUpdate);
+    observer.observe(frameElement);
     update();
     window.addEventListener("scroll", requestUpdate, { passive: true });
     window.addEventListener("resize", requestUpdate);
     reduced.addEventListener("change", requestUpdate);
     return () => {
       cancelAnimationFrame(frame);
+      observer.disconnect();
       window.removeEventListener("scroll", requestUpdate);
       window.removeEventListener("resize", requestUpdate);
       reduced.removeEventListener("change", requestUpdate);
@@ -101,14 +103,14 @@ export function Templates() {
   }, []);
 
   const showPreview = () => {
-    if (pinsTemplates() || !matchMedia("(max-width: 1023px)").matches) return;
+    if (pinned || !matchMedia("(max-width: 1023px)").matches) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     requestAnimationFrame(() => preview.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" }));
   };
   const pick = (index: number) => {
     currentPosition.current = index;
     setPosition(index);
-    if (!pinsTemplates()) {
+    if (!pinned) {
       showPreview();
       return;
     }
@@ -132,9 +134,9 @@ export function Templates() {
   return (
     <Section id="templates" className="py-0 md:py-0">
       <h2 className="sr-only">{t.pick}</h2>
-      <div ref={track} className="template-scroll-track relative" style={{ height: `${100 + (TEMPLATE_IDS.length - 1) * 80}svh` }}>
-        <div ref={stage} className="template-scroll-stage sticky top-0 flex min-h-svh items-center justify-center py-4">
-          <div role="group" aria-label={t.sampleLabel} className="template-language absolute top-4 right-0 z-3 inline-flex items-center rounded-full bg-mist p-1 text-[12.5px]">
+      <div ref={track} className="template-scroll-track relative" style={{ height: pinned ? `${100 + (TEMPLATE_IDS.length - 1) * 80}svh` : "auto" }}>
+        <div ref={stage} className={`template-scroll-stage flex min-h-svh items-center justify-center py-4 max-lg:flex-col max-lg:gap-3 ${pinned ? "sticky top-0" : "relative"}`}>
+          <div role="group" aria-label={t.sampleLabel} className="template-language z-3 inline-flex items-center rounded-full bg-mist p-1 text-[12.5px] lg:absolute lg:top-4 lg:right-0">
             {(["zh", "en"] as const).map((lang) => {
               const active = sampleLang === lang;
               const label = lang === "zh" ? t.sampleZh : t.sampleEn;
@@ -156,8 +158,8 @@ export function Templates() {
               );
             })}
           </div>
-          <div ref={preview} className="template-preview mx-auto w-full max-w-[min(560px,52svh)] max-lg:max-w-[min(100%,50svh)]">
-            <div className="relative overflow-hidden rounded-[3px] shadow-sheet">
+          <div className="template-preview mx-auto w-full max-w-[clamp(520px,52svh,560px)]">
+            <div ref={preview} className="template-sheet relative mx-auto max-w-[50svh] overflow-hidden rounded-[3px] shadow-sheet lg:max-w-[52svh]">
               <ResumePage markup={pageSet?.[base] ?? null} />
               <div className="template-next" style={{ clipPath: `inset(0 0 0 ${wipe}%)` }}>
                 <ResumePage markup={pageSet?.[next] ?? null} />

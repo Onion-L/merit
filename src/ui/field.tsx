@@ -5,7 +5,7 @@ import { isMonth } from "../domain/resume";
 import { easeOutCurve } from "./motion";
 
 const control = "flex-1 flex-row items-center rounded-[7px] border bg-surface";
-const controlBorder = (invalid?: boolean) => (invalid ? "border-destructive" : "border-input focus-within:border-muted-foreground");
+const controlBorder = (invalid?: boolean) => (invalid ? "border-destructive" : "border-input focus-within:border-muted-control");
 
 export function FieldRow(props: { label: string; height?: number; class?: string; children?: JSX.Element; testID?: string }) {
   return (
@@ -48,7 +48,7 @@ export function Toggle(props: { checked?: boolean; disabled?: boolean; onChange?
       onChange={(e) => props.onChange?.(e.checked)}
       accessibilityLabel={props.accessibilityLabel}
       trackClass="h-[18px] w-8 rounded-lg bg-secondary p-0.5 transition-colors duration-200 checked:bg-primary disabled:opacity-40"
-      thumbClass="size-3 rounded-full bg-muted-foreground shadow-sm transition-transform duration-200 checked:translate-x-4 checked:bg-primary-foreground"
+      thumbClass="size-3 rounded-full bg-muted-control shadow-sm transition-transform duration-200 checked:translate-x-4 checked:bg-primary-foreground"
       testID={props.testID}
     />
   );
@@ -72,8 +72,8 @@ export function ColorSwatches(props: {
       <Each of={props.swatches} key={(swatch) => swatch.id}>
         {(swatch) => (
           <BaseButton
-            class="-m-[1.5px] size-[25px] items-center justify-center rounded-full border-[1.5px] border-transparent hover:border-muted-foreground active:scale-90"
-            classList={{ "border-foreground": props.value === swatch().id, "hover:border-muted-foreground": props.value !== swatch().id }}
+            class="-m-[1.5px] size-[25px] items-center justify-center rounded-full border-[1.5px] border-transparent hover:border-muted-control active:scale-90"
+            classList={{ "border-foreground": props.value === swatch().id, "hover:border-muted-control": props.value !== swatch().id }}
             style={{
               transitionProperty: "border-color, transform",
               transitionDuration: 120,

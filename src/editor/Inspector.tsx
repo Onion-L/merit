@@ -43,7 +43,7 @@ function Group(props: { title: string; children?: JSX.Element; testID?: string }
   return (
     <Collapsible open={open()} reveal revealSpring={motion.fold} class="flex-col gap-1 pb-2" content={props.children} testID={props.testID}>
       <BaseButton class="h-9 flex-row items-center gap-1.5 rounded-md px-1 transition duration-100 hover:bg-accent" onPress={() => open.set(!open())} accessibilityLabel={props.title} testID={`${props.testID}-toggle`}>
-        <Icon name="chevron-down" size={12} class={`tint-muted-foreground transition-transform duration-200 ${open() ? "" : "-rotate-90"}`} />
+        <Icon name="chevron-down" size={12} class={`tint-muted-control transition-transform duration-200 ${open() ? "" : "-rotate-90"}`} />
         <Text class="text-[13px] font-medium text-foreground">{props.title}</Text>
       </BaseButton>
     </Collapsible>
@@ -79,7 +79,7 @@ function TemplateOption(props: { template: TemplateId; current: TemplateId; onCh
       >
         <Sheet page={pages().document.pages[0]} scale={62 / A4.width} />
       </View>
-      <Text class={`truncate text-center text-[13px] leading-4 ${selected() ? "font-medium text-foreground" : "text-muted-foreground"}`}>{templateName(props.template)}</Text>
+      <Text class={`h-8 w-full text-center text-[13px] leading-4 ${selected() ? "font-medium text-foreground" : "text-muted-foreground"}`}>{templateName(props.template)}</Text>
     </BaseButton>
   );
 }

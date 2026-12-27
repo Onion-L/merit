@@ -51,7 +51,7 @@ function FirstPage(props: { resume: Accessor<Resume> }) {
       <If when={isResumeEmpty(props.resume())}>
         <View class="absolute inset-0 flex-col items-center justify-center gap-2 px-4 text-center">
           <Icon name="file-text" size={18} class="tint-[#C4C4C0]" />
-          <Text class="text-[9px] leading-3 text-[#A3A39F]">{tx("library.blankResume")}</Text>
+          <Text class="text-[9px] leading-3" style={{ color: paper.muted }}>{tx("library.blankResume")}</Text>
         </View>
       </If>
     </View>
@@ -75,7 +75,7 @@ const actOn = (id: string, resume: Resume, onRename: (id: string) => void) => {
 function Unsaved(props: { resume: string }) {
   return (
     <View class="shrink-0 flex-row items-center gap-1.5" testID={`resume-${props.resume}-unsaved`}>
-      <View class="size-1.5 rounded-full bg-muted-foreground" />
+      <View class="size-1.5 rounded-full bg-muted-control" />
       <Text class="text-[11.5px] leading-4 text-muted-foreground">{tx("status.unsaved")}</Text>
     </View>
   );
@@ -241,7 +241,7 @@ export function Library() {
             </View>
             <If when={unsavedResumes().length > 0}>
               <View class="flex-row items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2" testID="library-unsaved">
-                <View class="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
+                <View class="size-1.5 shrink-0 rounded-full bg-muted-control" />
                 <Text class="min-w-0 flex-1 text-xs text-muted-foreground">{tx("library.unsavedCount", { count: unsavedResumes().length })}</Text>
                 <Button variant="secondary" size="sm" onPress={() => void saveAll()} testID="library-save-all">
                   {tx("library.saveAll")}

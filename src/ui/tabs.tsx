@@ -13,7 +13,7 @@ export interface Choice {
 }
 
 const quietText = "text-muted-foreground group-hover:text-foreground group-selected:text-foreground";
-const quietIcon = "tint-muted-foreground group-hover:tint-foreground group-selected:tint-foreground";
+const quietIcon = "tint-muted-control group-hover:tint-foreground group-selected:tint-foreground";
 
 const choiceIcon = (icon: IconName | undefined, size: number) =>
   icon ? <Icon name={icon} size={size} class={quietIcon} /> : null;
@@ -39,7 +39,7 @@ export function DocTab(props: {
       {props.icon ? <Icon name={props.icon} size={14} class={quietIcon} /> : null}
       <Text class={`min-w-0 truncate text-[13px] leading-4 group-selected:font-medium ${props.onClose ? "flex-1" : "shrink"} ${quietText}`}>{props.label}</Text>
       <If when={props.unsaved}>
-        <View class="size-1.5 shrink-0 rounded-full bg-muted-foreground" testID={props.testID ? `${props.testID}-unsaved` : undefined} />
+        <View class="size-1.5 shrink-0 rounded-full bg-muted-control" testID={props.testID ? `${props.testID}-unsaved` : undefined} />
       </If>
       {props.onClose ? (
         <IconButton

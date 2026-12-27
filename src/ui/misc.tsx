@@ -11,7 +11,7 @@ export function EmptyState(props: { icon: IconName; title: string; body?: string
   return (
     <View class="flex-col items-center gap-3 px-8 py-14 text-center" testID={props.testID}>
       <View class="size-12 items-center justify-center rounded-full bg-well">
-        <Icon name={props.icon} size={22} class="tint-muted-foreground" />
+        <Icon name={props.icon} size={22} class="tint-muted-control" />
       </View>
       <Text class="text-[15px] font-semibold text-foreground">{props.title}</Text>
       {props.body ? <Text class="max-w-[340px] text-[12.5px] leading-5 text-muted-foreground">{props.body}</Text> : null}
@@ -23,7 +23,7 @@ export function EmptyState(props: { icon: IconName; title: string; body?: string
 export function Spinner(props: { size?: number; label?: string; class?: string }) {
   return (
     <View class={`flex-row items-center justify-center gap-2 ${props.class ?? ""}`} accessibilityLabel={props.label} testID="spinner">
-      <Icon name="loader-circle" size={props.size ?? 14} class="tint-muted-foreground animate-spin" />
+      <Icon name="loader-circle" size={props.size ?? 14} class="tint-muted-control animate-spin" />
       {props.label ? <Text class="text-xs text-muted-foreground">{props.label}</Text> : null}
     </View>
   );
@@ -59,7 +59,7 @@ export function SearchField(props: SearchFieldProps) {
   };
   return (
     <View class="h-7 flex-row items-center gap-2 rounded-full border border-transparent bg-well pl-2.5 pr-1 focus-within:border-input" style={props.width ? { width: props.width } : undefined} testID={props.testID}>
-      <Icon name="search" size={13} class="tint-muted-foreground" />
+      <Icon name="search" size={13} class="tint-muted-control" />
       <TextField {...input} />
       {props.value ? (
         <BaseButton
@@ -68,7 +68,7 @@ export function SearchField(props: SearchFieldProps) {
           accessibilityLabel={tx("common.clear")}
           testID={props.testID ? `${props.testID}-clear` : undefined}
         >
-          <Icon name="x" size={12} class="tint-muted-foreground" />
+          <Icon name="x" size={12} class="tint-muted-control" />
         </BaseButton>
       ) : null}
     </View>
@@ -83,7 +83,7 @@ export function TextField(props: TextFieldProps) {
   return (
     <Input
       ref={props.ref}
-      class={`min-w-0 flex-1 text-xs text-foreground placeholder:text-muted-foreground ${props.class ?? ""}`}
+      class={`min-w-0 flex-1 text-xs text-foreground placeholder:text-faint-foreground ${props.class ?? ""}`}
       value={props.value}
       defaultValue={props.defaultValue}
       placeholder={props.placeholder}

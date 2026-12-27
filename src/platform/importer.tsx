@@ -166,7 +166,7 @@ export function ImportDialog() {
       ) : (
         <View class="flex-col items-center gap-3 rounded-xl border border-dashed border-input bg-well/50 px-6 py-7" testID="import-drop">
           <View class="size-12 items-center justify-center rounded-full bg-well">
-            <Icon name="file-up" size={22} class="tint-muted-foreground" />
+            <Icon name="file-up" size={22} class="tint-muted-control" />
           </View>
           {busy() ? (
             <View class="h-8 flex-row items-center">
