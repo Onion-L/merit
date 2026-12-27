@@ -17,8 +17,8 @@ const LIBRARY_KEY = "merit.library.v1";
 const CHINESE = JSON.stringify({ language: "zh", appearance: "system", autoSave: true });
 const BY_HAND = JSON.stringify({ language: "zh", appearance: "system" });
 
-async function start(storage: Record<string, string> = {}) {
-  const app = await open("../App.tsx", { width: 1440, height: 900, platform: "macos", storage: { "merit.settings.v1": CHINESE, ...storage } });
+async function start(storage: Record<string, string> = {}, platform: "macos" | "web" = "macos") {
+  const app = await open("../App.tsx", { width: 1440, height: 900, platform, storage: { "merit.settings.v1": CHINESE, ...storage } });
   await app.waitUntil(() => app.shows("id:app-header") && app.texts().length > 6 && app.storage()[LIBRARY_KEY] !== undefined, { timeout: 10000 });
   return app;
 }
@@ -2396,6 +2396,34 @@ test("a failed save keeps the window and the draft open for retry", async () => 
   await app.press("id:save-retry");
   await settled(app, () => saved(app)[0].basics.name === "Sam A");
   expect(app.accessibility("id:save-state")?.label).toBe("已保存");
+});
+
+test("when tabs overflow, the current draft can still be closed and the others reached by name", async () => {
+  const resumes = ["one", "two", "three", "four", "five", "six", "seven", "eight"].map((id) => ({ ...createSampleResume(), id, name: id }));
+  resumes[0].name = "Sam Taylor — Senior Engineer, Product and Infrastructure — 2026 — Northridge Finance";
+  const app = await start({
+    "merit.settings.v1": JSON.stringify({ language: "en" }),
+    [LIBRARY_KEY]: JSON.stringify({ version: 1, resumes }),
+    "merit.session.v1": JSON.stringify({ open: resumes.map((resume) => resume.id), active: "three" }),
+  }, "web");
+  const widths = app.shows("id:app-title-bar") ? [1024] : [390, 320];
+  for (const width of widths) {
+    await app.setViewport(width, 680);
+    const close = app.layout("id:tab-three-close")!;
+    expect(close.x + close.width).toBeLessThanOrEqual(app.layout("id:more-tabs")!.x);
+    expect(app.layout("id:settings")!.x + app.layout("id:settings")!.width).toBeLessThanOrEqual(width);
+  }
+  await app.press("id:more-tabs");
+  await settled(app, () => app.shows("id:more-tabs-one"));
+  expect(app.layout("id:more-tabs-one")!.height).toBeGreaterThan(app.layout("id:more-tabs-two")!.height);
+  expect(app.accessibility("id:more-tabs-one")?.label).toBe(resumes[0].name);
+  await app.press("id:more-tabs-one");
+  expect(app.shows("id:tab-one-close")).toBe(true);
+  await app.press("id:tab-one-close");
+  expect(app.shows("id:tab-two-close")).toBe(true);
+  await app.setViewport(1440, 900);
+  expect(app.shows("id:more-tabs")).toBe(false);
+  expect(app.shows("id:tab-three")).toBe(true);
 });
 
 test("a failed quit from the library keeps a visible way to save the draft again", async () => {

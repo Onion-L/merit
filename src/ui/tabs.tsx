@@ -30,7 +30,7 @@ export function DocTab(props: {
 }) {
   return (
     <Tab
-      class={`group h-7 flex-row items-center gap-1.5 rounded-full pl-2.5 pr-1.5 ${feedback} hover:bg-accent selected:bg-secondary ${props.onClose ? "min-w-[88px] max-w-[240px] shrink" : "shrink-0"} ${props.class ?? ""}`}
+      class={`group h-7 flex-row items-center gap-1.5 rounded-full pl-2.5 pr-1.5 ${feedback} hover:bg-accent selected:bg-secondary ${props.onClose ? "max-w-[240px] shrink" : "shrink-0"} ${props.icon ? "min-w-[88px]" : "min-w-[72px]"} ${props.class ?? ""}`}
       selected={props.selected}
       onPress={props.onPress}
       accessibilityLabel={props.label}

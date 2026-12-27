@@ -246,6 +246,7 @@ export const zh = {
   "preview.zoomOut": "缩小",
   "preview.actualSize": "实际大小",
 
+  "tab.all": "已打开的简历",
   "tab.closeTitle": "保存对“%{name}”的更改？",
   "tab.closeBody": "如果不保存，这些更改将被丢弃。",
   "tab.closeDiscard": "不保存",

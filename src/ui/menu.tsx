@@ -25,6 +25,7 @@ export interface MenuProps {
   variant?: ButtonVariant;
   size?: ButtonSize;
   iconOnly?: boolean;
+  wrapLabels?: boolean;
   chevron?: boolean;
   selected?: boolean;
   tooltip?: string;
@@ -35,7 +36,7 @@ export interface MenuProps {
   testID?: string;
 }
 
-const look = "h-7 flex-row items-center gap-2 rounded-md px-2 text-xs text-foreground";
+const look = "flex-row items-center gap-2 rounded-md px-2 text-xs text-foreground";
 
 export function DropdownMenu(props: MenuProps) {
   const tint = buttonIconLook(props.variant ?? "secondary");
@@ -50,7 +51,7 @@ export function DropdownMenu(props: MenuProps) {
       placement="bottom"
       align={props.align ?? "start"}
       offset={4}
-      popupClass="flex-col rounded-lg border border-border bg-surface p-1 shadow-menu"
+      popupClass={`flex-col rounded-lg border border-border bg-surface p-1 shadow-menu ${props.wrapLabels ? "max-w-[300px]" : ""}`}
       {...popupMotion(props.align ?? "start")}
       trigger={
         <BaseButton
@@ -73,14 +74,14 @@ export function DropdownMenu(props: MenuProps) {
       {props.items.map((item) => [
         item.separated ? <MenuSeparator class="my-1 h-px bg-border" /> : null,
         <MenuItem
-          class={`${look} ${feedback} hover:bg-accent focus:bg-accent active:bg-accent/70 disabled:opacity-40 ${item.destructive ? "text-destructive hover:bg-destructive/10 focus:bg-destructive/10" : ""}`}
+          class={`${look} ${props.wrapLabels ? "min-h-7 py-1.5" : "h-7"} ${feedback} hover:bg-accent focus:bg-accent active:bg-accent/70 disabled:opacity-40 ${item.destructive ? "text-destructive hover:bg-destructive/10 focus:bg-destructive/10" : ""}`}
           disabled={item.disabled}
           onSelect={() => props.onSelect(item.id)}
           accessibilityLabel={item.label}
           testID={`${props.testID}-${item.id}`}
         >
           {item.icon ? <Icon name={item.icon} size={14} class={item.destructive ? "tint-destructive" : "tint-muted-control"} /> : null}
-          <Text class="flex-1 whitespace-nowrap">{item.label}</Text>
+          <Text class={props.wrapLabels ? "min-w-0 flex-1 leading-4" : "flex-1 whitespace-nowrap"}>{item.label}</Text>
           {item.shortcut ? <Text class="ml-4 text-[11px] text-faint-foreground">{keymap.label(item.shortcut)}</Text> : null}
         </MenuItem>,
       ])}

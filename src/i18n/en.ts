@@ -248,6 +248,7 @@ export const en: Record<MessageKey, string> = {
   "preview.zoomOut": "Zoom out",
   "preview.actualSize": "Actual size",
 
+  "tab.all": "Open resumes",
   "tab.closeTitle": "Save the changes to “%{name}”?",
   "tab.closeBody": "If you don't save, your changes will be lost.",
   "tab.closeDiscard": "Don't save",

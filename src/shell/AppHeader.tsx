@@ -1,6 +1,6 @@
 import { Tab, TitleBar } from "nsh/base";
 import { isAvailable } from "nsh/desktop";
-import { View } from "nsh";
+import { View, windowSize } from "nsh";
 import { tx } from "../i18n";
 import { findResume, historyOf, redo, undo, unsavedResumes } from "../store/library";
 import { activeResumeId, goToLibrary, openResume, openTabs } from "../store/session";
@@ -50,11 +50,25 @@ export function AppHeader() {
   const active = () => activeResumeId() ?? LIBRARY;
   const resume = () => findResume(activeResumeId() ?? "");
   const history = () => historyOf(activeResumeId() ?? "");
+  const compact = () => windowSize().width < 440;
+  const capacity = () => {
+    const left = isAvailable ? CONTROLS_ROOM : 14;
+    const controls = resume() ? 276 : 240;
+    return Math.max(1, Math.floor((windowSize().width - left - controls) / 92));
+  };
+  const visible = () => {
+    const all = tabs();
+    if (all.length - 1 <= capacity()) return all;
+    const count = Math.max(1, capacity() - 1);
+    const current = all.findIndex((tab) => tab.id === active());
+    const start = Math.max(1, current - count + 1);
+    return [all[0], ...all.slice(start, start + count)];
+  };
 
   return (
     <View class="bg-background" testID="app-header">
       <View
-        class="relative flex-row items-center gap-2 border-b border-border px-3.5"
+        class={`relative flex-row items-center border-b border-border ${compact() ? "gap-1 px-2" : "gap-2 px-3.5"}`}
         style={{ height: HEADER_ROW, paddingLeft: isAvailable ? CONTROLS_ROOM : undefined }}
         testID="app-tab-strip"
       >
@@ -64,7 +78,7 @@ export function AppHeader() {
 
         <View class="min-w-0 shrink flex-row items-center gap-1" testID="doc-tabs">
           <View class="min-w-0 shrink flex-row items-center gap-1 overflow-hidden" testID="doc-tab-list">
-            <Each of={tabs()} key={(tab) => tab.id}>
+            <Each of={visible()} key={(tab) => tab.id}>
               {(tab) =>
                 tab().id === LIBRARY ? (
                   <Tab
@@ -79,7 +93,7 @@ export function AppHeader() {
                 ) : (
                   <DocTab
                     label={tab().title}
-                    icon={tab().icon}
+                    icon={compact() ? undefined : tab().icon}
                     selected={active() === tab().id}
                     unsaved={unsavedResumes().includes(tab().id)}
                     onPress={() => openResume(tab().id)}
@@ -90,12 +104,27 @@ export function AppHeader() {
               }
             </Each>
           </View>
+          <If when={openTabs().length > capacity()}>
+            <DropdownMenu
+              testID="more-tabs"
+              label={tx("tab.all")}
+              icon="chevron-down"
+              iconOnly
+              wrapLabels
+              items={tabs().slice(1).map((tab) => ({
+                id: tab.id,
+                label: tab.title,
+                icon: tab.id === active() ? "check" : "file-text",
+              }))}
+              onSelect={openResume}
+            />
+          </If>
           <NewResumeMenu testID="new-tab" />
         </View>
 
         <View class="min-w-0 flex-1 self-stretch" desktop={{ windowDrag: true }} />
 
-        <View class="flex-row items-center gap-2" testID="title-actions">
+        <View class={`flex-row items-center ${compact() ? "gap-1" : "gap-2"}`} testID="title-actions">
           <If when={resume() === undefined}>
             <Button variant="ghost" size="sm" icon="file-up" onPress={requestImport} testID="import">
               {tx("library.importFile")}
@@ -128,9 +157,13 @@ export function AppHeader() {
             </View>
           </If>
           <If when={resume() !== undefined}>
-            <Button variant="primary" size="sm" icon="download" onPress={() => requestExport(activeResumeId() ?? "")} testID="export">
-              {tx("export.title")}
-            </Button>
+            <If when={compact()} else={
+              <Button variant="primary" size="sm" icon="download" onPress={() => requestExport(activeResumeId() ?? "")} testID="export">
+                {tx("export.title")}
+              </Button>
+            }>
+              <IconButton icon="download" box={28} label={tx("export.title")} tooltip={tx("export.title")} onPress={() => requestExport(activeResumeId() ?? "")} testID="export" />
+            </If>
           </If>
           <IconButton
             icon="settings-2"
