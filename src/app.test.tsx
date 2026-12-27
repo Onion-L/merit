@@ -518,7 +518,7 @@ test("a resume is started, named again, copied and deleted, and a deletion can b
   const copy = saved(app).find((resume) => resume.id !== ada.id && resume.name.startsWith("Ada — Resume"))!;
   await choose(app, `id:resume-${copy.id}-menu`, "delete");
   await app.waitUntil(() => app.shows("id:confirm"), { timeout: 3000 });
-  expect(app.texts()).toContain("删除后无法恢复。");
+  expect(app.texts()).toContain("删除后，可在提示消失前撤销。");
   await app.press("id:confirm-ok");
   await settled(app, () => saved(app).length === 2);
   expect(app.texts().some((text) => text.startsWith("已删除"))).toBe(true);
@@ -2341,4 +2341,34 @@ test("a list module of the user's own keeps records like a work section's: added
   await app.press(`id:entry-${made}-remove`);
   await settled(app, () => records().length === 1);
   expect(records()[0].name).toBe("国奖");
+});
+
+test("saving or closing one draft leaves the other draft untouched", async () => {
+  const resumes = ["one", "two"].map((id) => ({ ...createSampleResume(), id, name: id }));
+  const app = await start({
+    "merit.settings.v1": BY_HAND,
+    [LIBRARY_KEY]: JSON.stringify({ version: 1, resumes }),
+    "merit.session.v1": JSON.stringify({ open: ["one", "two"], active: "one" }),
+  });
+  await write(app, "id:input-basics-name", "Sam A");
+  await app.press("id:tab-two");
+  expect(app.accessibility("id:save-state")?.label).toBe("已保存");
+  await write(app, "id:input-basics-name", "Sam B");
+  await app.keyboard.press("mod+s");
+  await settled(app, () => saved(app)[1].basics.name === "Sam B");
+  expect(saved(app)[0].basics.name).toBe("Sam Taylor");
+  expect(app.shows("id:tab-one-unsaved")).toBe(true);
+  expect(app.shows("id:tab-two-unsaved")).toBe(false);
+  expect(app.accessibility("id:save-state")?.label).toBe("已保存");
+  await write(app, "id:input-basics-name", "Sam C");
+  await app.press("id:tab-two-close");
+  await app.press("id:confirm-ok");
+  await settled(app, () => !app.shows("id:tab-two"));
+  expect(saved(app).map((resume) => resume.basics.name)).toEqual(["Sam Taylor", "Sam C"]);
+  expect(app.value("id:input-basics-name")).toBe("Sam A");
+  expect(app.accessibility("id:save-current")?.label).toBe("保存");
+  expect(app.layout("id:save-current")!.height).toBeGreaterThanOrEqual(20);
+  await app.press("id:save-current");
+  await settled(app, () => saved(app)[0].basics.name === "Sam A");
+  expect(app.accessibility("id:save-state")?.label).toBe("已保存");
 });

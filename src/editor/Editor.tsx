@@ -6,7 +6,7 @@ import type { Resume } from "../domain/resume";
 import { tx } from "../i18n";
 import { measurer } from "../layout/measure";
 import { hasTightenHeadroom, layoutFingerprint, optimizeToOnePage, overflowLinesOf } from "../layout/pageAnalysis";
-import { findResume, librarySaveState, redo, saveNow, undo } from "../store/library";
+import { findResume, resumeSaveState, redo, saveNow, undo } from "../store/library";
 import { activeResumeId } from "../store/session";
 import { inDark } from "../store/settings";
 import { easeDrawerCurve, easeOutCurve, motion } from "../ui/motion";
@@ -21,7 +21,7 @@ import editWith from "./edit";
 import { editorState, reveal } from "./state";
 import type { EditorState } from "./state";
 
-type SaveState = ReturnType<typeof librarySaveState>;
+type SaveState = ReturnType<typeof resumeSaveState>;
 
 const GONE: Resume = createResume({ name: "", template: "classic" });
 
@@ -143,8 +143,9 @@ function BaseButtonText(props: { label: string; onPress: () => void; accessibili
   );
 }
 
-function Saved() {
-  const state = librarySaveState;
+function Saved(props: { resumeId: string }) {
+  const state = () => resumeSaveState(props.resumeId);
+  const action = () => tx(state() === "error" ? "common.retry" : "common.save");
   const checkEnter = createMotion({ initial: { opacity: 1, scale: 1 } });
   let previous = untracked(state);
   effect(() => {
@@ -179,10 +180,17 @@ function Saved() {
       <Text class={`text-[11px] ${state() === "error" ? "text-destructive" : "text-muted-foreground"}`} testID="save-text">
         {savedText(state())}
       </Text>
-      <If when={state() === "error"}>
-        <BaseButton class="rounded-(--radius) bg-secondary px-1.5 py-0.5 text-[10.5px] font-medium text-secondary-foreground transition duration-100 hover:bg-secondary/80 active:scale-95" onPress={() => void saveNow()} accessibilityLabel={tx("common.retry")} testID="save-retry">
-          {tx("common.retry")}
-        </BaseButton>
+      <If when={state() === "error" || state() === "dirty"}>
+        <Button
+          variant="secondary"
+          size="xs"
+          class="px-2"
+          onPress={() => void saveNow(props.resumeId)}
+          accessibilityLabel={action()}
+          testID={state() === "error" ? "save-retry" : "save-current"}
+        >
+          <Text>{action()}</Text>
+        </Button>
       </If>
     </View>
   );
@@ -212,24 +220,22 @@ export function Editor(props: { resumeId: string }) {
 
   const zoom = state.zoom;
   const at = () => (zoom() === "fit" ? 1 : (zoom() as number));
-  const here = (run: () => void) => () => {
-    if (activeResumeId() === props.resumeId) run();
-  };
   effect(() => {
+    if (activeResumeId() !== props.resumeId) return;
     const stops = [
       keymap.bind(
         {
-          "mod+z": here(() => undo(props.resumeId)),
-          "shift+mod+z": here(() => redo(props.resumeId)),
-          "mod+e": here(() => requestExport(props.resumeId)),
-          "mod+alt+i": here(() => state.rightOpen.set(!state.rightOpen())),
-          "mod+=": here(() => zoom.set(stepFrom(at(), 1))),
-          "mod+-": here(() => zoom.set(stepFrom(at(), -1))),
-          "mod+0": here(() => zoom.set(zoom() === "fit" ? 1 : "fit")),
+          "mod+z": () => undo(props.resumeId),
+          "shift+mod+z": () => redo(props.resumeId),
+          "mod+e": () => requestExport(props.resumeId),
+          "mod+alt+i": () => state.rightOpen.set(!state.rightOpen()),
+          "mod+=": () => zoom.set(stepFrom(at(), 1)),
+          "mod+-": () => zoom.set(stepFrom(at(), -1)),
+          "mod+0": () => zoom.set(zoom() === "fit" ? 1 : "fit"),
         },
         { when: "notEditing" },
       ),
-      keymap.bind({ "mod+s": here(() => void saveNow()) }, { when: "always", overFocused: true }),
+      keymap.bind({ "mod+s": () => void saveNow(props.resumeId) }, { when: "always", overFocused: true }),
     ];
     return () => stops.forEach((stop) => stop());
   });
@@ -409,7 +415,7 @@ export function Editor(props: { resumeId: string }) {
         </Sheet>
       </View>
       <View class="h-[26px] shrink-0 flex-row items-center justify-between border-t border-border bg-sidebar px-3" testID="status-bar">
-        <Saved />
+        <Saved resumeId={props.resumeId} />
         <Text class="text-[11px] tabular-nums text-muted-foreground" testID="page-indicator">
           {tx("preview.page", { page: state.page().current, total: state.page().total })}
         </Text>

@@ -196,3 +196,50 @@ test("a library kept by the first version reads back with the fields of today", 
   expect(back.hidden).toEqual([]);
   expect(back.sectionTitles).toEqual({});
 });
+
+test("consecutive per-document saves keep both snapshots and leave later edits pending", async () => {
+  await device(named(["One", "Two"]));
+  chooseAutoSave(false);
+  const [one, two] = library();
+  updateResume(one.id, (resume) => ({ ...resume, summary: plainRich("First") }));
+  updateResume(two.id, (resume) => ({ ...resume, summary: plainRich("Second") }));
+  const first = saveNow(one.id);
+  updateResume(one.id, (resume) => ({ ...resume, summary: plainRich("Later") }));
+  const second = saveNow(two.id);
+  await Promise.all([first, second]);
+  expect((await onDevice()).map((resume) => resume.summary)).toEqual([plainRich("First"), plainRich("Second")]);
+  expect(unsavedResumes()).toEqual([one.id]);
+  expect(librarySaveState()).toBe("dirty");
+  await saveNow();
+});
+
+test("deleting a draft immediately clears its save indicator and undo restores the draft", async () => {
+  await device(named(["One"]));
+  chooseAutoSave(false);
+  const [one] = library();
+  updateResume(one.id, (resume) => ({ ...resume, summary: plainRich("Draft") }));
+  const deleted = removeResume(one.id)!;
+  expect(unsavedResumes()).toEqual([]);
+  restoreResume(deleted);
+  expect(unsavedResumes()).toEqual([one.id]);
+  await saveNow();
+});
+
+test("undoing consecutive deletions keeps each unsaved draft separate from its saved version", async () => {
+  await device(named(["One", "Two"]));
+  chooseAutoSave(false);
+  const [one, two] = library();
+  for (const resume of [one, two]) {
+    updateResume(resume.id, (current) => ({ ...current, summary: plainRich(current.name) }));
+  }
+  const first = removeResume(one.id)!;
+  const second = removeResume(two.id)!;
+  await untilWritten();
+  restoreResume(first);
+  restoreResume(second, 1);
+  await untilWritten();
+  expect(unsavedResumes()).toEqual([one.id, two.id]);
+  expect((await onDevice()).map((resume) => resume.summary)).toEqual([one.summary, two.summary]);
+  expect(library().map((resume) => resume.summary)).toEqual([plainRich("One"), plainRich("Two")]);
+  await saveNow();
+});

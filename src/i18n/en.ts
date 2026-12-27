@@ -49,7 +49,7 @@ export const en: Record<MessageKey, string> = {
   "library.duplicated": "Created a copy of “%{name}”",
   "library.deleted": "Deleted “%{name}”",
   "library.deleteTitle": "Delete “%{name}”?",
-  "library.deleteBody": "This can't be undone.",
+  "library.deleteBody": "You can undo the deletion until the notification disappears.",
   "library.renameTitle": "Rename resume",
   "library.nameLabel": "Name",
   "library.nameEmpty": "Enter a name.",

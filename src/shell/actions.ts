@@ -38,7 +38,7 @@ export async function closeTab(id: string): Promise<void> {
   if (unsavedResumes().includes(id)) {
     const answer = await choose({ title: tx("tab.closeTitle", { name: findName(id) }), body: tx("tab.closeBody"), confirmLabel: tx("common.save"), asideLabel: tx("tab.closeDiscard") });
     if (answer === "cancel") return;
-    if (answer === "confirm" && !(await saveNow())) return;
+    if (answer === "confirm" && (!(await saveNow(id)) || unsavedResumes().includes(id))) return;
     if (answer === "aside") discardChanges(id);
   }
   closeResume(id);

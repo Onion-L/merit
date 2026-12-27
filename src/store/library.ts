@@ -34,17 +34,24 @@ const historyVersion = signal(0);
 const histories = new Map<string, Steps>();
 const waiting = new Map<string, number>();
 const written = new Map<string, Resume>();
-let thrown: { resume: Resume; onDevice: Resume | undefined } | null = null;
+const savedBeforeRemoval = new WeakMap<Resume, Resume>();
 let changes = 0;
 
 let saveTimer: number | undefined;
-let saveWaited = true;
-let writes: Promise<unknown> = Promise.resolve();
+let writes: Promise<boolean> = Promise.resolve(true);
 
 export const library = () => resumes();
 export const libraryLoaded = () => loaded();
 export const librarySaveState = () => saveState();
 export const unsavedResumes = () => unsaved();
+
+export function resumeSaveState(id: string): SaveState {
+  const state = saveState();
+  if (state === "error" || state === "saving") return state;
+  if (unsaved().includes(id)) return "dirty";
+  return state === "dirty" ? "saved" : state;
+}
+
 export const historyOf = (id: string): ResumeHistory => {
   void historyVersion();
   const steps = histories.get(id);
@@ -88,45 +95,47 @@ export async function loadLibrary(): Promise<void> {
   written.clear();
   for (const resume of resumes()) written.set(resume.id, resume);
   loaded.set(true);
-  if (!kept) scheduleSave(false);
+  if (!kept) scheduleSave();
 }
 
-function scheduleSave(save: boolean) {
-  saveWaited = saveTimer === undefined ? save : saveWaited || save;
+function scheduleSave() {
   saveState.set("pending");
   if (saveTimer !== undefined) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     saveTimer = undefined;
-    void write(saveWaited);
+    void write(autoSaveChoice() ? "all" : "library");
   }, SAVE_DELAY);
 }
 
-export async function saveNow(): Promise<boolean> {
+export function saveNow(id?: string): Promise<boolean> {
   if (saveTimer !== undefined) clearTimeout(saveTimer);
   saveTimer = undefined;
-  return write(true);
+  return write(id === undefined ? "all" : { id });
 }
 
-async function write(save: boolean): Promise<boolean> {
+function write(target: "all" | "library" | { id: string }): Promise<boolean> {
   saveState.set("saving");
-  const writing = new Map(waiting);
-  const held = resumes().map((resume) => (save || !waiting.has(resume.id) ? resume : (written.get(resume.id) ?? resume)));
-  const snapshot = JSON.stringify({ version: 1, resumes: held });
-  const done = writes.then(() => Storage.setItem(KEY, snapshot));
-  writes = done.catch(() => undefined);
-  try {
-    await done;
+  const current = resumes();
+  const pending = new Map(waiting);
+  const include = (id: string) => !pending.has(id) || target === "all" || (target !== "library" && target.id === id);
+  const done = writes.then(async () => {
+    const held = current.map((resume) => include(resume.id) ? resume : written.get(resume.id) ?? resume);
+    try {
+      await Storage.setItem(KEY, JSON.stringify({ version: 1, resumes: held }));
+    } catch {
+      if (writes === done) saveState.set("error");
+      return false;
+    }
     const present = new Set(resumes().map((resume) => resume.id));
     for (const resume of held) written.set(resume.id, resume);
     for (const id of written.keys()) if (!present.has(id)) written.delete(id);
-    if (save) for (const [id, at] of writing) if (waiting.get(id) === at) waiting.delete(id);
+    for (const [id, at] of pending) if (include(id) && waiting.get(id) === at) waiting.delete(id);
     unsaved.set([...waiting.keys()]);
-    saveState.set(saveTimer !== undefined ? "pending" : waiting.size > 0 ? "dirty" : "saved");
+    if (writes === done) saveState.set(saveTimer !== undefined ? "pending" : waiting.size > 0 ? "dirty" : "saved");
     return true;
-  } catch {
-    saveState.set("error");
-    return false;
-  }
+  });
+  writes = done;
+  return done;
 }
 
 function stepsChanged(): void {
@@ -152,7 +161,7 @@ function replace(next: Resume[], by: string | null = null) {
   resumes.set(next);
   changes++;
   if (by === null || autoSaveChoice()) {
-    scheduleSave(by !== null);
+    scheduleSave();
   } else {
     waiting.set(by, changes);
     unsaved.set([...waiting.keys()]);
@@ -170,8 +179,9 @@ export function removeResume(id: string): Resume | null {
   const removed = findResume(id);
   if (!removed) return null;
   histories.delete(id);
-  waiting.delete(id);
-  thrown = { resume: removed, onDevice: written.get(id) };
+  if (waiting.delete(id)) unsaved.set([...waiting.keys()]);
+  const onDevice = written.get(id);
+  if (onDevice) savedBeforeRemoval.set(removed, onDevice);
   replace(resumes().filter((resume) => resume.id !== id));
   return removed;
 }
@@ -179,7 +189,8 @@ export function removeResume(id: string): Resume | null {
 export function restoreResume(resume: Resume, at = 0): void {
   const others = resumes().filter((other) => other.id !== resume.id);
   const index = Math.min(Math.max(at, 0), others.length);
-  const onDevice = thrown?.resume === resume ? thrown.onDevice : written.get(resume.id);
+  const onDevice = savedBeforeRemoval.get(resume) ?? written.get(resume.id);
+  savedBeforeRemoval.delete(resume);
   if (!autoSaveChoice() && onDevice && onDevice !== resume) {
     written.set(resume.id, onDevice);
     waiting.set(resume.id, changes);

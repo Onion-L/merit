@@ -47,7 +47,7 @@ export const zh = {
   "library.duplicated": "已创建“%{name}”的副本",
   "library.deleted": "已删除“%{name}”",
   "library.deleteTitle": "删除“%{name}”？",
-  "library.deleteBody": "删除后无法恢复。",
+  "library.deleteBody": "删除后，可在提示消失前撤销。",
   "library.renameTitle": "重命名简历",
   "library.nameLabel": "名称",
   "library.nameEmpty": "请输入一个名称。",
